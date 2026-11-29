@@ -1944,6 +1944,8 @@ MonoBehaviour:
     hairColorId: 0
     hat: 1
     accessories: 1
+    wardrobeItems: 0
+    wardrobeColors: 0
 --- !u!143 &5515783993644088053
 CharacterController:
   m_ObjectHideFlags: 0
@@ -1965,7 +1967,7 @@ CharacterController:
   serializedVersion: 3
   m_Height: 1.72
   m_Radius: 0.28
-  m_SlopeLimit: 50
+  m_SlopeLimit: 45
   m_StepOffset: 0.3
   m_SkinWidth: 0.025
   m_MinMoveDistance: 0
@@ -2005,7 +2007,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a300d20e767565f48b5ad6d4f374d3e7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  UseUnreliableDeltas: 0
+  UseUnreliableDeltas: 1
   SyncPositionX: 1
   SyncPositionY: 1
   SyncPositionZ: 1
@@ -2102,14 +2104,34 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   eyeHeight: 1.4553922
+  crouchEyeHeight: 0.90738606
+  crouchMoveEyeHeight: 1.0870608
+  eyeForwardOffset: 0.04
   walkSpeed: 5
+  crouchSpeed: 3
   sprintSpeed: 10
   movementSmoothTime: 0.13
+  crouchSmoothTime: 0.13
+  crouchHeightRatio: 0.7777778
   jumpSpeed: 6
   gravity: -19.62
+  maxFallSpeed: 240
+  preserveMomentum: 1
+  momentumLoss: 0.1
+  slideDownSlopes: 1
+  slopeSlideSpeed: 1
+  stickToGroundForce: 4.905
+  leaveGroundForce: 2
   sensitivity: 0.1
-  fieldOfView: 60
-  hipPosition: {x: 0.16, y: -0.23, z: 0.08}
+  fieldOfView: 75
+  leanPositionOffset: 0.16
+  leanCameraRoll: 4
+  leanBodyAngle: 22
+  leanSmoothTime: 0.08
+  deathCameraDistance: 2.6
+  deathCameraHeight: 1.35
+  deathCameraShoulderOffset: 0.35
+  hipPosition: {x: 0.125, y: -0.262, z: 0.11}
   aimEyeRelief: 0.12
   rightHandRotationOffset: {x: 275.18954, y: 253.31927, z: 175.65051}
   leftHandRotationOffset: {x: 274.75546, y: 3.406072, z: 284.76218}
@@ -2145,6 +2167,8 @@ MonoBehaviour:
     type: 3}
   headBloodImpactPrefab: {fileID: 2058035180154977513, guid: 6f37b9a9ea8e0854d8fa7ea01d0b638a,
     type: 3}
+  bodyBloodScale: 1
+  headshotBloodScale: 1.65
   bloodImpactLifetime: 3
   headshotReceivedSound: {fileID: 8300000, guid: 26a2f687958e22e4c99c40ae61695f5a,
     type: 3}

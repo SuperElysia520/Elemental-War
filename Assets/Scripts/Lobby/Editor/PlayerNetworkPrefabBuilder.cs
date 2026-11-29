@@ -17,10 +17,8 @@ public static class PlayerNetworkPrefabBuilder
     private const string OutDir = "Assets/Resources/Players";
     private const string PvpOutDir = "Assets/Resources/Players/PVP";
     private const string DefaultPrefabsPath = "Assets/DefaultNetworkPrefabs.asset";
-    private const string BodyBloodImpactPath =
-        "Assets/Resource/Effects/Hurt/prefab/Red/Blood_Impact_Small_Red.prefab";
-    private const string HeadBloodImpactPath =
-        "Assets/Resource/Effects/Hurt/prefab/Red/Blood_Impact_Medium_Red.prefab";
+    private const string DemoBloodImpactPath =
+        "Assets/Resources/PvpWeapons/Effects/BloodImpact.prefab";
     private const string HeadshotReceivedSoundPath =
         "Assets/Resource/Audio/爆头 击中头盔 钢盔命中 射击反馈.mp3";
 
@@ -108,8 +106,11 @@ public static class PlayerNetworkPrefabBuilder
         if (combat == null)
             return;
 
-        combat.bodyBloodImpactPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(BodyBloodImpactPath);
-        combat.headBloodImpactPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(HeadBloodImpactPath);
+        GameObject demoBlood = AssetDatabase.LoadAssetAtPath<GameObject>(DemoBloodImpactPath);
+        combat.bodyBloodImpactPrefab = demoBlood;
+        combat.headBloodImpactPrefab = demoBlood;
+        combat.bodyBloodScale = 1f;
+        combat.headshotBloodScale = 1.65f;
         combat.headshotReceivedSound = AssetDatabase.LoadAssetAtPath<AudioClip>(HeadshotReceivedSoundPath);
         combat.bloodImpactLifetime = 3f;
         combat.headshotReceivedVolume = 1f;

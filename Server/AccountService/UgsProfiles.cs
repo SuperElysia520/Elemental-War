@@ -104,7 +104,12 @@ public sealed class UgsProfiles(IUgsCloudStore cloud, TimeProvider clock)
             if (!Integer(items, 131071) || !Integer(appearance.GetProperty("wardrobeColors"), 16777215)) throw new JsonException("Invalid wardrobe.");
         }
         else RequireFields(appearance, "outfitId", "faceId", "clothColorId", "hairColorId", "hat", "accessories");
-        RequireFields(loadout, "primaryWeaponId", "primarySightId", "sidearmSightId");
+        if (loadout.TryGetProperty("weaponMods", out var mods))
+        {
+            RequireFields(loadout, "primaryWeaponId", "primarySightId", "sidearmSightId", "weaponMods", "weaponPresets");
+            if (!Integer(mods, 65599) || !Integer(loadout.GetProperty("weaponPresets"), 134217727)) throw new JsonException("Invalid weapon mods.");
+        }
+        else RequireFields(loadout, "primaryWeaponId", "primarySightId", "sidearmSightId");
         if (!Integer(appearance.GetProperty("outfitId"), 2) || !Integer(appearance.GetProperty("faceId"), 4) ||
             !Integer(appearance.GetProperty("clothColorId"), 4) || !Integer(appearance.GetProperty("hairColorId"), 3) ||
             appearance.GetProperty("hat").ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||

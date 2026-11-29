@@ -118,7 +118,7 @@ public static partial class SettingsPanelBuilder
             }
             if(tab==3)
             {
-                var help=T("FixedKeysHint",content,"ESC 返回  ·  TAB 计分板  ·  1 / 2 武器槽位  ·  V 射击模式（固定键位）",0,0,1480,42,11,Muted);Height(help.gameObject,42);
+                var help=T("FixedKeysHint",content,"ESC 返回  ·  TAB 计分板  ·  1 / 2 / 滚轮 切换武器  ·  V 射击模式（固定键位）",0,0,1480,42,11,Muted);Height(help.gameObject,42);
             }
             scroll.gameObject.SetActive(tab==0);
         }

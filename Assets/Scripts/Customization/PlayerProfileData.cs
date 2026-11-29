@@ -51,6 +51,7 @@ public struct PvpLoadoutData : INetworkSerializable, IEquatable<PvpLoadoutData>
     public byte primaryWeaponId;
     public byte primarySightId;
     public byte sidearmSightId;
+    public int weaponMods, weaponPresets;
     public static PvpLoadoutData Default => new PvpLoadoutData();
     public PvpLoadoutData Sanitized()
     {
@@ -58,6 +59,11 @@ public struct PvpLoadoutData : INetworkSerializable, IEquatable<PvpLoadoutData>
         if (result.primaryWeaponId != 0 && result.primaryWeaponId != 2) result.primaryWeaponId = 0;
         if (result.primarySightId > 5) result.primarySightId = 0;
         if (result.sidearmSightId != 0 && result.sidearmSightId != 3) result.sidearmSightId = 0;
+        if (!WeaponLoadoutRules.Valid(result.primaryWeaponId, result.primarySightId, result.sidearmSightId, result.weaponMods, result.weaponPresets))
+        {
+            result.weaponMods = 0;
+            result.weaponPresets = 0;
+        }
         return result;
     }
     public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
@@ -65,10 +71,14 @@ public struct PvpLoadoutData : INetworkSerializable, IEquatable<PvpLoadoutData>
         serializer.SerializeValue(ref primaryWeaponId);
         serializer.SerializeValue(ref primarySightId);
         serializer.SerializeValue(ref sidearmSightId);
+        serializer.SerializeValue(ref weaponMods);
+        serializer.SerializeValue(ref weaponPresets);
     }
-    public bool Equals(PvpLoadoutData other) => primaryWeaponId == other.primaryWeaponId && primarySightId == other.primarySightId && sidearmSightId == other.sidearmSightId;
+    public bool Equals(PvpLoadoutData other) =>
+        primaryWeaponId == other.primaryWeaponId && primarySightId == other.primarySightId && sidearmSightId == other.sidearmSightId &&
+        weaponMods == other.weaponMods && weaponPresets == other.weaponPresets;
     public override bool Equals(object obj) => obj is PvpLoadoutData other && Equals(other);
-    public override int GetHashCode() => primaryWeaponId | (primarySightId << 2) | (sidearmSightId << 5);
+    public override int GetHashCode() => (weaponMods * 397 ^ weaponPresets) ^ (primaryWeaponId | (primarySightId << 2) | (sidearmSightId << 5));
 }
 
 [Serializable]

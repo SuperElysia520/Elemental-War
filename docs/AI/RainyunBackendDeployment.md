@@ -1,8 +1,20 @@
-# 雨云账号后端：简化安装
+# 雨云账号后端：免域名裸 IP 指纹 HTTPS 与标准部署指南
 
-你已有的雨云 Windows Server 2022 能运行账号后端程序。这个包包含更新后的注册登录接口和自带运行时的 `AccountService.exe`，服务器不用另装 .NET；公网能否访问还取决于节点的 HTTP 接入条件。
+你已有的雨云 Windows Server 2022 能直接运行自建账号、大厅组队、好友聊天与生涯结算后端（自带运行时的 `AccountService.exe`，彻底脱离 UGS，服务器不用另装 .NET）。
 
-## 先确认节点与公网接入条件
+## 推荐方式：免域名裸 IP + SHA-256 证书指纹直连（无需备案、无需 80/443、5 年免续期）
+
+针对**没有备案域名**的雨云 Windows Server，推荐使用自带的 **`Install-PinnedRainyunBackend.cmd`**：
+1. **放行端口**：在雨云控制台（安全组/端口映射）与服务器 Windows Defender 防火墙放行 **TCP 8443**（账号与大厅 HTTPS），以及游戏专服 **UDP 7777–7786** 与房间查询 **UDP 48777–48786**。**无需开放 TCP 80/443，也严禁开放内部端口 5080。**
+2. **上传并一键安装**：把打包生成的 `RainyunBackend-*.zip` 上传到服务器并解压（如 `C:\FpsAccount\Upload`），双击 **`Install-PinnedRainyunBackend.cmd`**，输入服务器公网 IPv4 地址。
+3. **保存输出参数**：脚本会自动在 `C:\FpsAccount\State\tls\` 生成 5 年有效期的持久化 RSA-2048 证书（后续更新程序或重启服务器指纹保持不变），注册开机自启计划任务 `FPS-AccountService`，并在窗口输出：
+   - **Unity 服务器 HTTPS 地址**：`https://<你的公网IP>:8443`
+   - **证书 SHA-256 指纹（64 位）**：`<64位十六进制字符串>`
+4. **Unity 客户端配置**：打开 Unity 菜单 **`Tools → FPS → Cloud Backend → Configure`**，粘贴上述 HTTPS 地址与 64 位 SHA-256 指纹，点击**「切换为自建后端并保存配置」**，再点击**「检查 HTTPS 连接」**显示通过后即可直接进入 `Login` 测试或打包客户端！
+
+---
+
+## 备选旧方式：先确认节点与公网 CA 证书接入条件
 
 **当前安装器使用“纯 IP + HTTP-01 证书验证”，不能作为雨云所有区域通用的上线方案。** [雨云官方 FAQ](https://www.rainyun.com/docs/products/rcs/faq) 说明：中国大陆服务器的公网网站访问需使用域名，完成备案、白名单及正确的接入信息。只放行 Windows 防火墙的 80/443，无法代替这些接入条件。账号接口使用 HTTP/HTTPS，也应先向雨云核实该节点对这类业务的要求。
 

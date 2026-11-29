@@ -27,6 +27,8 @@ public sealed class PvpCharacterProfile : NetworkBehaviour
         if (view == null) view = GetComponentInChildren<RifleGirlAppearance>();
         if (view == null) return;
         view.Apply(Appearance.Value);
-        view.SetLocalFirstPerson(IsOwner);
+        var combat = GetComponent<PvpPlayerCombat>();
+        bool dead = combat != null && combat.IsSpawned && combat.IsDead.Value;
+        view.SetLocalFirstPerson(IsOwner && !dead);
     }
 }

@@ -25,17 +25,17 @@ public sealed class PvpImpactEffects : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics() => instance = null;
 
-    public static void Play(Vector3 position, Vector3 normal, bool character, Transform follow = null)
-        => Play(position, normal, character ? PvpImpactSurface.Character : PvpImpactSurface.Stone, follow);
+    public static void Play(Vector3 position, Vector3 normal, bool character, Transform follow = null, float scale = 1f)
+        => Play(position, normal, character ? PvpImpactSurface.Character : PvpImpactSurface.Stone, follow, scale);
 
-    public static void Play(Vector3 position, Vector3 normal, PvpImpactSurface surface, Transform follow = null)
+    public static void Play(Vector3 position, Vector3 normal, PvpImpactSurface surface, Transform follow = null, float scale = 1f)
     {
         if (Application.isBatchMode) return;
         if (instance == null) instance = new GameObject("PVP Impact Effects").AddComponent<PvpImpactEffects>();
-        instance.Emit(position, normal, surface, follow);
+        instance.Emit(position, normal, surface, follow, scale);
     }
 
-    private void Emit(Vector3 position, Vector3 normal, PvpImpactSurface surface, Transform follow)
+    private void Emit(Vector3 position, Vector3 normal, PvpImpactSurface surface, Transform follow, float scale)
     {
         int surfaceIndex = Mathf.Clamp((int)surface, 0, 3);
         if (prefabs[surfaceIndex] == null)
@@ -55,6 +55,7 @@ public sealed class PvpImpactEffects : MonoBehaviour
         }
         Quaternion rotation = Quaternion.LookRotation(normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up);
         Vector3 hitPosition = position + normal.normalized * 0.002f;
+        entry.instance.transform.localScale = prefabs[surfaceIndex].transform.localScale * Mathf.Max(0.1f, scale);
         entry.instance.transform.SetPositionAndRotation(hitPosition, rotation);
         entry.follow = follow;
         entry.localPoint = follow != null ? follow.InverseTransformPoint(hitPosition) : Vector3.zero;

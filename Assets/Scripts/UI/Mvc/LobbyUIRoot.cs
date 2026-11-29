@@ -23,6 +23,7 @@ namespace FPS.UI
         public RifleGirlAppearance[] partyCharacters = new RifleGirlAppearance[0];
         private LobbyController controller;
         public WardrobeView Wardrobe { get; private set; }
+        public WeaponArsenalView Arsenal { get; private set; }
         private Camera stationCamera;
         private ProfileOverviewLayout profileLayout;
         internal LobbySocialView Social { get; private set; }
@@ -30,6 +31,7 @@ namespace FPS.UI
         private void Awake()
         {
             Wardrobe = Array.Find(pages,page=>page is WardrobeView) as WardrobeView;
+            Arsenal = Array.Find(pages,page=>page is WeaponArsenalView) as WeaponArsenalView;
             if (unifiedEnvironment != null) stationCamera = unifiedEnvironment.GetComponentInChildren<Camera>(true);
             foreach (var page in pages)
                 if (page is ProfilePanelView) profileLayout = page.GetComponent<ProfileOverviewLayout>();
@@ -67,7 +69,7 @@ namespace FPS.UI
         {
             bool home = model.Page == LobbyPage.Home;
             bool profilePortrait = model.Page == LobbyPage.Profile && profileLayout != null && stationCamera != null && homeCharacter != null;
-            bool stationVisible = home || profilePortrait || model.Page == LobbyPage.Wardrobe;
+            bool stationVisible = home || profilePortrait || model.Page == LobbyPage.Wardrobe || model.Page == LobbyPage.Arsenal;
             bool main = model.Page == LobbyPage.MainMenu || model.Page == LobbyPage.CustomRoom || model.Page == LobbyPage.Customization;
             if (unifiedEnvironment != null) unifiedEnvironment.SetActive(stationVisible);
             foreach (var item in mainEnvironment) if (item != null) item.SetActive(main);

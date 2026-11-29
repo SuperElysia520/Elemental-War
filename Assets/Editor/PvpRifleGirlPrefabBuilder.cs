@@ -68,6 +68,169 @@ public static class PvpRifleGirlPrefabBuilder
         public float humanScale;
     }
 
+    [MenuItem("Tools/FPS/Rebuild And Validate Demo Alignment")]
+    public static void RebuildAndValidateDemoAlignment()
+    {
+        SettingsPanelBuilder.SyncSchemaRows();
+        PvpWeaponAssetBuilder.Build();
+        RifleGirlAssetBuilder.Build();
+        RebuildWardrobeArmGeometry();
+        Build();
+        Validate();
+        PvpWeaponAssetBuilder.Validate();
+        CaptureDemoAlignmentPreviews();
+        SettingsPanelBuilder.Capture();
+        Debug.Log("[DemoAlign] Rebuilt settings, weapon assets/pivots, wardrobe arm geometry, RifleGirl controller/prefab, validated assets, and captured previews.");
+    }
+
+    private static void RebuildWardrobeArmGeometry()
+    {
+        GameObject bodyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(RifleGirlAssetBuilder.BodyPrefabPath);
+        Require(bodyPrefab != null, "Build RifleGirl body assets before rebuilding wardrobe geometry.");
+        GameObject rig = Object.Instantiate(bodyPrefab);
+        try
+        {
+            WardrobeGeometryBuilder.Build(rig);
+            AssetDatabase.SaveAssets();
+        }
+        finally { Object.DestroyImmediate(rig); }
+    }
+
+    public static void CaptureDemoAlignmentPreviews()
+    {
+        Require(!EditorApplication.isPlayingOrWillChangePlaymode, "Demo alignment preview capture requires Edit Mode.");
+        string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "../tmp/DemoAlign"));
+        Directory.CreateDirectory(dir);
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+        Require(prefab != null, "Build the RifleGirl PVP prefab first.");
+        var preview = new PreviewRenderUtility();
+        try
+        {
+            GameObject root = preview.InstantiatePrefabInScene(prefab);
+            root.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            Animator animator = root.GetComponent<Animator>();
+            PvpFullBodyController body = root.GetComponent<PvpFullBodyController>();
+            RifleGirlAppearance appearance = root.GetComponent<RifleGirlAppearance>();
+            appearance.Apply(CharacterAppearanceData.Default);
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            preview.camera.nearClipPlane = 0.035f;
+            preview.camera.farClipPlane = 20f;
+            preview.camera.clearFlags = CameraClearFlags.SolidColor;
+            preview.camera.backgroundColor = new Color(0.14f, 0.2f, 0.28f, 1f);
+            preview.lights[0].intensity = 1.4f;
+            preview.lights[0].transform.rotation = Quaternion.Euler(40f, 150f, 0f);
+            preview.lights[1].intensity = 0.65f;
+            preview.ambientColor = new Color(0.45f, 0.45f, 0.45f, 1f);
+
+            GameObject weapon = preview.InstantiatePrefabInScene(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/PvpWeapons/Models/AssaultRifle.prefab"));
+            PvpWeaponModel model = weapon.GetComponent<PvpWeaponModel>();
+            var definition = AssetDatabase.LoadAssetAtPath<PvpWeaponDefinition>("Assets/Resources/PvpWeapons/Definitions/AssaultRifle.asset");
+            foreach (PvpSightModel sight in model.sights) if (sight.visual != null) sight.visual.SetActive(sight.sightId == 1);
+
+            var driver = root.AddComponent<RifleGirlHandPoseDiagnostic>();
+            driver.animator = animator;
+            driver.leftGrip = model.leftGrip;
+            driver.rightGrip = model.rightGrip;
+            driver.leftRotationOffset = Quaternion.Euler(body.leftHandRotationOffset);
+            driver.rightRotationOffset = Quaternion.Euler(body.rightHandRotationOffset);
+            driver.applyGoals = true;
+            driver.applyElbowHints = true;
+            Vector3 weaponPivot = model.proceduralPivot;
+
+            // 1. Standing FOV 75 hipfire first-person (16:9 aspect) - Red Dot 1 & Iron Sight
+            animator.Rebind();
+            animator.Play("Base Layer.Idle", 0, 0.1f);
+            driver.eye = Vector3.up * body.eyeHeight + Vector3.forward * body.eyeForwardOffset;
+            driver.aimRotation = Quaternion.identity;
+            driver.leanAmount = 0f;
+            Quaternion neutralRot = Quaternion.Euler(model.neutralEuler);
+            weapon.transform.SetPositionAndRotation(driver.eye + body.hipPosition + model.neutralPosition + weaponPivot - neutralRot * weaponPivot, neutralRot);
+            animator.Update(0f);
+            appearance.SetLocalFirstPerson(true);
+            preview.camera.fieldOfView = body.fieldOfView;
+            preview.camera.transform.SetPositionAndRotation(driver.eye, Quaternion.identity);
+            RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-stand-fov75.png"));
+
+            foreach (PvpSightModel sight in model.sights) if (sight.visual != null) sight.visual.SetActive(sight.sightId == 0);
+            RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-stand-iron-fov75.png"));
+
+            // Moving hipfire with Iron Sight (Base Layer.Move + walk wave peak)
+            animator.SetFloat("AimingY", 1f);
+            animator.SetFloat("MoveBlend", 0f);
+            animator.Play("Base Layer.Move", 0, 0.25f);
+            Vector3 moveBob = new Vector3(definition.motion.walkPosition.x * 5f, definition.motion.walkPosition.y * 10f, 0f);
+            Quaternion moveRot = neutralRot * Quaternion.Euler(definition.motion.walkRotation.x * 10f, 0f, definition.motion.walkRotation.z * 5f);
+            weapon.transform.SetPositionAndRotation(driver.eye + body.hipPosition + model.neutralPosition + moveBob + weaponPivot - moveRot * weaponPivot, moveRot);
+            animator.Update(0f);
+            RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-move-iron-fov75.png"));
+            foreach (PvpSightModel sight in model.sights) if (sight.visual != null) sight.visual.SetActive(sight.sightId == 1);
+
+            // 2. Normal sprint first-person (Red Dot 1 & Iron Sight)
+            animator.SetFloat("MoveBlend", 1f);
+            animator.Play("Base Layer.Move", 0, 0.25f);
+            Quaternion sprintRot = neutralRot * Quaternion.Euler(definition.motion.sprintRotation);
+            weapon.transform.SetPositionAndRotation(driver.eye + body.hipPosition + model.neutralPosition + definition.motion.sprintPosition + weaponPivot - sprintRot * weaponPivot, sprintRot);
+            animator.Update(0f);
+            RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-sprint.png"));
+            foreach (PvpSightModel sight in model.sights) if (sight.visual != null) sight.visual.SetActive(sight.sightId == 0);
+            RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-sprint-iron.png"));
+            foreach (PvpSightModel sight in model.sights) if (sight.visual != null) sight.visual.SetActive(sight.sightId == 1);
+
+            // 3. Right lean first-person + third-person observer (verifying spine bend + camera roll)
+            animator.Play("Base Layer.Idle", 0, 0.1f);
+            driver.leanAmount = 1f;
+            driver.leanBodyAngle = body.leanBodyAngle;
+            Vector3 leanEye = Vector3.up * (body.eyeHeight - 0.03f) + Vector3.forward * body.eyeForwardOffset + Vector3.right * body.leanPositionOffset;
+            Quaternion leanAim = Quaternion.Euler(0f, 0f, -body.leanCameraRoll);
+            Quaternion leanLocalRot = neutralRot * Quaternion.Euler(0f, 0f, -definition.motion.leanHipRoll);
+            Quaternion leanWeaponRot = leanAim * leanLocalRot;
+            driver.eye = leanEye;
+            driver.aimRotation = leanAim;
+            weapon.transform.SetPositionAndRotation(leanEye + leanAim * (body.hipPosition + model.neutralPosition + definition.motion.leanHipPositionRight + weaponPivot - leanLocalRot * weaponPivot), leanWeaponRot);
+            animator.Update(0f);
+            preview.camera.transform.SetPositionAndRotation(leanEye, leanAim);
+            RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-lean-right.png"));
+            appearance.SetLocalFirstPerson(false);
+            preview.camera.fieldOfView = 42f;
+            preview.camera.transform.position = new Vector3(0.1f, 1.15f, 2.3f);
+            preview.camera.transform.LookAt(new Vector3(0.05f, 1.05f, 0f));
+            RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "tp-lean-right.png"));
+
+            // 4. Crouch first-person + third-person observer
+            driver.leanAmount = 0f;
+            driver.aimRotation = Quaternion.identity;
+            animator.Play("Base Layer.CrouchIdle", 0, 0.1f);
+            driver.eye = Vector3.up * body.crouchEyeHeight + Vector3.forward * body.eyeForwardOffset;
+            Quaternion crouchRot = neutralRot * Quaternion.Euler(definition.motion.crouchRotation);
+            weapon.transform.SetPositionAndRotation(driver.eye + body.hipPosition + model.neutralPosition + definition.motion.crouchPosition + weaponPivot - crouchRot * weaponPivot, crouchRot);
+            animator.Update(0f);
+            appearance.SetLocalFirstPerson(true);
+            preview.camera.fieldOfView = body.fieldOfView;
+            preview.camera.transform.SetPositionAndRotation(driver.eye, Quaternion.identity);
+            RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-crouch.png"));
+            appearance.SetLocalFirstPerson(false);
+            preview.camera.fieldOfView = 40f;
+            preview.camera.transform.position = new Vector3(1.4f, 1.1f, 2.0f);
+            preview.camera.transform.LookAt(new Vector3(0f, 0.7f, 0f));
+            RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "tp-crouch.png"));
+
+            // 5. Death DieBack third-person camera
+            driver.applyGoals = false;
+            weapon.SetActive(false);
+            animator.Play("Base Layer.DieBack", 0, 0.9f);
+            animator.Update(0f);
+            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            Vector3 pivot = hips != null ? hips.position : new Vector3(0f, 0.5f, 0f);
+            pivot.y = Mathf.Max(pivot.y, 0.35f) + 0.25f;
+            preview.camera.fieldOfView = body.fieldOfView;
+            preview.camera.transform.position = pivot + new Vector3(body.deathCameraShoulderOffset, body.deathCameraHeight, -body.deathCameraDistance);
+            preview.camera.transform.LookAt(pivot);
+            RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "tp-death-back.png"));
+        }
+        finally { preview.Cleanup(); }
+    }
+
     [MenuItem("Tools/FPS/Build RifleGirl PVP Prefab")]
     public static void Build()
     {
@@ -99,7 +262,7 @@ public static class PvpRifleGirlPrefabBuilder
             capsule.height = 1.72f;
             capsule.radius = 0.28f;
             capsule.center = new Vector3(0f, capsule.height * 0.5f, 0f);
-            capsule.slopeLimit = 50f;
+            capsule.slopeLimit = 45f;
             capsule.stepOffset = 0.3f;
             capsule.skinWidth = 0.025f;
             capsule.minMoveDistance = 0f;
@@ -109,6 +272,7 @@ public static class PvpRifleGirlPrefabBuilder
             root.AddComponent<NetworkObject>();
             OwnerNetworkTransform networkTransform = root.AddComponent<OwnerNetworkTransform>();
             networkTransform.Interpolate = true;
+            networkTransform.UseUnreliableDeltas = true;
             networkTransform.SyncRotAngleX = false;
             networkTransform.SyncRotAngleY = true;
             networkTransform.SyncRotAngleZ = false;
@@ -129,12 +293,33 @@ public static class PvpRifleGirlPrefabBuilder
             root.AddComponent<PvpWeaponRig>();
             PvpFullBodyController body = root.AddComponent<PvpFullBodyController>();
             body.eyeHeight = MeasureIdleEyeHeight();
+            body.crouchEyeHeight = MeasureCrouchEyeHeight();
+            body.crouchMoveEyeHeight = MeasureCrouchMoveEyeHeight();
+            body.eyeForwardOffset = 0.04f;
             body.walkSpeed = 5f;
+            body.crouchSpeed = 3f;
             body.sprintSpeed = 10f;
             body.movementSmoothTime = 0.13f;
+            body.crouchSmoothTime = 0.13f;
+            body.crouchHeightRatio = 1.4f / 1.8f;
             body.jumpSpeed = 6f;
             body.gravity = -19.62f;
-            body.hipPosition = new Vector3(0.16f, -0.23f, 0.08f);
+            body.maxFallSpeed = 240f;
+            body.preserveMomentum = true;
+            body.momentumLoss = 0.1f;
+            body.slideDownSlopes = true;
+            body.slopeSlideSpeed = 1f;
+            body.stickToGroundForce = 4.905f;
+            body.leaveGroundForce = 2f;
+            body.fieldOfView = 75f;
+            body.leanPositionOffset = 0.16f;
+            body.leanCameraRoll = 4f;
+            body.leanBodyAngle = 22f;
+            body.leanSmoothTime = 0.08f;
+            body.deathCameraDistance = 2.6f;
+            body.deathCameraHeight = 1.35f;
+            body.deathCameraShoulderOffset = 0.35f;
+            body.hipPosition = new Vector3(0.125f, -0.262f, 0.110f);
             body.aimEyeRelief = 0.12f;
             MeasureHandFrameCorrections(out Quaternion leftHandOffset, out Quaternion rightHandOffset);
             body.leftHandRotationOffset = leftHandOffset.eulerAngles;
@@ -192,17 +377,33 @@ public static class PvpRifleGirlPrefabBuilder
 
     private static float MeasureIdleEyeHeight()
     {
-        // The aimed stance bends the knees. Use its actual head height instead of the
-        // taller bind pose; measure a disposable body so saved skeleton transforms stay intact.
+        return MeasureStateEyeHeight("Base Layer.Idle", 1.2f, 1.7f, 0f);
+    }
+
+    private static float MeasureCrouchEyeHeight()
+    {
+        return MeasureStateEyeHeight("Base Layer.CrouchIdle", 0.7f, 1.35f, 0f);
+    }
+
+    private static float MeasureCrouchMoveEyeHeight()
+    {
+        return MeasureStateEyeHeight("Base Layer.CrouchMove", 0.85f, 1.45f, 1f);
+    }
+
+    private static float MeasureStateEyeHeight(string statePath, float minHeight, float maxHeight, float aimingY)
+    {
+        // Use the actual animated head height instead of bind pose; measure a disposable
+        // body so saved skeleton transforms stay intact.
         GameObject sample = PrefabUtility.LoadPrefabContents(RifleGirlAssetBuilder.BodyPrefabPath);
         try
         {
             Animator animator = sample.GetComponent<Animator>();
             animator.Rebind();
-            animator.Play("Base Layer.Idle", 0, 0f);
+            animator.SetFloat("AimingY", aimingY);
+            animator.Play(statePath, 0, 0f);
             animator.Update(1f / 60f);
             float height = sample.transform.InverseTransformPoint(animator.GetBoneTransform(HumanBodyBones.Head).position).y + 0.1f;
-            Require(height > 1.2f && height < 1.7f, "Animated eye height is invalid; inspect the Humanoid root pose before building.");
+            Require(height > minHeight && height < maxHeight, "Animated eye height is invalid for " + statePath + " (" + height.ToString("F3") + "m); inspect the Humanoid pose before building.");
             return height;
         }
         finally { PrefabUtility.UnloadPrefabContents(sample); }
@@ -224,6 +425,8 @@ public static class PvpRifleGirlPrefabBuilder
         Require(demoBlood != null, "Build Demo weapon impact assets before the PVP player.");
         target.bodyBloodImpactPrefab = demoBlood;
         target.headBloodImpactPrefab = demoBlood;
+        target.bodyBloodScale = 1f;
+        target.headshotBloodScale = 1.65f;
     }
 
     [MenuItem("Tools/FPS/Validate RifleGirl PVP Prefab")]
@@ -298,6 +501,9 @@ public static class PvpRifleGirlPrefabBuilder
         Require(capsule != null && capsule.height > capsule.radius * 2f,
             "Player capsule is invalid.");
         Require(body.eyeHeight > 1f && body.eyeHeight < capsule.height, "Eye position does not fit the body capsule.");
+        Require(body.crouchEyeHeight > 0.65f && body.crouchEyeHeight < body.eyeHeight, "Crouch eye height must lie below standing eye height.");
+        Require(Mathf.Approximately(body.fieldOfView, 75f) && Mathf.Approximately(body.crouchSpeed, 3f) && Mathf.Approximately(body.sprintSpeed, 10f),
+            "Demo movement and camera baseline values must be configured on the PVP body.");
         Require(model.weapon != null && model.weapon.transform.IsChildOf(root.transform) && !model.weapon.gameObject.activeSelf,
             "An inactive legacy weapon data proxy is required.");
         Require(root.GetComponent<PlayerNetworkSync>().playerModel == model, "Network sync must reference this PlayerModel.");
@@ -324,11 +530,11 @@ public static class PvpRifleGirlPrefabBuilder
             "The empty final IK layer must be additive so it cannot zero the Humanoid root pose.");
         var parameters = new HashSet<string>();
         foreach (AnimatorControllerParameter parameter in controller.parameters) parameters.Add(parameter.name);
-        foreach (string name in new[] { "MoveBlend", "AimingX", "AimingY", "ReloadSpeed", "EquipSpeed" })
+        foreach (string name in new[] { "MoveBlend", "MoveSpeed", "AimingX", "AimingY", "ReloadSpeed", "CrouchReloadSpeed", "EquipSpeed" })
             Require(parameters.Contains(name), "Animator parameter missing: " + name);
-        foreach (string name in new[] { "Idle", "Move", "Hover", "Aiming" })
+        foreach (string name in new[] { "Idle", "Move", "Hover", "Aiming", "CrouchIdle", "CrouchMove", "DieFront", "DieBack" })
             Require(HasState(controller.layers[0].stateMachine, name), "Locomotion state missing: " + name);
-        foreach (string name in new[] { "Empty", "Reload", "Equip" })
+        foreach (string name in new[] { "Empty", "Reload", "CrouchReload", "Equip", "HitUpper", "HitLow" })
             Require(HasState(controller.layers[1].stateMachine, name), "Upper body state missing: " + name);
     }
 
@@ -387,12 +593,12 @@ public static class PvpRifleGirlPrefabBuilder
             CharacterAppearanceData data = CharacterAppearanceData.Default; data.outfitId = outfit;
             appearance.Apply(data);
             var renderer = root.transform.Find(outfitNames[outfit] + "/" + bodyNames[outfit]).GetComponent<SkinnedMeshRenderer>();
-            Require(renderer.enabled && renderer.sharedMesh != originalBodies[outfit], "Local view must use a private head visibility mesh on the same body renderer.");
-            Require(renderer.sharedMesh.vertexCount == originalBodies[outfit].vertexCount &&
+            Require(renderer.enabled && renderer.sharedMesh != originalBodies[outfit], "Local view must use a first-person visibility mesh on the same body renderer.");
+            Require(renderer.sharedMesh.vertexCount <= originalBodies[outfit].vertexCount &&
                 renderer.sharedMesh.bindposes.Length == originalBodies[outfit].bindposes.Length,
-                "Local head visibility must preserve every vertex and skin binding.");
+                "Local first-person visibility must preserve skin bindposes.");
             Require(renderer.sharedMesh.triangles.Length < originalBodies[outfit].triangles.Length,
-                "Local head visibility did not remove the body-integrated head faces.");
+                "Local first-person visibility did not remove non-first-person body faces.");
         }
         appearance.SetLocalFirstPerson(false);
         for (int outfit = 0; outfit < outfitNames.Length; outfit++)
@@ -468,27 +674,52 @@ public static class PvpRifleGirlPrefabBuilder
         Transform rightShoulder = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
         float leftLength = ArmLength(animator, true), rightLength = ArmLength(animator, false);
         PvpFullBodyController body = root.GetComponent<PvpFullBodyController>();
-        Vector3 eye = root.transform.position + Vector3.up * body.eyeHeight;
+        Vector3 eye = root.transform.position + Vector3.up * body.eyeHeight + Vector3.forward * body.eyeForwardOffset;
         var samples = new List<ReachSample>();
         foreach (string name in new[] { "AssaultRifle", "Pistol", "Sniper" })
         {
             var definition = AssetDatabase.LoadAssetAtPath<PvpWeaponDefinition>("Assets/Resources/PvpWeapons/Definitions/" + name + ".asset");
             PvpWeaponModel model = definition.modelPrefab.GetComponent<PvpWeaponModel>();
+            Vector3 pivot = model.proceduralPivot;
             Quaternion neutralRotation = Quaternion.Euler(model.neutralEuler);
-            Vector3 right = neutralRotation * model.transform.InverseTransformPoint(model.rightGrip.position);
-            Vector3 left = neutralRotation * model.transform.InverseTransformPoint(model.leftGrip.position);
-            Vector3 hip = eye + body.hipPosition + model.neutralPosition;
-            samples.Add(MeasureReach(name, "Hip", -1, hip + left, hip + right, leftShoulder.position, rightShoulder.position, leftLength, rightLength));
+            Vector3 leftLocal = model.transform.InverseTransformPoint(model.leftGrip.position);
+            Vector3 rightLocal = model.transform.InverseTransformPoint(model.rightGrip.position);
+            Vector3 hipOrigin = eye + body.hipPosition + model.neutralPosition + pivot - neutralRotation * pivot;
+            samples.Add(MeasureReach(name, "Hip", -1, hipOrigin + neutralRotation * leftLocal, hipOrigin + neutralRotation * rightLocal, leftShoulder.position, rightShoulder.position, leftLength, rightLength));
+            Quaternion sprintRot = neutralRotation * Quaternion.Euler(definition.motion.sprintRotation);
+            Vector3 sprintOrigin = eye + body.hipPosition + model.neutralPosition + definition.motion.sprintPosition + pivot - sprintRot * pivot;
+            Vector3 sprintLeft = sprintOrigin + sprintRot * leftLocal;
+            Vector3 sprintRight = sprintOrigin + sprintRot * rightLocal;
+            samples.Add(MeasureReach(name, "Sprint", -1, sprintLeft, sprintRight, leftShoulder.position, rightShoulder.position, leftLength, rightLength));
             foreach (PvpSightModel sight in model.sights)
             {
-                Vector3 sightPoint = neutralRotation * model.transform.InverseTransformPoint(sight.aimPoint.position);
+                Quaternion adsRotation = Quaternion.Euler(model.neutralEuler + model.aimEuler);
+                Vector3 sightPoint = adsRotation * model.transform.InverseTransformPoint(sight.aimPoint.position);
                 float eyeRelief = Mathf.Max(body.aimEyeRelief, sight.eyeRelief);
                 Vector3 ads = eye + Vector3.forward * eyeRelief - sightPoint;
-                ReachSample sample = MeasureReach(name, "ADS", sight.sightId, ads + left, ads + right,
+                Vector3 adsLeft = ads + adsRotation * leftLocal;
+                Vector3 adsRight = ads + adsRotation * rightLocal;
+                ReachSample sample = MeasureReach(name, "ADS", sight.sightId, adsLeft, adsRight,
                     leftShoulder.position, rightShoulder.position, leftLength, rightLength);
                 sample.eyeRelief = eyeRelief;
                 samples.Add(sample);
             }
+        }
+        animator.Play("Base Layer.CrouchIdle", 0, 0.1f);
+        animator.Update(0f);
+        Vector3 crouchEye = root.transform.position + Vector3.up * body.crouchEyeHeight + Vector3.forward * body.eyeForwardOffset;
+        Transform crouchLeftShoulder = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+        Transform crouchRightShoulder = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+        foreach (string name in new[] { "AssaultRifle", "Pistol", "Sniper" })
+        {
+            var definition = AssetDatabase.LoadAssetAtPath<PvpWeaponDefinition>("Assets/Resources/PvpWeapons/Definitions/" + name + ".asset");
+            PvpWeaponModel model = definition.modelPrefab.GetComponent<PvpWeaponModel>();
+            Vector3 pivot = model.proceduralPivot;
+            Quaternion crouchRotation = Quaternion.Euler(model.neutralEuler) * Quaternion.Euler(definition.motion.crouchRotation);
+            Vector3 leftLocal = model.transform.InverseTransformPoint(model.leftGrip.position);
+            Vector3 rightLocal = model.transform.InverseTransformPoint(model.rightGrip.position);
+            Vector3 crouchOrigin = crouchEye + body.hipPosition + model.neutralPosition + definition.motion.crouchPosition + pivot - crouchRotation * pivot;
+            samples.Add(MeasureReach(name, "CrouchHip", -1, crouchOrigin + crouchRotation * leftLocal, crouchOrigin + crouchRotation * rightLocal, crouchLeftShoulder.position, crouchRightShoulder.position, leftLength, rightLength));
         }
         var report = new ReachReport { hipPosition = body.hipPosition, aimEyeRelief = body.aimEyeRelief,
             leftArmLength = leftLength, rightArmLength = rightLength, samples = samples.ToArray() };
@@ -978,6 +1209,42 @@ public static class PvpRifleGirlPrefabBuilder
         finally { preview.Cleanup(); }
     }
 
+    private static void RenderFrozenSkinsWide(PreviewRenderUtility preview, GameObject root, string path)
+    {
+        var skins = new List<SkinnedMeshRenderer>();
+        var snapshots = new List<GameObject>();
+        var meshes = new List<Mesh>();
+        try
+        {
+            foreach (SkinnedMeshRenderer skin in root.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (!skin.enabled) continue;
+                var mesh = new Mesh();
+                skin.BakeMesh(mesh);
+                meshes.Add(mesh);
+                var snapshot = new GameObject("CPU_" + skin.name, typeof(MeshFilter), typeof(MeshRenderer));
+                snapshot.transform.SetParent(skin.transform, false);
+                snapshot.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = snapshot.GetComponent<MeshRenderer>();
+                renderer.sharedMaterials = skin.sharedMaterials;
+                renderer.shadowCastingMode = skin.shadowCastingMode;
+                renderer.receiveShadows = skin.receiveShadows;
+                snapshots.Add(snapshot);
+                skins.Add(skin);
+                skin.enabled = false;
+            }
+            preview.BeginPreview(new Rect(0, 0, 1280, 720), GUIStyle.none);
+            preview.Render(true);
+            SaveTexture(preview.EndPreview(), path);
+        }
+        finally
+        {
+            foreach (GameObject snapshot in snapshots) Object.DestroyImmediate(snapshot);
+            foreach (Mesh mesh in meshes) Object.DestroyImmediate(mesh);
+            foreach (SkinnedMeshRenderer skin in skins) skin.enabled = true;
+        }
+    }
+
     private static void RenderFrozenSkins(PreviewRenderUtility preview, GameObject root, string path)
     {
         // Repeated renders after Animator.Update in the same editor frame can reuse
@@ -1114,7 +1381,9 @@ internal sealed class RifleGirlHandPoseDiagnostic : MonoBehaviour
     public Animator animator;
     public Transform leftGrip, rightGrip;
     public Vector3 eye;
-    public bool applyGoals;
+    public Quaternion aimRotation = Quaternion.identity;
+    public bool applyGoals, applyElbowHints;
+    public float leanAmount, leanBodyAngle = 18f;
     public int callbacks;
     public Quaternion leftBaseIk, rightBaseIk, leftBaseBone, rightBaseBone;
     public Quaternion leftRotationOffset = Quaternion.identity, rightRotationOffset = Quaternion.identity;
@@ -1127,6 +1396,18 @@ internal sealed class RifleGirlHandPoseDiagnostic : MonoBehaviour
         leftBaseBone = animator.GetBoneTransform(HumanBodyBones.LeftHand).rotation;
         rightBaseBone = animator.GetBoneTransform(HumanBodyBones.RightHand).rotation;
         if (!applyGoals) return;
+        if (Mathf.Abs(leanAmount) > 0.001f)
+        {
+            ApplyTilt(HumanBodyBones.Spine, -leanAmount * leanBodyAngle * 0.45f);
+            ApplyTilt(HumanBodyBones.Chest, -leanAmount * leanBodyAngle * 0.55f);
+        }
+        if (applyElbowHints)
+        {
+            animator.SetIKHintPositionWeight(AvatarIKHint.RightElbow, 0.85f);
+            animator.SetIKHintPosition(AvatarIKHint.RightElbow, eye + aimRotation * new Vector3(0.36f, -0.46f, -0.02f));
+            animator.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, 0.85f);
+            animator.SetIKHintPosition(AvatarIKHint.LeftElbow, eye + aimRotation * new Vector3(-0.22f, -0.56f, 0.06f));
+        }
         animator.SetIKPositionWeight(AvatarIKGoal.LeftHand, 1f);
         animator.SetIKRotationWeight(AvatarIKGoal.LeftHand, 1f);
         animator.SetIKPosition(AvatarIKGoal.LeftHand, leftGrip.position);
@@ -1137,5 +1418,13 @@ internal sealed class RifleGirlHandPoseDiagnostic : MonoBehaviour
         animator.SetIKRotation(AvatarIKGoal.RightHand, rightGrip.rotation * rightRotationOffset);
         animator.SetLookAtWeight(.5f, .35f, .7f, 0f, .6f);
         animator.SetLookAtPosition(eye + Vector3.forward * 10f);
+    }
+    private void ApplyTilt(HumanBodyBones boneId, float angle)
+    {
+        Transform bone = animator.GetBoneTransform(boneId);
+        if (bone == null || bone.parent == null) return;
+        Vector3 localForward = bone.parent.InverseTransformDirection(transform.forward);
+        if (localForward.sqrMagnitude < 0.0001f) return;
+        animator.SetBoneLocalRotation(boneId, Quaternion.AngleAxis(angle, localForward.normalized) * bone.localRotation);
     }
 }

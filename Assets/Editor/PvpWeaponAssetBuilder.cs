@@ -37,7 +37,7 @@ public static class PvpWeaponAssetBuilder
     {
         public string name;
         public int mechanicalRenderers, opticRenderers;
-        public Vector3 muzzle, leftGrip, rightGrip, mechanicalBoundsSize;
+        public Vector3 muzzle, leftGrip, rightGrip, proceduralPivot, neutralPosition, mechanicalBoundsSize;
         public Vector3 ironAimPoint;
         public float roundsPerMinute, shotInterval, damage, range, reloadDuration, equipDuration;
         public int magazineCapacity, reserveAmmo;
@@ -124,6 +124,35 @@ public static class PvpWeaponAssetBuilder
         Debug.Log("[PVP Weapons] Built three mechanical-only weapons and Demo definitions; no FPS hands or framework scripts remain in output prefabs.");
     }
 
+    [MenuItem("联机/同步 PVP 武器运动参数默认值")]
+    public static void SyncMotionDefaults()
+    {
+        var defaults = new PvpMotionDefinition();
+        foreach (string name in new[] { "AssaultRifle", "Pistol", "Sniper" })
+        {
+            string path = Output + "/Definitions/" + name + ".asset";
+            var definition = AssetDatabase.LoadAssetAtPath<PvpWeaponDefinition>(path);
+            if (definition == null) throw new InvalidOperationException("Missing weapon definition: " + path);
+            if (definition.motion == null) definition.motion = new PvpMotionDefinition();
+            definition.motion.leanHipPositionLeft = defaults.leanHipPositionLeft;
+            definition.motion.leanHipPositionRight = defaults.leanHipPositionRight;
+            definition.motion.leanHipRoll = defaults.leanHipRoll;
+            definition.motion.leanAimRoll = defaults.leanAimRoll;
+            definition.motion.crouchPosition = defaults.crouchPosition;
+            definition.motion.crouchRotation = defaults.crouchRotation;
+            definition.motion.crouchDuration = defaults.crouchDuration;
+            definition.motion.sprintDuration = definition.weaponId == 1 ? 0.24f : 0.25f;
+            definition.motion.jumpKickPosition = defaults.jumpKickPosition;
+            definition.motion.jumpKickRotation = defaults.jumpKickRotation;
+            definition.motion.landKickPosition = defaults.landKickPosition;
+            definition.motion.landKickRotation = defaults.landKickRotation;
+            definition.motion.motionKickRoughness = defaults.motionKickRoughness;
+            EditorUtility.SetDirty(definition);
+        }
+        AssetDatabase.SaveAssets();
+        Debug.Log("[PVP Weapons] Synced lean and jump/land motion defaults onto AssaultRifle, Pistol, and Sniper assets.");
+    }
+
     private static void BuildWeapon(SourceWeapon data)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(data.sourcePrefab);
@@ -157,6 +186,7 @@ public static class PvpWeaponAssetBuilder
         {
             definition.motion.sprintPosition = new Vector3(-0.05f, -0.08f, -0.04f);
             definition.motion.sprintRotation = new Vector3(12.4f, -15.52f, 41.6f);
+            definition.motion.sprintDuration = 0.24f;
         }
         definition.hipKick.springSpeedMultiplier = definition.weaponId == 2 ? 0.87f : 1f;
         definition.aimKick.springSpeedMultiplier = 1f;
@@ -195,9 +225,16 @@ public static class PvpWeaponAssetBuilder
             frame.SetParent(gunBone != null ? gunBone : rightHand, true);
 
             var model = output.AddComponent<PvpWeaponModel>();
-            // Shared RifleGirl arm reach differs from the Demo's isolated FPS-hand rig.
-            // Keep mechanical dimensions/contact coordinates intact; adjust only the held placement.
-            model.neutralPosition = new Vector3(0f, 0f, definition.weaponId == 0 ? -0.07f : definition.weaponId == 1 ? 0.15f : -0.12f);
+            // Match Test-FPS (WeaponFOV 60 -> shared camera FOV 75) screen framing while keeping RifleGirl's full-body IK reachable.
+            // PvpFullBodyController.hipPosition = (0.125, -0.262, 0.110) places AssaultRifle directly; Pistol and Sniper apply per-weapon offsets.
+            model.neutralPosition = definition.weaponId == 0 ? Vector3.zero
+                : definition.weaponId == 1 ? new Vector3(-0.065f, 0.102f, 0.070f)
+                : new Vector3(-0.006f, 0.065f, -0.105f);
+            // Assault Rifle_1 holds a +4 deg hipfire cant on Transforms and applies -4 deg across all ADS sight presets.
+            model.aimEuler = definition.weaponId == 0 ? new Vector3(0f, 0f, -4f) : Vector3.zero;
+            // Record the authored Transforms procedural pivot so sprint, walk, breath, sway, and recoil rotate around the receiver center like Test-FPS.
+            Transform proceduralRoot = Find(source.transform, "Transforms");
+            model.proceduralPivot = proceduralRoot != null ? frame.InverseTransformPoint(proceduralRoot.position) : Vector3.zero;
             var parts = new List<Part>();
             var sightGroups = new Dictionary<byte, GameObject>();
             foreach (byte id in supported)
@@ -206,6 +243,12 @@ public static class PvpWeaponAssetBuilder
                 group.transform.SetParent(output.transform, false);
                 sightGroups[id] = group;
             }
+            var muzzle0 = new GameObject("Muzzle_0");
+            muzzle0.transform.SetParent(output.transform, false);
+            var muzzle1 = new GameObject("Muzzle_1");
+            muzzle1.transform.SetParent(output.transform, false);
+            var underbarrel1 = new GameObject("Underbarrel_1");
+            underbarrel1.transform.SetParent(output.transform, false);
             var sightRenderers = new Dictionary<byte, List<Renderer>>();
             foreach (byte id in supported) sightRenderers[id] = new List<Renderer>();
             int meshIndex = 0;
@@ -213,12 +256,16 @@ public static class PvpWeaponAssetBuilder
             {
                 var filter = renderer.GetComponent<MeshFilter>();
                 if (filter == null || filter.sharedMesh == null) continue;
-                if (IsExcluded(renderer.transform, source.transform)) continue;
+                if (IsExcludedBase(renderer.transform, source.transform)) continue;
                 int sightId = GetSightId(renderer.transform, source.transform);
                 if (sightId < 0 && !renderer.gameObject.activeInHierarchy) continue;
                 if (sightId >= 0 && !sightGroups.ContainsKey((byte)sightId)) continue;
+                int muzzleId = sightId < 0 ? GetMuzzleId(renderer.transform, source.transform) : -1;
+                Transform groupParent = sightId >= 0 ? sightGroups[(byte)sightId].transform
+                    : muzzleId == 0 ? muzzle0.transform
+                    : output.transform;
                 var go = new GameObject("Part_" + meshIndex++ + "_" + renderer.name);
-                go.transform.SetParent(sightId >= 0 ? sightGroups[(byte)sightId].transform : output.transform, false);
+                go.transform.SetParent(groupParent, false);
                 go.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
                 var meshRenderer = go.AddComponent<MeshRenderer>();
                 meshRenderer.sharedMaterials = OpticMaterials(renderer, sightId);
@@ -233,10 +280,31 @@ public static class PvpWeaponAssetBuilder
             }
             foreach (var renderer in source.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
-                if (renderer.sharedMesh == null || IsExcluded(renderer.transform, source.transform) || !renderer.gameObject.activeInHierarchy) continue;
+                if (renderer.sharedMesh == null || IsExcludedBase(renderer.transform, source.transform) || !renderer.gameObject.activeInHierarchy) continue;
                 int sightId = GetSightId(renderer.transform, source.transform);
                 Transform parent = sightId >= 0 && sightGroups.TryGetValue((byte)sightId, out var sightGroup) ? sightGroup.transform : output.transform;
                 BakeMechanicalSkin(renderer, frame, parent, model, parts, data.resourceName, ref meshIndex);
+            }
+            int attachIndex = 0;
+            foreach (var renderer in source.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var filter = renderer.GetComponent<MeshFilter>();
+                if (filter == null || filter.sharedMesh == null) continue;
+                if (IsExcludedAttachment(renderer.transform, source.transform)) continue;
+                if (renderer.name.IndexOf("Dot", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    renderer.sharedMaterials.Any(m => m != null && m.name.IndexOf("Center Dot", StringComparison.OrdinalIgnoreCase) >= 0))
+                    continue;
+                int muzzleId = GetMuzzleId(renderer.transform, source.transform);
+                int underbarrelId = muzzleId < 0 ? GetUnderbarrelId(renderer.transform, source.transform) : -1;
+                if (muzzleId != 1 && underbarrelId != 1) continue;
+                Transform groupParent = muzzleId == 1 ? muzzle1.transform : underbarrel1.transform;
+                var go = new GameObject("Attach_" + attachIndex++ + "_" + renderer.name);
+                go.transform.SetParent(groupParent, false);
+                go.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                var meshRenderer = go.AddComponent<MeshRenderer>();
+                meshRenderer.sharedMaterials = OpticMaterials(renderer, -1);
+                SetFramePose(go.transform, renderer.transform, frame);
+                parts.Add(new Part { source = renderer.transform, target = go.transform, sourceMeshName = renderer.name });
             }
             if (meshIndex == 0) throw new InvalidOperationException("No mechanical meshes extracted from " + data.resourceName);
             model.rightGrip = NewPoint(output.transform, "RightGrip", frame.InverseTransformPoint(rightHand.position), Quaternion.Inverse(frame.rotation) * rightHand.rotation);
@@ -253,6 +321,7 @@ public static class PvpWeaponAssetBuilder
                 var lens = sightRenderers[id].FirstOrDefault(r => r.sharedMaterials.Any(m => m != null && (m.name.Contains("Reticle") || m.name.Contains("Retical"))));
                 if (lens == null) lens = sightRenderers[id].FirstOrDefault(r => r.name.IndexOf("Glass", StringComparison.OrdinalIgnoreCase) >= 0);
                 Vector3 center;
+                float demoIronEyeRelief = 0f;
                 if (lens != null)
                 {
                     center = output.transform.InverseTransformPoint(lens.bounds.center);
@@ -271,7 +340,7 @@ public static class PvpWeaponAssetBuilder
                 }
                 else if (id == 0)
                 {
-                    center = ReferenceIronAimPoint(definition.weaponId, source.transform, frame, output.transform, parts);
+                    center = ReferenceIronAimPoint(definition.weaponId, source.transform, frame, output.transform, parts, out demoIronEyeRelief);
                 }
                 else
                 {
@@ -282,7 +351,16 @@ public static class PvpWeaponAssetBuilder
                 // clearance than open reflex sights when sharing the character's world camera.
                 var point = NewPoint(output.transform, "AimPoint_" + id, center, Quaternion.identity);
                 float eyeRelief = 0.12f;
-                if (id != 0 && sightRenderers[id].Count > 0)
+                if (id == 0 && definition.weaponId == 0 && demoIronEyeRelief > 0.05f)
+                {
+                    var sightDef = definition.GetSight(0);
+                    float fovScale = sightDef != null
+                        ? Mathf.Tan(sightDef.referenceWeaponFieldOfView * 0.5f * Mathf.Deg2Rad) /
+                          Mathf.Tan(sightDef.fieldOfView * 0.5f * Mathf.Deg2Rad)
+                        : 1f;
+                    eyeRelief = Mathf.Clamp(Mathf.Round(demoIronEyeRelief * fovScale / 0.005f) * 0.005f, 0.12f, 0.22f);
+                }
+                else if (id != 0 && sightRenderers[id].Count > 0)
                 {
                     float rear = sightRenderers[id].Min(r => output.transform.InverseTransformPoint(r.bounds.min).z);
                     eyeRelief = Mathf.Max(eyeRelief, Mathf.Ceil((center.z - rear + 0.065f) / 0.005f) * 0.005f);
@@ -293,8 +371,36 @@ public static class PvpWeaponAssetBuilder
                     eyeRelief = eyeRelief, nearEyePoints = nearEyePoints });
             }
             model.sights = sightModels.ToArray();
+            if (muzzle0.transform.childCount > 0) model.standardMuzzleVisual = muzzle0;
+            else Object.DestroyImmediate(muzzle0);
+            model.suppressorVisual = muzzle1;
+            var supRenderers = muzzle1.GetComponentsInChildren<MeshRenderer>(true);
+            float maxSupZ = model.muzzle.localPosition.z + 0.14f;
+            if (supRenderers.Length > 0)
+                maxSupZ = supRenderers.Max(r => output.transform.InverseTransformPoint(r.bounds.max).z) + 0.008f;
+            model.suppressorMuzzle = NewPoint(output.transform, "SuppressorMuzzle",
+                new Vector3(model.muzzle.localPosition.x, model.muzzle.localPosition.y, maxSupZ), Quaternion.identity);
+            model.laserVisual = underbarrel1;
+            var sourceLaserLine = source.GetComponentsInChildren<LineRenderer>(true)
+                .FirstOrDefault(lr => GetUnderbarrelId(lr.transform, source.transform) == 1);
+            if (sourceLaserLine != null)
+            {
+                model.laserOrigin = NewPoint(output.transform, "LaserOrigin",
+                    frame.InverseTransformPoint(sourceLaserLine.transform.position),
+                    Quaternion.Inverse(frame.rotation) * sourceLaserLine.transform.rotation);
+                parts.Add(new Part { source = sourceLaserLine.transform, target = model.laserOrigin });
+            }
+            else
+            {
+                var laserRenderers = underbarrel1.GetComponentsInChildren<MeshRenderer>(true);
+                Vector3 fallbackLaser = laserRenderers.Length > 0
+                    ? output.transform.InverseTransformPoint(laserRenderers[0].bounds.center) + new Vector3(0f, 0f, 0.04f)
+                    : model.muzzle.localPosition + new Vector3(0.02f, -0.02f, -0.1f);
+                model.laserOrigin = NewPoint(output.transform, "LaserOrigin", fallbackLaser, Quaternion.identity);
+            }
             model.casingPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(data.casingPrefab);
-            model.muzzleEffects = BuildEffects(source.transform, output.transform, frame);
+            model.muzzleEffects = BuildEffects(source.transform, output.transform, frame, false);
+            model.suppressedMuzzleEffects = BuildEffects(source.transform, output.transform, frame, true);
             model.mechanicalAnimation = output.AddComponent<Animation>();
             model.mechanicalAnimation.playAutomatically = false;
             model.mechanicalAnimation.cullingType = AnimationCullingType.AlwaysAnimate;
@@ -307,7 +413,7 @@ public static class PvpWeaponAssetBuilder
             if (equip != null) definition.equipDuration = equip.length;
             definition.actionCycleDuration = definition.weaponId == 2 && fire != null ? fire.length : 0f;
             if (model.idleAnimation != null) model.idleAnimation.SampleAnimation(output, 0f);
-            model.SelectSight(definition.weaponId == 2 ? (byte)5 : (byte)0);
+            model.SelectAttachments(definition.weaponId == 2 ? (byte)5 : (byte)0, 0, 0);
             definition.modelPrefab = PrefabUtility.SaveAsPrefabAsset(output, Output + "/Models/" + data.resourceName + ".prefab");
             EditorUtility.SetDirty(definition);
         }
@@ -318,7 +424,7 @@ public static class PvpWeaponAssetBuilder
         }
     }
 
-    private static Vector3 ReferenceIronAimPoint(byte weaponId, Transform sourceRoot, Transform frame, Transform output, List<Part> parts)
+    private static Vector3 ReferenceIronAimPoint(byte weaponId, Transform sourceRoot, Transform frame, Transform output, List<Part> parts, out float demoEyeRelief)
     {
         // The AR has separate rear/front sight skins; the pistol's notch is part of Top.
         // The reference sniper has no rear-sight mesh at all: its Iron Sight attachment is
@@ -347,6 +453,7 @@ public static class PvpWeaponAssetBuilder
             Vector3 origin = frame.InverseTransformPoint(sourceRoot.position);
             Vector3 direction = frame.InverseTransformDirection(sourceRoot.forward).normalized;
             if (Mathf.Abs(direction.z) < 0.5f) throw new InvalidOperationException("Source iron aiming axis is not forward.");
+            demoEyeRelief = depth - origin.z;
             return origin + direction * ((depth - origin.z) / direction.z);
         }
         finally { procedural.localPosition = savedPosition; procedural.localRotation = savedRotation; }
@@ -511,15 +618,18 @@ public static class PvpWeaponAssetBuilder
         return clip;
     }
 
-    private static ParticleSystem[] BuildEffects(Transform source, Transform target, Transform frame)
+    private static ParticleSystem[] BuildEffects(Transform source, Transform target, Transform frame, bool suppressedOnly)
     {
         var effects = new List<ParticleSystem>();
         foreach (var original in source.GetComponentsInChildren<ParticleSystem>(true))
         {
-            if (!original.gameObject.activeInHierarchy || IsExcluded(original.transform, source)) continue;
+            if (IsExcluded(original.transform, source)) continue;
+            bool inSuppressor = GetMuzzleId(original.transform, source) == 1;
+            if (suppressedOnly != inSuppressor) continue;
+            if (!suppressedOnly && !original.gameObject.activeInHierarchy) continue;
             if (original.transform.parent != null && original.transform.parent.GetComponentInParent<ParticleSystem>() != null) continue;
             var clone = Object.Instantiate(original.gameObject, target, false);
-            clone.name = "MuzzleEffect_" + effects.Count;
+            clone.name = (suppressedOnly ? "SuppressedMuzzleEffect_" : "MuzzleEffect_") + effects.Count;
             SetFramePose(clone.transform, original.transform, frame);
             foreach (var behaviour in clone.GetComponentsInChildren<MonoBehaviour>(true)) Object.DestroyImmediate(behaviour);
             foreach (var effect in clone.GetComponentsInChildren<ParticleSystem>(true))
@@ -545,12 +655,47 @@ public static class PvpWeaponAssetBuilder
         return -1;
     }
 
-    private static bool IsExcluded(Transform part, Transform root)
+    private static int GetMuzzleId(Transform part, Transform root)
+    {
+        for (var current = part; current != null && current != root; current = current.parent)
+        {
+            if (current.name.Equals("Suppressor", StringComparison.OrdinalIgnoreCase)) return 1;
+            if (current.name.Equals("Normal", StringComparison.OrdinalIgnoreCase) &&
+                current.parent != null && current.parent.name.Equals("Muzzle", StringComparison.OrdinalIgnoreCase)) return 0;
+        }
+        return -1;
+    }
+
+    private static int GetUnderbarrelId(Transform part, Transform root)
+    {
+        for (var current = part; current != null && current != root; current = current.parent)
+        {
+            string n = current.name;
+            if (n.Equals("Laser", StringComparison.OrdinalIgnoreCase) ||
+                n.Equals("Laser_1", StringComparison.OrdinalIgnoreCase) ||
+                n.IndexOf("Laser Sight", StringComparison.OrdinalIgnoreCase) >= 0) return 1;
+        }
+        return -1;
+    }
+
+    private static bool IsExcluded(Transform part, Transform root) => IsExcludedAttachment(part, root);
+
+    private static bool IsExcludedBase(Transform part, Transform root)
     {
         for (var current = part; current != null && current != root; current = current.parent)
         {
             string name = current.name.ToLowerInvariant();
-            if (name.Contains("suppressor") || name == "laser" || name.Contains("laser sight") || name == "fps hands" || name.Contains("no stock")) return true;
+            if (name.Contains("suppressor") || name == "laser" || name == "laser_1" || name.Contains("laser sight") || name == "fps hands" || name.Contains("no stock")) return true;
+        }
+        return false;
+    }
+
+    private static bool IsExcludedAttachment(Transform part, Transform root)
+    {
+        for (var current = part; current != null && current != root; current = current.parent)
+        {
+            string name = current.name.ToLowerInvariant();
+            if (name == "fps hands" || name == "dot" || name.Contains("no stock") || name.Contains("dual drum")) return true;
         }
         return false;
     }
@@ -589,11 +734,17 @@ public static class PvpWeaponAssetBuilder
         {
             var material = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
             if (material == null) continue;
-            if (material.shader == null || material.shader.name == "Hidden/InternalErrorShader")
+            bool builtInParticle = material.shader != null && material.shader.name.StartsWith("Particles/", StringComparison.Ordinal);
+            if (material.shader == null || material.shader.name == "Hidden/InternalErrorShader" || builtInParticle)
             {
-                bool particle = material.name.Contains("Muzzle");
+                bool particle = builtInParticle || material.name.Contains("Muzzle") || material.name.Contains("Blood") || material.name.Contains("Smoke");
                 material.shader = Shader.Find(particle ? "Universal Render Pipeline/Particles/Unlit" : "Universal Render Pipeline/Lit");
+                if (material.name == "Blood") ConfigureBloodMaterial(material);
                 EditorUtility.SetDirty(material);
+            }
+            else if (material.name == "Blood")
+            {
+                ConfigureBloodMaterial(material);
             }
         }
         // The reference dot occupies only 2-3 pixels at the shared camera's 55-degree
@@ -645,6 +796,32 @@ public static class PvpWeaponAssetBuilder
             ? AssetDatabase.LoadAssetAtPath<Material>(Output + "/Materials/PvpRedDotReticle.mat") : m).ToArray();
     }
 
+    private static void ConfigureBloodMaterial(Material blood)
+    {
+        if (blood == null) return;
+        Shader urpParticle = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (urpParticle != null && blood.shader != urpParticle)
+            blood.shader = urpParticle;
+        blood.SetFloat("_Surface", 1f);
+        blood.SetFloat("_Blend", 0f);
+        blood.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        blood.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        blood.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+        blood.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        blood.SetFloat("_ZWrite", 0f);
+        blood.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Back);
+        blood.SetFloat("_ColorMode", 5f);
+        Color crimson = new Color(0.58f, 0.015f, 0.02f, 0.72f);
+        blood.SetColor("_BaseColor", crimson);
+        blood.SetColor("_Color", crimson);
+        blood.SetVector("_BaseColorAddSubDiff", new Vector4(-1f, 1f, 0f, 0f));
+        blood.SetOverrideTag("RenderType", "Transparent");
+        blood.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        blood.EnableKeyword("_COLORADDSUBDIFF_ON");
+        blood.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        EditorUtility.SetDirty(blood);
+    }
+
     private static void BuildImpacts()
     {
         EnsureFolder(Output + "/Effects");
@@ -664,10 +841,11 @@ public static class PvpWeaponAssetBuilder
                 }
                 foreach (var component in effect.GetComponentsInChildren<MonoBehaviour>(true)) Object.DestroyImmediate(component);
                 foreach (var collider in effect.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(collider);
+                bool playOnAwake = name == "Blood";
                 foreach (var particle in effect.GetComponentsInChildren<ParticleSystem>(true))
                 {
                     var main = particle.main;
-                    main.playOnAwake = false;
+                    main.playOnAwake = playOnAwake;
                     main.loop = false;
                     particle.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 }
@@ -694,8 +872,11 @@ public static class PvpWeaponAssetBuilder
             var definition = AssetDatabase.LoadAssetAtPath<PvpWeaponDefinition>(Output + "/Definitions/" + name + ".asset");
             if (definition == null || definition.modelPrefab == null) throw new InvalidOperationException("Missing PVP weapon output: " + name);
             var model = definition.modelPrefab.GetComponent<PvpWeaponModel>();
-            if (model == null || model.muzzle == null || model.leftGrip == null || model.rightGrip == null || model.sights == null)
-                throw new InvalidOperationException("Incomplete contact points: " + name);
+            if (model == null || model.muzzle == null || model.leftGrip == null || model.rightGrip == null || model.sights == null ||
+                model.suppressorVisual == null || model.suppressorMuzzle == null || model.laserVisual == null || model.laserOrigin == null ||
+                model.suppressorVisual.GetComponentsInChildren<MeshRenderer>(true).Length == 0 ||
+                model.laserVisual.GetComponentsInChildren<MeshRenderer>(true).Length == 0)
+                throw new InvalidOperationException("Incomplete contact points or attachments: " + name);
             if (definition.modelPrefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length != 0 || definition.modelPrefab.GetComponentsInChildren<Animator>(true).Length != 0)
                 throw new InvalidOperationException("Character skeleton leaked into mechanical weapon: " + name);
             if (model.fireAnimation == null || model.reloadAnimation == null || definition.fireClip == null)
@@ -745,6 +926,24 @@ public static class PvpWeaponAssetBuilder
             }
             if ((model.sights[0].aimPoint.localPosition - new Vector3(0f, 0.09f, 0.05f)).sqrMagnitude < 0.000001f)
                 throw new InvalidOperationException("Placeholder iron aim point remains in " + name);
+            if (weaponIndex == 0)
+            {
+                if (!Mathf.Approximately(model.aimEuler.z, -4f))
+                    throw new InvalidOperationException("AssaultRifle ADS leveling rotation (-4 deg Z) is missing.");
+                if (model.sights[0].eyeRelief < 0.16f || model.sights[0].eyeRelief > 0.22f)
+                    throw new InvalidOperationException("AssaultRifle iron sight eye relief differs from Demo projection: " + model.sights[0].eyeRelief);
+                Quaternion adsRot = Quaternion.Euler(model.neutralEuler + model.aimEuler);
+                Vector3 ironAim = model.sights[0].aimPoint.localPosition;
+                foreach (var ironRenderer in model.sights[0].visual.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    float rollErr = Mathf.Abs(Mathf.DeltaAngle((adsRot * ironRenderer.transform.localRotation).eulerAngles.z, 0f));
+                    if (rollErr > 0.05f)
+                        throw new InvalidOperationException("AssaultRifle iron sight remains canted during ADS: " + ironRenderer.name + " roll=" + rollErr);
+                    Vector3 alignedCenter = adsRot * (model.transform.InverseTransformPoint(ironRenderer.bounds.center) - ironAim);
+                    if (Mathf.Abs(alignedCenter.x) > 0.0005f)
+                        throw new InvalidOperationException("AssaultRifle iron sight mesh is off-axis in ADS: " + ironRenderer.name + " dx=" + alignedCenter.x);
+                }
+            }
             if (weaponIndex == 2)
             {
                 var expectedEdge = SniperReceiverNearEyePoints(model.transform, model.sights[0].aimPoint.localPosition);
@@ -773,6 +972,7 @@ public static class PvpWeaponAssetBuilder
             reports.Add(new WeaponReport { name = name, mechanicalRenderers = mechanical.Length,
                 opticRenderers = model.GetComponentsInChildren<MeshRenderer>(true).Length - mechanical.Length,
                 muzzle = model.muzzle.localPosition, leftGrip = model.leftGrip.localPosition, rightGrip = model.rightGrip.localPosition,
+                proceduralPivot = model.proceduralPivot, neutralPosition = model.neutralPosition,
                 ironAimPoint = model.sights[0].aimPoint.localPosition,
                 mechanicalBoundsSize = bounds.size, roundsPerMinute = definition.roundsPerMinute, shotInterval = definition.ShotInterval,
                 damage = definition.damage, range = definition.range, reloadDuration = definition.reloadDuration,

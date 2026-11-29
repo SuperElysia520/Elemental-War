@@ -152,4 +152,16 @@ public sealed class PvpMotionDefinition
     public Vector3 sprintPosition = new Vector3(-0.05f, -0.06f, -0.05f);
     public Vector3 sprintRotation = new Vector3(11.1f, -16.49f, 28.2f);
     public float sprintDuration = 0.25f;
+    public Vector3 crouchPosition = new Vector3(0f, 0f, -0.04f);
+    public Vector3 crouchRotation = new Vector3(0f, 0f, 11.49f);
+    public float crouchDuration = 0.12f;
+    public Vector3 leanHipPositionLeft = new Vector3(-0.04f, -0.02f, 0.02f);
+    public Vector3 leanHipPositionRight = new Vector3(0.05f, -0.03f, 0.03f);
+    public float leanHipRoll = 10f;
+    public float leanAimRoll = 6f;
+    public Vector3 jumpKickPosition = new Vector3(0f, -0.025f, 0f);
+    public Vector3 jumpKickRotation = new Vector3(2.5f, 0f, 0f);
+    public Vector3 landKickPosition = new Vector3(0f, -0.08f, 0f);
+    public Vector3 landKickRotation = new Vector3(3.8f, 0f, 0f);
+    public float motionKickRoughness = 5f;
 }

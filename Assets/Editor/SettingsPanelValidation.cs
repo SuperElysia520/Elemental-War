@@ -23,13 +23,15 @@ public static partial class SettingsPanelBuilder
         try
         {
             var view=go.GetComponent<SettingsPanelView>();
-            Check(report,view!=null&&view.rows.Length==34,"All 34 settings rows are authored in the prefab.");
+            int expectedRows=SettingsSchema.Rows.Length;
+            int expectedKeys=SettingsSchema.Rows.Count(r=>r.kind==SettingKind.Key);
+            Check(report,view!=null&&view.rows.Length==expectedRows,"All "+expectedRows+" settings rows are authored in the prefab.");
             Check(report,view.tabPages.Length==5,"Five complete settings pages.");
             Check(report,go.GetComponentsInChildren<TMP_Text>(true).Length==0 && go.GetComponentsInChildren<TMP_Dropdown>(true).Length==0,"No TMP text or TMP dropdown components remain in settings.");
             Check(report,view.rows.Where(r=>SettingsSchema.Find(r.settingId).kind==SettingKind.Select).All(r=>r.dropdown!=null&&r.dropdown.captionText!=null&&r.dropdown.itemText!=null&&r.dropdown.template!=null),"Both legacy dropdowns retain their template and text references.");
             Check(report,view.tabLabels.All(t=>t!=null)&&view.rows.SelectMany(r=>r.choiceLabels).All(t=>t!=null),"Legacy tab and choice labels are connected.");
             Check(report,view.rows.Count(r=>r.settingId=="quality")==1&&!view.rows.Any(r=>new[]{"aa","shadow","aniso","outline","preset"}.Contains(r.settingId)),"The quality section contains only Graphics Quality.");
-            Check(report,view.rows.Count(r=>r.settingId.StartsWith("kb_"))==11&&!view.rows.Any(r=>new[]{"kb_melee","kb_skill","kb_ult"}.Contains(r.settingId)),"Eleven key bindings; melee and abilities are omitted.");
+            Check(report,view.rows.Count(r=>r.settingId.StartsWith("kb_"))==expectedKeys&&!view.rows.Any(r=>new[]{"kb_melee","kb_skill","kb_ult","kb_switch"}.Contains(r.settingId)),expectedKeys+" key bindings; obsolete switch and unimplemented bindings are omitted.");
             Check(report,go.GetComponent<UnityEngine.UI.GraphicRaycaster>()!=null,"The settings canvas has a raycaster.");
             Check(report,go.GetComponentsInChildren<UnityEngine.UI.Graphic>(true).All(g=>g.GetComponent<CanvasRenderer>()!=null),"Every visible graphic has a CanvasRenderer.");
             Check(report,view.rows.Where(r=>SettingsSchema.Find(r.settingId).kind==SettingKind.Info).All(r=>r.valueText.text=="系统默认"),"Audio output follows the system default.");
@@ -91,18 +93,99 @@ public static partial class SettingsPanelBuilder
             var backLabel=view.backButton.transform.Find("Label").GetComponent<RectTransform>();backLabel.anchoredPosition=new Vector2(44,0);backLabel.sizeDelta=new Vector2(64,36);
             var arc=go.transform.Find("Stage/ContentPanel/DecorativeArc");if(arc!=null)arc.gameObject.SetActive(false);
             var grid=go.transform.Find("Stage/ContentPanel/CROSSHAIR/Viewport/Content/CrosshairEditor/PreviewField/Grid").GetComponent<SettingsShape>();grid.color=new Color(.47f,.78f,1,.025f);
-            var switchRow=view.rows.First(r=>r.settingId=="kb_switch");switchRow.valueText.text="Q";
             var content=view.scrollViews[3].content;
-            content.Find("FixedKeysHint").GetComponent<UnityEngine.UI.Text>().text="ESC 返回  ·  TAB 计分板  ·  1 / 2 武器槽位  ·  V 射击模式（固定键位）";
-            if(switchRow.transform.Find("Hint")==null)
-            {
-                chinese=SettingsLegacyTextMigration.EnsureBodyFont();
-                T("Hint",switchRow.transform,SettingsSchema.Find("kb_switch").hint,4,49,1090,14,10.5f,Muted);
-            }
+            content.Find("FixedKeysHint").GetComponent<UnityEngine.UI.Text>().text="ESC 返回  ·  TAB 计分板  ·  1 / 2 / 滚轮 切换武器  ·  V 射击模式（固定键位）";
             PrefabUtility.SaveAsPrefabAsset(go,PrefabPath);
         }
         finally{PrefabUtility.UnloadPrefabContents(go);}
         AssetDatabase.SaveAssets();
+    }
+
+    [MenuItem("Tools/FPS/Settings/Sync Settings Schema Rows")]
+    public static void SyncSchemaRows()
+    {
+        Require(!EditorApplication.isPlayingOrWillChangePlaymode,"Stop Play Mode before syncing settings rows.");
+        chinese=SettingsLegacyTextMigration.EnsureBodyFont();
+        latin=chinese;
+        Require(chinese!=null,"The existing settings font is missing.");
+        lobbyHeading=PrepareLobbyHeading();
+        var go=PrefabUtility.LoadPrefabContents(PrefabPath);
+        try
+        {
+            var view=go.GetComponent<SettingsPanelView>();
+            Require(view!=null,"SettingsPanelView is missing.");
+            var validIds=new HashSet<string>(SettingsSchema.Rows.Select(r=>r.id));
+            var existing=new Dictionary<string,SettingsRowView>();
+            foreach(var row in go.GetComponentsInChildren<SettingsRowView>(true))
+            {
+                if(!validIds.Contains(row.settingId))
+                {
+                    Object.DestroyImmediate(row.gameObject);
+                    continue;
+                }
+                existing[row.settingId]=row;
+            }
+            var added=new List<SettingsRowView>();
+            for(int tab=0;tab<4;tab++)
+            {
+                var content=view.scrollViews[tab].content;
+                int sibling=0;
+                for(int section=0;section<SettingsSchema.Sections[tab].Length;section++)
+                {
+                    var header=content.Find("Section"+(section+1));
+                    if(header!=null)header.SetSiblingIndex(sibling++);
+                    foreach(var definition in SettingsSchema.Rows.Where(r=>r.tab==tab&&r.section==section))
+                    {
+                        if(!existing.TryGetValue(definition.id,out var row)||row==null)
+                        {
+                            row=BuildRow(content,definition,1480,372);
+                            existing[definition.id]=row;
+                            added.Add(row);
+                        }
+                        row.transform.SetParent(content,false);
+                        row.transform.SetSiblingIndex(sibling++);
+                    }
+                }
+                if(tab==3)
+                {
+                    var help=content.Find("FixedKeysHint");
+                    if(help!=null)
+                    {
+                        help.SetSiblingIndex(sibling);
+                        var text=help.GetComponent<UnityEngine.UI.Text>();
+                        if(text!=null)text.text="ESC 返回  ·  TAB 计分板  ·  1 / 2 / 滚轮 切换武器  ·  V 射击模式（固定键位）";
+                    }
+                }
+            }
+            foreach(var row in added)
+            {
+                foreach(var text in row.GetComponentsInChildren<UnityEngine.UI.Text>(true))
+                { text.font=chinese; text.color=LobbyWhite; }
+                foreach(var button in row.GetComponentsInChildren<UnityEngine.UI.Button>(true))
+                {
+                    var colors=button.colors;
+                    colors.normalColor=Color.white;colors.selectedColor=Color.white;
+                    colors.highlightedColor=Color.white;colors.pressedColor=new Color(.82f,.91f,1,1);
+                    colors.disabledColor=new Color(.92f,.96f,1,.78f);colors.fadeDuration=.12f;button.colors=colors;
+                }
+                StyleLobbyRow(row,1443,650,92);
+            }
+            // Ensure new rows (including ones created on a prior partial run) match lobby row styling.
+            foreach(string id in new[]{"leanMode","kb_leanLeft","kb_leanRight"})
+            {
+                if(!existing.TryGetValue(id,out var row)||row==null)continue;
+                foreach(var text in row.GetComponentsInChildren<UnityEngine.UI.Text>(true))
+                { text.font=chinese; text.color=LobbyWhite; }
+                StyleLobbyRow(row,1443,650,92);
+            }
+            view.rows=SettingsSchema.Rows.Select(r=>existing[r.id]).ToArray();
+            view.InitializeEditorPreview();
+            PrefabUtility.SaveAsPrefabAsset(go,PrefabPath);
+        }
+        finally{PrefabUtility.UnloadPrefabContents(go);}
+        AssetDatabase.SaveAssets();
+        Validate();
+        Debug.Log("[Settings] Synced settings schema rows ("+SettingsSchema.Rows.Length+" total) and validated prefab.");
     }
 
     public static void RefineTypography()

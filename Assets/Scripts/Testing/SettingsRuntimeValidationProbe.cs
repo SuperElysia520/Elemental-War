@@ -45,7 +45,7 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
     {
         yield return null;yield return null;
         var view=FindObjectOfType<SettingsPanelView>();
-        Check(view!=null&&view.rows.Length==34,"Settings prefab opens as real uGUI in Play Mode.");
+        Check(view!=null&&view.rows.Length==SettingsSchema.Rows.Length,"Settings prefab opens as real uGUI in Play Mode.");
         Check(view.GetComponentsInChildren<TMPro.TMP_Text>(true).Length==0&&view.GetComponentsInChildren<TMPro.TMP_Dropdown>(true).Length==0,"Settings contains no TMP text or TMP dropdown components, including hidden dialogs and option templates.");
         Check(view.GetComponentsInChildren<UnityEngine.UI.Text>(true).All(t=>t.font!=null),"Every legacy Text has an actual Font source.");
         var original=GameSettingsService.Current.Copy();float originalVolume=AudioListener.volume;
@@ -84,16 +84,20 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
         KeyState(Key.F);Check(source.Player.Move.ReadValue<Vector2>().y>.9f,"Rebound forward key produces actual movement input.");
         KeyState();configured.Tick(true);
         // Use keyboard aiming to exercise the same hold/toggle reader without a mouse event.
-        var sample=GameSettingsService.Current.Copy();sample.kb_aim="<Keyboard>/t";sample.kb_sprint="<Keyboard>/e";sample.kb_crouch="<Keyboard>/c";
+        var sample=GameSettingsService.Current.Copy();sample.kb_aim="<Keyboard>/t";sample.kb_sprint="<Keyboard>/g";sample.kb_crouch="<Keyboard>/c";sample.leanMode=1;
         Check(GameSettingsService.Save(sample,out _),"Gameplay key changes can be saved while an input instance exists.");
         KeyState(Key.T);configured.Tick(true);Check(configured.Aim,"Toggle aim activates on key-down.");
         KeyState();configured.Tick(true);Check(configured.Aim,"Toggle aim stays active after key release.");
         KeyState(Key.T);configured.Tick(true);Check(!configured.Aim,"A second press releases toggle aim.");
-        KeyState(Key.E);configured.Tick(true);KeyState();configured.Tick(true);Check(configured.Sprint,"Toggle sprint persists after release.");
+        KeyState(Key.G);configured.Tick(true);KeyState();configured.Tick(true);Check(configured.Sprint,"Toggle sprint persists after release.");
         KeyState(Key.C);configured.Tick(true);KeyState();configured.Tick(true);Check(configured.Crouch,"Toggle crouch persists after release.");
-        configured.Tick(false);Check(!configured.Aim&&!configured.Sprint&&!configured.Crouch,"Losing player control clears all toggle latches.");
-        sample.aimMode=0;Check(GameSettingsService.Save(sample,out _),"Hold-mode change applies to live input.");
+        KeyState(Key.Q);configured.Tick(true);KeyState();configured.Tick(true);Check(configured.LeanDirection==-1,"Toggle lean-left persists after release.");
+        KeyState(Key.E);configured.Tick(true);KeyState();configured.Tick(true);Check(configured.LeanDirection==1,"Pressing lean-right switches toggle lean directly.");
+        KeyState(Key.E);configured.Tick(true);KeyState();configured.Tick(true);Check(configured.LeanDirection==0,"A second lean-right press clears toggle lean.");
+        configured.Tick(false);Check(!configured.Aim&&!configured.Sprint&&!configured.Crouch&&configured.LeanDirection==0,"Losing player control clears all toggle latches.");
+        sample.aimMode=0;sample.leanMode=0;Check(GameSettingsService.Save(sample,out _),"Hold-mode change applies to live input.");
         KeyState(Key.T);configured.Tick(true);Check(configured.Aim,"Hold aim activates while pressed.");KeyState();configured.Tick(true);Check(!configured.Aim,"Hold aim ends on release.");
+        KeyState(Key.Q);configured.Tick(true);Check(configured.LeanDirection==-1,"Hold lean-left activates while pressed.");KeyState();configured.Tick(true);Check(configured.LeanDirection==0,"Hold lean ends on release.");
         var capsuleRoot=new GameObject("ValidationCapsule",typeof(CharacterController));var capsule=capsuleRoot.GetComponent<CharacterController>();capsule.height=2;capsule.center=new Vector3(0,1,0);capsule.radius=.3f;
         var crouch=new SettingsCrouch(capsule);crouch.Apply(true);Check(crouch.IsCrouching&&capsule.height<2&&crouch.EyeDrop>0,"Crouching reduces capsule and camera height.");
         var ceiling=GameObject.CreatePrimitive(PrimitiveType.Cube);ceiling.transform.position=new Vector3(0,1.8f,0);ceiling.transform.localScale=new Vector3(2,.2f,2);Physics.SyncTransforms();crouch.Apply(false);Check(crouch.IsCrouching,"A low ceiling prevents the player from standing into geometry.");
@@ -114,7 +118,8 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
         }
         view.SelectTab(3);yield return null;
         var keys=view.scrollViews[3];Check(keys.content.rect.height>keys.viewport.rect.height,"The full list of key bindings is scrollable.");keys.verticalNormalizedPosition=0;yield return null;
-        var switchRow=view.rows.First(r=>r.settingId=="kb_switch");Check(switchRow.gameObject.activeInHierarchy,"The final weapon-switch binding remains accessible.");
+        var leanLeftRow=view.rows.First(r=>r.settingId=="kb_leanLeft");var leanRightRow=view.rows.First(r=>r.settingId=="kb_leanRight");
+        Check(leanLeftRow.gameObject.activeInHierarchy&&leanRightRow.gameObject.activeInHierarchy,"Both lean key bindings remain accessible.");
         view.SelectTab(0);yield return null;
         var displayRow=view.rows.First(r=>r.settingId=="displayMode");var button=displayRow.choices[2];
         var point=RectTransformUtility.WorldToScreenPoint(null,button.GetComponent<RectTransform>().TransformPoint(button.GetComponent<RectTransform>().rect.center));

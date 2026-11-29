@@ -24,7 +24,7 @@ public static partial class SettingsPanelBuilder
         try
         {
             var view = go.GetComponent<SettingsPanelView>();
-            Require(view != null && view.rows.Length == 34, "Expected the existing settings view and all 34 controls.");
+            Require(view != null && view.rows.Length == SettingsSchema.Rows.Length, "Expected the existing settings view and all " + SettingsSchema.Rows.Length + " controls.");
             var ids = view.rows.Select(r => r.settingId).ToArray();
             foreach (var text in go.GetComponentsInChildren<UnityEngine.UI.Text>(true))
             {
@@ -67,7 +67,7 @@ public static partial class SettingsPanelBuilder
             StyleLobbyOverlays(stage, view);
             view.InitializeEditorPreview();
             Require(ids.SequenceEqual(view.rows.Select(r => r.settingId)), "Styling must preserve all existing setting bindings.");
-            Require(go.GetComponentsInChildren<SettingsRowView>(true).Length == 34, "Styling must not add or remove settings.");
+            Require(go.GetComponentsInChildren<SettingsRowView>(true).Length == SettingsSchema.Rows.Length, "Styling must not add or remove settings.");
             PrefabUtility.SaveAsPrefabAsset(go, PrefabPath);
         }
         finally { PrefabUtility.UnloadPrefabContents(go); }
@@ -241,7 +241,12 @@ public static partial class SettingsPanelBuilder
         Hide(footer, "Separator", "Accent", "StatusOutline", "StatusDot");
         TextAt(view.saveStatus, 330, 5, 520, 30, 20);
         TextAt(view.saveTime, 330, 38, 490, 26, 16);
-        var hint = footer.Find("KeyboardHint").GetComponent<UnityEngine.UI.Text>(); hint.text = "Ctrl + Enter 应用设置"; TextAt(hint, 875, 22, 430, 32, 18);
+        var hintTransform = footer.Find("KeyboardHint");
+        if (hintTransform != null)
+        {
+            var hint = hintTransform.GetComponent<UnityEngine.UI.Text>();
+            if (hint != null) { hint.text = "Ctrl + Enter 应用设置"; TextAt(hint, 875, 22, 430, 32, 18); }
+        }
         StyleLobbyButton(view.resetButton, "恢复默认", 0, 2, 292, 64, false, true);
         StyleLobbyButton(view.cancelButton, "取消", 1320, 2, 200, 64, false, true);
         StyleLobbyButton(view.applyButton, "应用设置", 1550, 0, 290, 68, true, true);

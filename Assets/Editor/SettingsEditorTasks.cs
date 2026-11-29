@@ -33,7 +33,7 @@ public static class SettingsEditorTasks
             else if(command=="legacy-restore-cache")SettingsLegacyTextMigration.RestoreUnrelatedFontCache();
             else
             {
-                string method = command == "lobby-style" ? "ApplyLobbyStyle" : command == "build" ? "Build" : command == "validate" ? "Validate" : command == "capture" ? "Capture" : command == "runtime" ? "ValidateRuntime" : command == "repair" ? "RepairRenderers" : command == "layout" ? "RefineLayout" : command == "typography" ? "RefineTypography" : command == "fallback" ? "ConfigurePrivateFallback" : null;
+                string method = command == "sync-schema" ? "SyncSchemaRows" : command == "lobby-style" ? "ApplyLobbyStyle" : command == "build" ? "Build" : command == "validate" ? "Validate" : command == "capture" ? "Capture" : command == "runtime" ? "ValidateRuntime" : command == "repair" ? "RepairRenderers" : command == "layout" ? "RefineLayout" : command == "typography" ? "RefineTypography" : command == "fallback" ? "ConfigurePrivateFallback" : null;
                 if (method == null) throw new InvalidOperationException("Unknown settings task: " + command);
                 var type = typeof(SettingsEditorTasks).Assembly.GetType("SettingsPanelBuilder", true);
                 type.GetMethod(method, BindingFlags.Public | BindingFlags.Static).Invoke(null, null);

@@ -1,0 +1,848 @@
+{
+    "success": false,
+    "checks": [
+        "Local NGO host started cleanly in GamePVP.",
+        "Local RifleGirl_PVP_Net spawned with full-body controller, combat, rig, and appearance.",
+        "Local RifleGirl starts in first-person visibility mode.",
+        "Main Camera is active and owned by local player.",
+        "Primary AssaultRifle finished equip transition.",
+        "Base standing camera FOV aligns to Demo 75 deg (actual=75.00).",
+        "GamePVP lighting uses angled sunlight + Trilight ambient instead of unbaked vertical-down black shadows.",
+        "Real LMB fires AssaultRifle via FireServerRpc (ammo 30 -> 27).",
+        "Real LMB flight-time projectile hits Blue enemy target (HP 100.0 -> 50.0).",
+        "Stand ADS reaches full aim (ads=1.00).",
+        "Stand ADS zooms camera FOV from 75 to ~55 (actual=55.12).",
+        "Stand ADS Red Dot 1 centered in viewport ((0.500, 0.503, 0.255)).",
+        "Stand ADS optic stays ahead of near plane (0.0692m).",
+        "Switch AssaultRifle to Iron Sight (sightId=0) for alignment verification.",
+        "Stand ADS Iron Sight centered in viewport ((0.500, 0.502, 0.176)).",
+        "Stand ADS Iron Sight uses Demo-matched eye relief (0.1609m).",
+        "Stand ADS Iron Sight is level (rollErr=0.00 deg) and rear/front sights align horizontally (dx=-0.0007).",
+        "Restore AssaultRifle Red Dot 1 after Iron Sight check.",
+        "Hold Q leans left (lean=-1.00).",
+        "Hold Q+RMB maintains left lean (lean=-1.00).",
+        "Hold Q+RMB enters full ADS (ads=1.00).",
+        "Hold Q+RMB zooms camera FOV to ~55 (actual=55.11).",
+        "Hold Q+RMB Red Dot 1 centered in viewport ((0.486, 0.508, 0.253)).",
+        "Hold Q+RMB optic clears near plane (0.0662m).",
+        "Firing works while leaning + ADS (ammo 27 -> 25).",
+        "Hold E leans right (lean=1.00).",
+        "Hold E+RMB maintains right lean (lean=1.00).",
+        "Hold E+RMB enters full ADS (ads=1.00).",
+        "Hold E+RMB zooms camera FOV to ~55 (actual=55.10).",
+        "Hold E+RMB Red Dot 1 centered in viewport ((0.493, 0.527, 0.251)).",
+        "Hold E+RMB optic clears near plane (0.0639m).",
+        "Toggle mode E latches right lean after key release (lean=1.00).",
+        "Second E tap clears toggle lean (lean=0.00).",
+        "Nearby right wall clamps lean clearance (lean=0.38).",
+        "Smooth crouch lowers capsule to Demo ratio (height=1.339).",
+        "Crouch ADS zooms and centers sight (fov=55.2, vp=(0.499, 0.501, 0.255)).",
+        "Crouch reload starts and plays CrouchReload animation.",
+        "Normal sprint active while holding W + LeftShift.",
+        "ADS immediately cancels sprint.",
+        "Non-lethal hit reduces health to 70 and triggers HitUpper reaction.",
+        "Lethal damage transitions local player into dead state.",
+        "Local death switches RifleGirl to third-person visibility (head/hair visible).",
+        "Death camera pulls back into third-person view (dist=3.03m).",
+        "Respawn restores alive state and full 100 HP.",
+        "Respawn restores local first-person visibility.",
+        "RifleGirl OwnerNetworkTransform enables UseUnreliableDeltas (eliminates reliable HOL blocking).",
+        "Local player settles cleanly into Idle before move latency probe.",
+        "Owner publishes moveState stop immediately without 50ms throttle.",
+        "Local landing exits Hover and restores poseState grounded bit immediately (state=0).",
+        "Local shot applies immediate weapon kick impulse without waiting for FixedUpdate.",
+        "Delayed ShotClientRpc (>0.85s RTT) never spawns a duplicate second bullet on local owner (count=7).",
+        "Remote RifleGirl renders in full third-person visibility.",
+        "Remote RifleGirl starts grounded in Idle (no spawn-in-Hover, state=0).",
+        "Remote transform displacement enters Move immediately without idle-sliding (state=1, AimingY=0.93).",
+        "Remote stationary avatar exits stale moveState into Idle (no running in place, state=0).",
+        "Remote upward takeoff enters Hover immediately even before poseState grounded clears (state=2).",
+        "Remote touchdown exits Hover cleanly on ground contact even before landing poseState arrives (state=0).",
+        "Remote ShotClientRpc atomically plays UpperBody.Fire, weapon kick, and exactly 1 tracer (layer1=0.85, shots=1, tracers=1).",
+        "Remote ShotClientRpc anchors bullet tracer to current interpolated muzzle instead of stale origin (err=0.000m).",
+        "Subsequent remote crouch shot plays UpperBody.CrouchFire cleanly (shots=2, layer1=0.85).",
+        "Delayed ImpactClientRpc (>1.1s RTT + drifted hit point) never spawns a duplicate ground bullet hole on local owner.",
+        "Enemy predicted hit triggers immediate blood and strong 3P HitUpper flinch on frame 0 (layer1=0.85).",
+        "Delayed ShowHitFeedbackClientRpc (>1.1s RTT + 2.5m drift) is consumed cleanly without spawning duplicate blood or delayed flinch.",
+        "Lethal predicted shot collapses enemy into death animation immediately on frame 0 before server IsDead arrives (state=-2)."
+    ],
+    "errors": [
+        "FAIL: Toggle Lean + RMB ADS zooms and centers optic cleanly (fov=74.7, vp=(0.741, 0.490, 0.359)).",
+        "FAIL: Key 2 switches to Pistol cleanly.",
+        "FAIL: Real LMB fires Pistol (ammo 31 -> 31).",
+        "FAIL: Pistol ADS centers Red Dot 3 ((0.616, 0.509, 0.333)).",
+        "FAIL: Pistol Lean Right + ADS centers Red Dot 3 ((0.614, 0.517, 0.332)).",
+        "FAIL: Sniper 8x ADS zooms to ~15 FOV and centers scope (fov=75.0, vp=(1.240, -0.392, 0.056)).",
+        "FAIL: Sniper 8x Lean Right + ADS zooms to ~15 FOV and centers scope (fov=75.0, vp=(1.246, -0.387, 0.056)).",
+        "FAIL: Local move enters Base Layer.Move immediately within 2 frames (state=0).",
+        "FAIL: Local move primes AimingY immediately without AimIdle lag (AimingY=0.00).",
+        "FAIL: Owner publishes moveState immediately on start without 50ms throttle (publishedY=0.00).",
+        "FAIL: Local jump enters Base Layer.Hover immediately (state=0).",
+        "FAIL: Owner clears poseState grounded bit immediately on jump without 50ms throttle (pose=4).",
+        "FAIL: Local shot renders visible muzzle-to-target bullet tracer on frame 0 without premature destroy (tracers=0, len=7.99m).",
+        "FAIL: Local shot triggers predicted blood/impact feedback on frame 0 (predictedHits=7).",
+        "FAIL: Server applies projectile damage on arrival frame 0 without waiting for FixedUpdate (HP 100.0 -> 100.0).",
+        "FAIL: Local hipfire shot activates fire animation window immediately.",
+        "FAIL: Local ADS fire preserves zero UpperBody disturbance and centered optic (layer1=0.00, vp=(0.618, 0.505, 0.334)).",
+        "FAIL: Shooting ground spawns immediate bullet hole decal on frame 0."
+    ],
+    "runtimeErrors": [],
+    "boneSamples": [
+        {
+            "pose": "stand-hip-ar",
+            "cameraLocal": {
+                "x": 0.0,
+                "y": 1.4553922414779664,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": 0.013716697692871094,
+                "y": 1.3450047969818116,
+                "z": 0.009313583374023438
+            },
+            "neckLocal": {
+                "x": -0.020784854888916017,
+                "y": 1.262015700340271,
+                "z": -0.0273895263671875
+            },
+            "chestLocal": {
+                "x": -0.024396419525146486,
+                "y": 0.9966099262237549,
+                "z": -0.05215644836425781
+            },
+            "leftShoulderLocal": {
+                "x": -0.05466771125793457,
+                "y": 1.2384529113769532,
+                "z": -0.020660400390625
+            },
+            "rightShoulderLocal": {
+                "x": -0.011733055114746094,
+                "y": 1.2445876598358155,
+                "z": -0.06430625915527344
+            },
+            "cameraFov": 75.0,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.1413848102092743,
+            "sightViewport": {
+                "x": 0.6117659211158752,
+                "y": 0.5419305562973023,
+                "z": 0.32786595821380618
+            }
+        },
+        {
+            "pose": "stand-ads-ar-rd1",
+            "cameraLocal": {
+                "x": 0.0,
+                "y": 1.4553922414779664,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": 0.013897418975830078,
+                "y": 1.3552088737487794,
+                "z": 0.011091232299804688
+            },
+            "neckLocal": {
+                "x": -0.021912097930908204,
+                "y": 1.272415280342102,
+                "z": -0.024789810180664064
+            },
+            "chestLocal": {
+                "x": -0.01825571060180664,
+                "y": 1.007267713546753,
+                "z": -0.04939079284667969
+            },
+            "leftShoulderLocal": {
+                "x": -0.05553841590881348,
+                "y": 1.248100996017456,
+                "z": -0.019626617431640626
+            },
+            "rightShoulderLocal": {
+                "x": -0.010882854461669922,
+                "y": 1.2553439140319825,
+                "z": -0.06133460998535156
+            },
+            "cameraFov": 55.12038040161133,
+            "adsFraction": 1.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.06916755437850952,
+            "sightViewport": {
+                "x": 0.5000653266906738,
+                "y": 0.5033312439918518,
+                "z": 0.2553970515727997
+            }
+        },
+        {
+            "pose": "stand-ads-ar-iron",
+            "cameraLocal": {
+                "x": 0.0,
+                "y": 1.4553922414779664,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": 0.014081001281738282,
+                "y": 1.3502452373504639,
+                "z": 0.010427474975585938
+            },
+            "neckLocal": {
+                "x": -0.021464824676513673,
+                "y": 1.2675668001174927,
+                "z": -0.02597808837890625
+            },
+            "chestLocal": {
+                "x": -0.022646427154541017,
+                "y": 1.002291202545166,
+                "z": -0.05071449279785156
+            },
+            "leftShoulderLocal": {
+                "x": -0.05537056922912598,
+                "y": 1.243782639503479,
+                "z": -0.02021026611328125
+            },
+            "rightShoulderLocal": {
+                "x": -0.011324405670166016,
+                "y": 1.2502844333648682,
+                "z": -0.06267929077148438
+            },
+            "cameraFov": 55.00581359863281,
+            "adsFraction": 1.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.16085867583751679,
+            "sightViewport": {
+                "x": 0.4997270703315735,
+                "y": 0.5020713210105896,
+                "z": 0.1755920946598053
+            }
+        },
+        {
+            "pose": "lean-left-hip",
+            "cameraLocal": {
+                "x": -0.15997624397277833,
+                "y": 1.4253966808319092,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": -0.1332240104675293,
+                "y": 1.3352007865905762,
+                "z": 0.010641098022460938
+            },
+            "neckLocal": {
+                "x": -0.13520431518554688,
+                "y": 1.2452391386032105,
+                "z": -0.025796890258789064
+            },
+            "chestLocal": {
+                "x": -0.03714132308959961,
+                "y": 0.9987533092498779,
+                "z": -0.05061149597167969
+            },
+            "leftShoulderLocal": {
+                "x": -0.15774130821228028,
+                "y": 1.2105021476745606,
+                "z": -0.019968032836914064
+            },
+            "rightShoulderLocal": {
+                "x": -0.11940622329711914,
+                "y": 1.232985258102417,
+                "z": -0.06252288818359375
+            },
+            "cameraFov": 74.9974136352539,
+            "adsFraction": 0.0,
+            "effectiveLean": -0.999850869178772,
+            "nearestOpticDepth": 0.16583110392093659,
+            "sightViewport": {
+                "x": 0.5236391425132752,
+                "y": 0.4559890031814575,
+                "z": 0.3520831763744354
+            }
+        },
+        {
+            "pose": "lean-left-ads-ar",
+            "cameraLocal": {
+                "x": -0.15999969840049745,
+                "y": 1.4253922700881959,
+                "z": 0.04000014439225197
+            },
+            "headLocal": {
+                "x": -0.13353830575942994,
+                "y": 1.3405437469482422,
+                "z": 0.00971158966422081
+            },
+            "neckLocal": {
+                "x": -0.13557693362236024,
+                "y": 1.2500078678131104,
+                "z": -0.025269659236073495
+            },
+            "chestLocal": {
+                "x": -0.031092587858438493,
+                "y": 1.0061436891555787,
+                "z": -0.048702672123909
+            },
+            "leftShoulderLocal": {
+                "x": -0.15742668509483338,
+                "y": 1.2147458791732789,
+                "z": -0.02000570297241211
+            },
+            "rightShoulderLocal": {
+                "x": -0.11878837645053864,
+                "y": 1.2382590770721436,
+                "z": -0.061721157282590869
+            },
+            "cameraFov": 55.107704162597659,
+            "adsFraction": 1.0,
+            "effectiveLean": -0.9999998807907105,
+            "nearestOpticDepth": 0.06620127707719803,
+            "sightViewport": {
+                "x": 0.4855130612850189,
+                "y": 0.5081867575645447,
+                "z": 0.25281235575675967
+            }
+        },
+        {
+            "pose": "lean-right-hip",
+            "cameraLocal": {
+                "x": 0.15997454524040223,
+                "y": 1.4253970384597779,
+                "z": 0.03999989479780197
+            },
+            "headLocal": {
+                "x": 0.1563037484884262,
+                "y": 1.3103594779968262,
+                "z": 0.012948576360940934
+            },
+            "neckLocal": {
+                "x": 0.09247321635484696,
+                "y": 1.2474006414413453,
+                "z": -0.02428601309657097
+            },
+            "chestLocal": {
+                "x": -0.00854283757507801,
+                "y": 1.0023407936096192,
+                "z": -0.05073346570134163
+            },
+            "leftShoulderLocal": {
+                "x": 0.05212349817156792,
+                "y": 1.238072395324707,
+                "z": -0.01850196160376072
+            },
+            "rightShoulderLocal": {
+                "x": 0.0952722579240799,
+                "y": 1.2279071807861329,
+                "z": -0.061173468828201297
+            },
+            "cameraFov": 74.99715423583985,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.9998407959938049,
+            "nearestOpticDepth": 0.17313969135284425,
+            "sightViewport": {
+                "x": 0.6998900175094605,
+                "y": 0.4642912745475769,
+                "z": 0.36021625995635989
+            }
+        },
+        {
+            "pose": "lean-right-ads-ar",
+            "cameraLocal": {
+                "x": 0.15999972820281983,
+                "y": 1.4253922700881959,
+                "z": 0.03999908268451691
+            },
+            "headLocal": {
+                "x": 0.15691974759101869,
+                "y": 1.3216336965560914,
+                "z": 0.007558040786534548
+            },
+            "neckLocal": {
+                "x": 0.09269871562719345,
+                "y": 1.2575968503952027,
+                "z": -0.02707519941031933
+            },
+            "chestLocal": {
+                "x": -0.0016191266477108002,
+                "y": 1.009432315826416,
+                "z": -0.04910080134868622
+            },
+            "leftShoulderLocal": {
+                "x": 0.0524492971599102,
+                "y": 1.2474985122680665,
+                "z": -0.021920297294855119
+            },
+            "rightShoulderLocal": {
+                "x": 0.09677200019359589,
+                "y": 1.237156629562378,
+                "z": -0.06332644820213318
+            },
+            "cameraFov": 55.102439880371097,
+            "adsFraction": 1.0,
+            "effectiveLean": 0.9999998807907105,
+            "nearestOpticDepth": 0.06388981640338898,
+            "sightViewport": {
+                "x": 0.4931090176105499,
+                "y": 0.5271462798118591,
+                "z": 0.2505624294281006
+            }
+        },
+        {
+            "pose": "crouch-hip",
+            "cameraLocal": {
+                "x": 6.693881005048752e-8,
+                "y": 0.9094278812408447,
+                "z": 0.039999764412641528
+            },
+            "headLocal": {
+                "x": 0.04588063806295395,
+                "y": 0.8245232701301575,
+                "z": 0.008110729046165944
+            },
+            "neckLocal": {
+                "x": 0.00901072472333908,
+                "y": 0.76446533203125,
+                "z": -0.05866068974137306
+            },
+            "chestLocal": {
+                "x": -0.01727362908422947,
+                "y": 0.5063490867614746,
+                "z": -0.12388087064027786
+            },
+            "leftShoulderLocal": {
+                "x": -0.025893427431583406,
+                "y": 0.7434287071228027,
+                "z": -0.049296680837869647
+            },
+            "rightShoulderLocal": {
+                "x": 0.01111411303281784,
+                "y": 0.7503471970558167,
+                "z": -0.09796413034200669
+            },
+            "cameraFov": 74.9999771118164,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.14223730564117433,
+            "sightViewport": {
+                "x": 0.6118816137313843,
+                "y": 0.5357569456100464,
+                "z": 0.328597754240036
+            }
+        },
+        {
+            "pose": "crouch-ads",
+            "cameraLocal": {
+                "x": 6.693881005048752e-8,
+                "y": 0.907386064529419,
+                "z": 0.039999764412641528
+            },
+            "headLocal": {
+                "x": 0.04763521999120712,
+                "y": 0.8243491649627686,
+                "z": 0.0024504170287400486
+            },
+            "neckLocal": {
+                "x": 0.009021172299981118,
+                "y": 0.7648738622665405,
+                "z": -0.06385406851768494
+            },
+            "chestLocal": {
+                "x": -0.017998071387410165,
+                "y": 0.5059541463851929,
+                "z": -0.1261061429977417
+            },
+            "leftShoulderLocal": {
+                "x": -0.025386637076735498,
+                "y": 0.743688702583313,
+                "z": -0.05308951810002327
+            },
+            "rightShoulderLocal": {
+                "x": 0.009913183748722077,
+                "y": 0.7503300905227661,
+                "z": -0.10304798185825348
+            },
+            "cameraFov": 55.22359085083008,
+            "adsFraction": 1.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.06868492811918259,
+            "sightViewport": {
+                "x": 0.49857866764068606,
+                "y": 0.5009616017341614,
+                "z": 0.2548859119415283
+            }
+        },
+        {
+            "pose": "crouch-move",
+            "cameraLocal": {
+                "x": 6.693881005048752e-8,
+                "y": 1.0868492126464844,
+                "z": 0.039999764412641528
+            },
+            "headLocal": {
+                "x": 0.09861639887094498,
+                "y": 1.0501089096069337,
+                "z": 0.09685718268156052
+            },
+            "neckLocal": {
+                "x": 0.04593227058649063,
+                "y": 0.9936709403991699,
+                "z": 0.03800349682569504
+            },
+            "chestLocal": {
+                "x": -0.07143959403038025,
+                "y": 0.7963599562644959,
+                "z": -0.09760937094688416
+            },
+            "leftShoulderLocal": {
+                "x": 0.004329065326601267,
+                "y": 0.9899402856826782,
+                "z": 0.03996257856488228
+            },
+            "rightShoulderLocal": {
+                "x": 0.04796227440237999,
+                "y": 0.9880198240280151,
+                "z": -0.003377823857590556
+            },
+            "cameraFov": 74.509521484375,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.14947454631328584,
+            "sightViewport": {
+                "x": 0.619117021560669,
+                "y": 0.522826075553894,
+                "z": 0.33620893955230715
+            }
+        },
+        {
+            "pose": "sprint",
+            "cameraLocal": {
+                "x": 0.0,
+                "y": 1.4553922414779664,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": 0.10846853256225586,
+                "y": 1.3641959428787232,
+                "z": 0.05376625061035156
+            },
+            "neckLocal": {
+                "x": 0.045762062072753909,
+                "y": 1.297120213508606,
+                "z": 0.022249221801757814
+            },
+            "chestLocal": {
+                "x": -0.0006237030029296875,
+                "y": 1.0323657989501954,
+                "z": 0.0030193328857421877
+            },
+            "leftShoulderLocal": {
+                "x": 0.012230873107910157,
+                "y": 1.2784502506256104,
+                "z": 0.03885078430175781
+            },
+            "rightShoulderLocal": {
+                "x": 0.046154022216796878,
+                "y": 1.273482084274292,
+                "z": -0.012243270874023438
+            },
+            "cameraFov": 74.99999237060547,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.05122493579983711,
+            "sightViewport": {
+                "x": 0.24538284540176392,
+                "y": -0.04449576139450073,
+                "z": 0.23448438942432404
+            }
+        },
+        {
+            "pose": "stand-pitch-down-65",
+            "cameraLocal": {
+                "x": 0.0,
+                "y": 1.4553922414779664,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": 0.02711629867553711,
+                "y": 1.311302661895752,
+                "z": 0.13410377502441407
+            },
+            "neckLocal": {
+                "x": -0.011997222900390625,
+                "y": 1.2570459842681885,
+                "z": 0.06374168395996094
+            },
+            "chestLocal": {
+                "x": -0.012793540954589844,
+                "y": 1.015615463256836,
+                "z": -0.03790473937988281
+            },
+            "leftShoulderLocal": {
+                "x": -0.04614973068237305,
+                "y": 1.2331310510635377,
+                "z": 0.060543060302734378
+            },
+            "rightShoulderLocal": {
+                "x": -0.0018334388732910157,
+                "y": 1.2539798021316529,
+                "z": 0.023294448852539064
+            },
+            "cameraFov": 74.93623352050781,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.1429734230041504,
+            "sightViewport": {
+                "x": 0.6150141954421997,
+                "y": 0.5287480354309082,
+                "z": 0.32924583554267886
+            }
+        },
+        {
+            "pose": "stand-pitch-up-65",
+            "cameraLocal": {
+                "x": 0.0,
+                "y": 1.4553922414779664,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": -0.000850677490234375,
+                "y": 1.3565948009490967,
+                "z": -0.13146400451660157
+            },
+            "neckLocal": {
+                "x": -0.03241872787475586,
+                "y": 1.2654616832733155,
+                "z": -0.12038040161132813
+            },
+            "chestLocal": {
+                "x": -0.01855945587158203,
+                "y": 1.0040361881256104,
+                "z": -0.0587921142578125
+            },
+            "leftShoulderLocal": {
+                "x": -0.06489133834838867,
+                "y": 1.2435576915740967,
+                "z": -0.10574150085449219
+            },
+            "rightShoulderLocal": {
+                "x": -0.020787715911865236,
+                "y": 1.2363321781158448,
+                "z": -0.14803314208984376
+            },
+            "cameraFov": 74.99842834472656,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.25173699855804446,
+            "sightViewport": {
+                "x": 0.6353424787521362,
+                "y": 0.36056244373321535,
+                "z": 0.43808627128601076
+            }
+        },
+        {
+            "pose": "crouch-pitch-down-65",
+            "cameraLocal": {
+                "x": 0.0,
+                "y": 0.9113051891326904,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": 0.043926239013671878,
+                "y": 0.7508137226104736,
+                "z": 0.11397361755371094
+            },
+            "neckLocal": {
+                "x": 0.008151531219482422,
+                "y": 0.7313051819801331,
+                "z": 0.025857925415039064
+            },
+            "chestLocal": {
+                "x": -0.01711559295654297,
+                "y": 0.5068582892417908,
+                "z": -0.11341667175292969
+            },
+            "leftShoulderLocal": {
+                "x": -0.02680492401123047,
+                "y": 0.7083725929260254,
+                "z": 0.026697158813476564
+            },
+            "rightShoulderLocal": {
+                "x": 0.010585308074951172,
+                "y": 0.7323693633079529,
+                "z": -0.015872955322265626
+            },
+            "cameraFov": 74.9999771118164,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.14120136201381684,
+            "sightViewport": {
+                "x": 0.6118322014808655,
+                "y": 0.5386941432952881,
+                "z": 0.3276503086090088
+            }
+        },
+        {
+            "pose": "pistol-ads",
+            "cameraLocal": {
+                "x": 0.0,
+                "y": 1.4553922414779664,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": 0.013816356658935547,
+                "y": 1.3461861610412598,
+                "z": 0.0045680999755859379
+            },
+            "neckLocal": {
+                "x": -0.018915653228759767,
+                "y": 1.2621917724609376,
+                "z": -0.03146171569824219
+            },
+            "chestLocal": {
+                "x": -0.021694660186767579,
+                "y": 0.9964854717254639,
+                "z": -0.054607391357421878
+            },
+            "leftShoulderLocal": {
+                "x": -0.05234026908874512,
+                "y": 1.2385413646697999,
+                "z": -0.022977828979492189
+            },
+            "rightShoulderLocal": {
+                "x": -0.01145792007446289,
+                "y": 1.2444427013397217,
+                "z": -0.06858253479003906
+            },
+            "cameraFov": 75.0,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.14639416337013246,
+            "sightViewport": {
+                "x": 0.6161731481552124,
+                "y": 0.5092719793319702,
+                "z": 0.33317607641220095
+            }
+        },
+        {
+            "pose": "pistol-lean-right-ads",
+            "cameraLocal": {
+                "x": 0.0,
+                "y": 1.4553922414779664,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": 0.014165401458740235,
+                "y": 1.3579844236373902,
+                "z": 0.0043087005615234379
+            },
+            "neckLocal": {
+                "x": -0.019310474395751954,
+                "y": 1.2735787630081177,
+                "z": -0.030038833618164064
+            },
+            "chestLocal": {
+                "x": -0.016589641571044923,
+                "y": 1.0078225135803223,
+                "z": -0.051666259765625
+            },
+            "leftShoulderLocal": {
+                "x": -0.052420854568481448,
+                "y": 1.2494343519210816,
+                "z": -0.0217132568359375
+            },
+            "rightShoulderLocal": {
+                "x": -0.011219024658203125,
+                "y": 1.2557299137115479,
+                "z": -0.06697654724121094
+            },
+            "cameraFov": 75.0,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.14523030817508698,
+            "sightViewport": {
+                "x": 0.6144282817840576,
+                "y": 0.5173196196556091,
+                "z": 0.33173486590385439
+            }
+        },
+        {
+            "pose": "sniper-ads-8x",
+            "cameraLocal": {
+                "x": 0.0,
+                "y": 1.4553922414779664,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": 0.014081478118896485,
+                "y": 1.3498202562332154,
+                "z": 0.0103607177734375
+            },
+            "neckLocal": {
+                "x": -0.021419048309326173,
+                "y": 1.267135500907898,
+                "z": -0.026073455810546876
+            },
+            "chestLocal": {
+                "x": -0.022918701171875,
+                "y": 1.0018489360809327,
+                "z": -0.050807952880859378
+            },
+            "leftShoulderLocal": {
+                "x": -0.05533790588378906,
+                "y": 1.2433853149414063,
+                "z": -0.020242691040039064
+            },
+            "rightShoulderLocal": {
+                "x": -0.011359214782714844,
+                "y": 1.2498359680175782,
+                "z": -0.0627899169921875
+            },
+            "cameraFov": 75.0,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.05323289707303047,
+            "sightViewport": {
+                "x": 1.240491271018982,
+                "y": -0.3921208381652832,
+                "z": 0.056066032499074939
+            }
+        },
+        {
+            "pose": "sniper-lean-right-ads-8x",
+            "cameraLocal": {
+                "x": 0.0,
+                "y": 1.4553922414779664,
+                "z": 0.04000091552734375
+            },
+            "headLocal": {
+                "x": 0.01369476318359375,
+                "y": 1.342941403388977,
+                "z": 0.0075740814208984379
+            },
+            "neckLocal": {
+                "x": -0.019495010375976564,
+                "y": 1.2594821453094483,
+                "z": -0.029272079467773439
+            },
+            "chestLocal": {
+                "x": -0.023532867431640626,
+                "y": 0.9939634799957275,
+                "z": -0.0537872314453125
+            },
+            "leftShoulderLocal": {
+                "x": -0.053182363510131839,
+                "y": 1.2359306812286378,
+                "z": -0.021589279174804689
+            },
+            "rightShoulderLocal": {
+                "x": -0.01141214370727539,
+                "y": 1.2419538497924805,
+                "z": -0.06636619567871094
+            },
+            "cameraFov": 75.0,
+            "adsFraction": 0.0,
+            "effectiveLean": 0.0,
+            "nearestOpticDepth": 0.05281569063663483,
+            "sightViewport": {
+                "x": 1.245561122894287,
+                "y": -0.38689059019088747,
+                "z": 0.055671267211437228
+            }
+        }
+    ]
+}

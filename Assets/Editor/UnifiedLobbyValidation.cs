@@ -138,12 +138,11 @@ public static class UnifiedLobbyValidation
         root.messageDialog.confirmButton.onClick.Invoke();
         Click(view,LobbyAction.Settings);Check(controller.Model.Page==LobbyPage.Settings&&!view.gameObject.activeSelf,"Settings opens from the unified homepage");
         var settings=root.pages.OfType<FPS.Settings.SettingsPanelView>().Single();
-        Check(settings.rows.Length==34,"All 34 existing settings controls remain intact");settings.backButton.onClick.Invoke();
+        Check(settings.rows.Length==FPS.Settings.SettingsSchema.Rows.Length,"All existing settings controls remain intact");settings.backButton.onClick.Invoke();
         Check(controller.Model.Page==LobbyPage.Home&&view.gameObject.activeInHierarchy,"Settings returns directly to the same homepage");
         Check(!view.buttons.Any(b=>b.action==LobbyAction.Character),"No character entry in the home dock");
         yield return VerifyWardrobe(root);
-        Click(view,LobbyAction.Loadout);yield return Wait(()=>root.customizationView.preview.image.texture!=null,"Weapon preview");
-        Check(controller.Model.Page==LobbyPage.Customization,"Weapons have their own page");controller.Back();
+        yield return VerifyArsenal(root);
         yield return VerifyProfile(root);
         Check(controller.Model.Page==LobbyPage.Home,"Profile returns directly home");
         int queuesBeforeCreate=fake.Queues;
@@ -278,6 +277,94 @@ public static class UnifiedLobbyValidation
             }
         }
     }
+    private static PvpLoadoutData LoadoutWireRoundTrip(PvpLoadoutData loadout)
+    {
+        using(var writer=new Unity.Netcode.FastBufferWriter(64,Unity.Collections.Allocator.Temp))
+        {
+            writer.WriteNetworkSerializable(loadout);
+            using(var reader=new Unity.Netcode.FastBufferReader(writer,Unity.Collections.Allocator.Temp))
+            {
+                reader.ReadNetworkSerializable(out PvpLoadoutData restored);
+                return restored;
+            }
+        }
+    }
+    private static IEnumerator VerifyArsenal(LobbyUIRoot root)
+    {
+        var controller=root.Controller;
+        Click(root.homeView,LobbyAction.Loadout);
+        if(root.Arsenal==null)
+        {
+            yield return Wait(()=>root.customizationView.preview.image.texture!=null,"Legacy weapon preview");
+            Check(controller.Model.Page==LobbyPage.Customization,"Weapons fallback page");
+            controller.Back();
+            yield break;
+        }
+        var a=root.Arsenal;
+        yield return Wait(()=>a.preview.image.texture!=null,"Open redesigned weapon arsenal");
+        Check(controller.Model.Page==LobbyPage.Arsenal && a.railButtons.Length==6 && a.presetButtons.Length==3,"Arsenal opens with six tactical tabs and three preset slots");
+        Check(PointerHits(a.presetButtons[1]) && PointerHits(a.railButtons[(int)WeaponArsenalTab.Optic]) &&
+              PointerHits(a.weaponCards[0].button) && PointerHits(a.benchModeButton) && PointerHits(a.firstPersonModeButton),
+              "Arsenal presets, rail tabs, weapon cards and preview switches receive real pointer input");
+        yield return Capture("unity-arsenal-overview");
+
+        a.openGunsmithButton.onClick.Invoke();
+        yield return null;
+        Check(a.SelectedTab==WeaponArsenalTab.Optic && a.preview.Mode==ArsenalPreviewMode.GunBench && a.reticleInset.activeSelf,
+              "Gunsmith shortcut enters optic customization on the 3D bench with live reticle inset");
+        a.attachmentCards[4].button.onClick.Invoke();
+        a.railButtons[(int)WeaponArsenalTab.Muzzle].onClick.Invoke();
+        a.attachmentCards[1].button.onClick.Invoke();
+        a.railButtons[(int)WeaponArsenalTab.Underbarrel].onClick.Invoke();
+        a.attachmentCards[1].button.onClick.Invoke();
+        a.railButtons[(int)WeaponArsenalTab.Optic].onClick.Invoke();
+        yield return null;
+
+        var activeBenchModel=a.preview.ActiveWeaponModel;
+        Check(activeBenchModel!=null && activeBenchModel.suppressorVisual.activeSelf && activeBenchModel.laserVisual.activeSelf,
+              "Bench weapon mounts 3D suppressor and tactical laser attachments in real time");
+        yield return Capture("unity-arsenal-gunsmith");
+
+        a.firstPersonModeButton.onClick.Invoke();
+        yield return null;
+        Check(a.preview.Mode==ArsenalPreviewMode.FirstPerson && a.SelectedTab==WeaponArsenalTab.Ballistics && a.recoilGraphImage.texture!=null,
+              "First-person preview displays sleeves, weapon inspection and recoil/spread diagnostics");
+        yield return Capture("unity-arsenal-first-person");
+
+        a.fpAdsButton.onClick.Invoke();
+        yield return null;
+        Check(a.preview.FirstPersonAim,"First-person optic ADS view toggles cleanly");
+        yield return Capture("unity-arsenal-ads");
+
+        a.presetButtons[1].onClick.Invoke();
+        yield return null;
+        Check(WeaponLoadoutRules.ActivePreset(controller.Draft.Loadout)==1 && controller.Draft.Loadout.primaryWeaponId==2,
+              "Preset 02 switches to the sniper preset");
+        a.presetButtons[0].onClick.Invoke();
+        yield return null;
+        Check(WeaponLoadoutRules.ActivePreset(controller.Draft.Loadout)==0 && controller.Draft.Loadout.primarySightId==4 &&
+              WeaponLoadoutRules.PrimaryMuzzle(controller.Draft.Loadout)==1 && WeaponLoadoutRules.PrimaryUnderbarrel(controller.Draft.Loadout)==1,
+              "Returning to Preset 01 retains its customized Holo + Suppressor + Laser loadout");
+
+        var customized=controller.Draft.Loadout;
+        Check(LoadoutWireRoundTrip(customized).Equals(customized),"PvP network serialization preserves weapon attachments and presets");
+
+        a.characterModeButton.onClick.Invoke();
+        a.saveButton.onClick.Invoke();
+        yield return Wait(()=>!controller.Draft.IsDirty,"Arsenal cloud save");
+        controller.Back();
+        yield return null;
+        var homePose=root.homeCharacter.GetComponent<UnifiedLobbyWeaponPose>();
+        Check(homePose!=null && homePose.weapon!=null && homePose.weapon.suppressorVisual.activeSelf && homePose.weapon.laserVisual.activeSelf,
+              "Homepage character immediately displays the saved weapon attachments");
+
+        Click(root.homeView,LobbyAction.Loadout);
+        a.presetButtons[2].onClick.Invoke();
+        controller.Back();
+        Check(controller.IsModalOpen,"Unsaved weapon preset edit asks before returning");
+        root.confirmDialog.confirmButton.onClick.Invoke();
+        Check(controller.Model.Page==LobbyPage.Home,"Discarding weapon draft returns to homepage");
+    }
     private static IEnumerator VerifyProfile(LobbyUIRoot root)
     {
         var view = root.pages.OfType<ProfilePanelView>().Single();
@@ -386,6 +473,19 @@ public static class UnifiedLobbyValidation
         Read().success=Read().restored&&Read().errors.Count==0;Store();
         File.WriteAllText(UnifiedLobbyBuilder.Output+"/runtime-validation.json",JsonUtility.ToJson(Read(),true));SessionState.SetBool(Prefix+"running",false);Stage="done";
         Debug.Log("[Unified Lobby Validation] "+(Read().success?"PASS":"FAIL")+" "+Read().checks.Count+" checks.");
+        if(SessionState.GetBool(Prefix+"cliExit",false))
+        {
+            SessionState.SetBool(Prefix+"cliExit",false);
+            bool ok=Read().success;
+            EditorApplication.delayCall+=()=>EditorApplication.Exit(ok?0:1);
+        }
+    }
+    public static void RunCli()
+    {
+        if(SceneManager.GetActiveScene().path!="Assets/Scenes/GameLobby.unity"&&!SceneManager.GetActiveScene().isDirty)
+            EditorSceneManager.OpenScene("Assets/Scenes/GameLobby.unity");
+        SessionState.SetBool(Prefix+"cliExit",true);
+        Run();
     }
     private static void Log(string message,string trace,LogType type)
     {

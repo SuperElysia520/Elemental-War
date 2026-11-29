@@ -21,12 +21,18 @@ namespace FPS.UI
         private void OnDisable(){if(account!=null)account.ProfileChanged-=Apply;account=null;}
         private void Apply(PlayerProfileData profile)
         {
-            byte id=profile!=null&&profile.loadout.primaryWeaponId==2?(byte)2:(byte)0;
-            if(weapon!=null&&id==displayedWeapon){weapon.SelectSight(profile!=null?profile.loadout.primarySightId:(byte)0);return;}
-            var prefab=id==2?sniperPrefab:riflePrefab;if(prefab==null)return;
-            if(weapon!=null)Destroy(weapon.gameObject);
-            var go=Instantiate(prefab,transform,false);go.name="LobbyWeapon";SetLayer(go.transform,gameObject.layer);
-            weapon=go.GetComponent<PvpWeaponModel>();displayedWeapon=id;weapon.SelectSight(profile!=null?profile.loadout.primarySightId:(byte)0);
+            var loadout = profile != null ? profile.loadout.Sanitized() : PvpLoadoutData.Default;
+            byte id = loadout.primaryWeaponId == 2 ? (byte)2 : (byte)0;
+            if (weapon != null && id == displayedWeapon)
+            {
+                weapon.SelectAttachments(loadout.primarySightId, WeaponLoadoutRules.PrimaryMuzzle(loadout), WeaponLoadoutRules.PrimaryUnderbarrel(loadout));
+                return;
+            }
+            var prefab = id == 2 ? sniperPrefab : riflePrefab; if (prefab == null) return;
+            if (weapon != null) Destroy(weapon.gameObject);
+            var go = Instantiate(prefab, transform, false); go.name = "LobbyWeapon"; SetLayer(go.transform, gameObject.layer);
+            weapon = go.GetComponent<PvpWeaponModel>(); displayedWeapon = id;
+            weapon.SelectAttachments(loadout.primarySightId, WeaponLoadoutRules.PrimaryMuzzle(loadout), WeaponLoadoutRules.PrimaryUnderbarrel(loadout));
         }
         private void OnAnimatorIK(int layer)
         {

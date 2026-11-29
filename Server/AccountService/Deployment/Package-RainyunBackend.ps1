@@ -15,8 +15,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Runtime restore failed; no distributable packa
 & dotnet publish $project -c Release -r win-x64 --self-contained true --no-restore "-p:RuntimeFrameworkVersion=$RuntimeVersion" -p:TargetLatestRuntimePatch=true -o $output
 if ($LASTEXITCODE -ne 0) { throw 'Backend publish failed; no distributable ZIP was produced.' }
 New-Item -ItemType Directory -Force -Path (Join-Path $output 'Deployment') | Out-Null
-foreach ($name in @('Install-RainyunBackend.ps1', 'Install-RainyunBackend.cmd')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $output ('Deployment/' + $name)) }
+foreach ($name in @('Install-RainyunBackend.ps1', 'Install-RainyunBackend.cmd', 'Install-PinnedRainyunBackend.ps1', 'Install-PinnedRainyunBackend.cmd', 'IpHttps.Common.ps1', 'Prepare-WindowsIpHttpsHost.ps1', 'Initialize-WindowsIpHttps.ps1', 'Register-WindowsIpHttpsTasks.ps1', 'Renew-WindowsIpHttps.ps1')) {
+    $src = Join-Path $PSScriptRoot $name
+    if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $output ('Deployment/' + $name)) }
+}
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-RainyunBackend.cmd') -Destination (Join-Path $output 'Install-RainyunBackend.cmd')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-PinnedRainyunBackend.cmd') -Destination (Join-Path $output 'Install-PinnedRainyunBackend.cmd')
 $recoveryDirectory = Join-Path $PSScriptRoot 'RecoveryManifests'
 if (Test-Path -LiteralPath $recoveryDirectory) {
     New-Item -ItemType Directory -Force -Path (Join-Path $output 'Deployment/RecoveryManifests') | Out-Null

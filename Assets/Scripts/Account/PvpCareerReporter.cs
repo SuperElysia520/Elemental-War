@@ -26,7 +26,7 @@ public sealed class PvpCareerReporter : MonoBehaviour
     private string directory;
     public void Initialize(int port)
     {
-        if (directory != null || !DedicatedServerBootstrap.IsDedicatedServerProcess || AccountServiceSettings.SelectedBackend != AccountBackend.UnityGamingServices) return;
+        if (directory != null || !DedicatedServerBootstrap.IsDedicatedServerProcess) return;
         directory = Path.Combine(Application.persistentDataPath, "CareerOutbox_" + port);
         Directory.CreateDirectory(directory);
         StartCoroutine(SendPending());

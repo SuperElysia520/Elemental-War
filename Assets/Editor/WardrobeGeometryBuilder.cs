@@ -24,9 +24,9 @@ internal static class WardrobeGeometryBuilder
         var set = AssetDatabase.LoadAssetAtPath<WardrobeGeometry>(path);
         if (!set) { set = ScriptableObject.CreateInstance<WardrobeGeometry>(); AssetDatabase.CreateAsset(set,path); }
         // Preserve subasset local IDs on regeneration so scene and prefab references remain stable.
-        Mesh Store(Mesh mesh, string name)
+        Mesh Store(Mesh mesh, string name, bool compact = true)
         {
-            mesh = WardrobeMeshCut.Compact(mesh);
+            if (compact) mesh = WardrobeMeshCut.Compact(mesh);
             mesh.name = name;
             var existing = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Mesh>().FirstOrDefault(x=>x.name == name);
             if (existing) { EditorUtility.CopySerialized(mesh,existing); Object.DestroyImmediate(mesh); return existing; }
@@ -81,27 +81,37 @@ internal static class WardrobeGeometryBuilder
         set.layeredSportTop=Store(WardrobeMeshCut.Clip(sportsTop.sharedMesh,
             topPoints.Select(p=>shoulderWidth*.96f-Mathf.Abs(p.x)).ToArray()),"SportUnderJacket");
         var armMeshes=new List<WardrobeGeometry.ArmMesh>();
-        void AddArmMesh(SkinnedMeshRenderer skin,Mesh mesh,string name)
+        void AddArmMesh(SkinnedMeshRenderer skin,Mesh mesh,string name,float weightCutoff,float shoulderTrimFraction)
         {
             Transform l=animator.GetBoneTransform(HumanBodyBones.LeftUpperArm), r=animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
             bool[] armBones=skin.bones.Select(b=>b && (b==l || b.IsChildOf(l) || b==r || b.IsChildOf(r))).ToArray();
             var influence=mesh.boneWeights;
+            Mesh prev=skin.sharedMesh;
+            skin.sharedMesh=mesh;
+            Vector3[] posed=Posed(rig,skin);
+            skin.sharedMesh=prev;
+            float minArmX=Mathf.Lerp(shoulderWidth,elbowWidth,shoulderTrimFraction);
             bool Arm(int index)
             {
                 var b=influence[index];
-                return (armBones[b.boneIndex0]?b.weight0:0)+(armBones[b.boneIndex1]?b.weight1:0)+
-                    (armBones[b.boneIndex2]?b.weight2:0)+(armBones[b.boneIndex3]?b.weight3:0)>.48f;
+                float w=(armBones[b.boneIndex0]?b.weight0:0)+(armBones[b.boneIndex1]?b.weight1:0)+
+                    (armBones[b.boneIndex2]?b.weight2:0)+(armBones[b.boneIndex3]?b.weight3:0);
+                return w>weightCutoff && index<posed.Length && Mathf.Abs(posed[index].x)>=minArmX;
             }
-            var arms=Subset(mesh,(a,b,c)=>Arm(a)||Arm(b)||Arm(c),false);
-            armMeshes.Add(new WardrobeGeometry.ArmMesh{source=mesh,arms=Store(arms,name+"Arms"),renderer=skin.name});
+            var arms=Subset(mesh,(a,b,c)=>Arm(a)&&Arm(b)&&Arm(c),false);
+            // Keep source vertex layout/stride intact so swapping 1P<->3P on live SkinnedMeshRenderers never triggers GPU stride mismatch.
+            armMeshes.Add(new WardrobeGeometry.ArmMesh{source=mesh,arms=Store(arms,name+"Arms",false),renderer=skin.name});
         }
-        AddArmMesh(body,body.sharedMesh,"InnerBody");
-        foreach(string item in new[]{"Jakcket/Body_Jacke","Sportswear/Body_Sportswea","Sportswear/Sportswear_Top"})
+        AddArmMesh(body,body.sharedMesh,"InnerBody",0.55f,0.08f);
+        foreach(string item in new[]{"Jakcket/Body_Jacke","Sportswear/Body_Sportswea"})
         {
-            var source=Skin(rig,item); AddArmMesh(source,source.sharedMesh,source.name);
+            var source=Skin(rig,item); AddArmMesh(source,source.sharedMesh,source.name,0.55f,0.08f);
         }
-        AddArmMesh(sportsTop,set.layeredSportTop,"SportUnderJacket");
-        AddArmMesh(jacket,jacket.sharedMesh,"Jacket"); AddArmMesh(jacket,set.shortJacket,"ShortJacket"); AddArmMesh(jacket,set.vest,"Vest");
+        AddArmMesh(sportsTop,sportsTop.sharedMesh,sportsTop.name,0.65f,0.28f);
+        AddArmMesh(sportsTop,set.layeredSportTop,"SportUnderJacket",0.65f,0.28f);
+        AddArmMesh(jacket,jacket.sharedMesh,"Jacket",0.65f,0.65f);
+        AddArmMesh(jacket,set.shortJacket,"ShortJacket",0.65f,0.65f);
+        AddArmMesh(jacket,set.vest,"Vest",0.65f,0.65f);
         set.armMeshes=armMeshes.ToArray();
         if (!set.gloveMaterial)
         {

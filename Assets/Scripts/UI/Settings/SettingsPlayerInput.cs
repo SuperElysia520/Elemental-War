@@ -11,22 +11,25 @@ namespace FPS.Settings
         private readonly MyInputSystem source;
         private readonly InputAction reload = new InputAction("ConfiguredReload", InputActionType.Button);
         private readonly InputAction crouch = new InputAction("ConfiguredCrouch", InputActionType.Button);
-        private readonly InputAction switchWeapon = new InputAction("ConfiguredSwitch", InputActionType.Button);
+        private readonly InputAction leanLeft = new InputAction("ConfiguredLeanLeft", InputActionType.Button);
+        private readonly InputAction leanRight = new InputAction("ConfiguredLeanRight", InputActionType.Button);
         private bool enabled, aimLatch, sprintLatch, crouchLatch;
+        private int leanLatch;
         public bool Aim { get; private set; }
         public bool Sprint { get; private set; }
         public bool Crouch { get; private set; }
+        public int LeanDirection { get; private set; }
         public bool ReloadPressed => enabled && reload.WasPressedThisFrame();
-        public bool SwitchPressed => enabled && switchWeapon.WasPressedThisFrame();
         public SettingsPlayerInput(MyInputSystem input)
         {
             source = input;
-            reload.AddBinding("<Keyboard>/r"); crouch.AddBinding("<Keyboard>/leftCtrl"); switchWeapon.AddBinding("<Keyboard>/q");
+            reload.AddBinding("<Keyboard>/r"); crouch.AddBinding("<Keyboard>/leftCtrl");
+            leanLeft.AddBinding("<Keyboard>/q"); leanRight.AddBinding("<Keyboard>/e");
             Apply(GameSettingsService.Current);
             GameSettingsService.Changed += Apply;
         }
-        public void Enable() { enabled = true; reload.Enable(); crouch.Enable(); switchWeapon.Enable(); }
-        public void Disable() { enabled = false; reload.Disable(); crouch.Disable(); switchWeapon.Disable(); Reset(); }
+        public void Enable() { enabled = true; reload.Enable(); crouch.Enable(); leanLeft.Enable(); leanRight.Enable(); }
+        public void Disable() { enabled = false; reload.Disable(); crouch.Disable(); leanLeft.Disable(); leanRight.Disable(); Reset(); }
         public void Tick(bool active)
         {
             if (!active) { Reset(); return; }
@@ -34,6 +37,18 @@ namespace FPS.Settings
             Aim = Mode(source.Player.IsAiming, data.aimMode, ref aimLatch);
             Sprint = Mode(source.Player.IsSprint, data.sprintMode, ref sprintLatch);
             Crouch = Mode(crouch, data.crouchMode, ref crouchLatch);
+            if (data.leanMode == 0)
+            {
+                leanLatch = 0;
+                bool left = leanLeft.IsPressed(), right = leanRight.IsPressed();
+                LeanDirection = left == right ? 0 : (right ? 1 : -1);
+            }
+            else
+            {
+                if (leanLeft.WasPressedThisFrame()) leanLatch = leanLatch == -1 ? 0 : -1;
+                if (leanRight.WasPressedThisFrame()) leanLatch = leanLatch == 1 ? 0 : 1;
+                LeanDirection = leanLatch;
+            }
         }
         private static bool Mode(InputAction action, int mode, ref bool latch)
         {
@@ -43,7 +58,8 @@ namespace FPS.Settings
         }
         public void CancelAim() { aimLatch = false; Aim = false; }
         public void CancelSprint() { sprintLatch = false; Sprint = false; }
-        public void Reset() { aimLatch = sprintLatch = crouchLatch = Aim = Sprint = Crouch = false; }
+        public void CancelLean() { leanLatch = 0; LeanDirection = 0; }
+        public void Reset() { aimLatch = sprintLatch = crouchLatch = Aim = Sprint = Crouch = false; leanLatch = 0; LeanDirection = 0; }
         private void Apply(GameSettingsData data)
         {
             bool active = source.Player.enabled;
@@ -62,7 +78,8 @@ namespace FPS.Settings
             Override(source.Player.IsJumping, data.kb_jump);
             reload.ApplyBindingOverride(0, data.kb_reload);
             crouch.ApplyBindingOverride(0, data.kb_crouch);
-            switchWeapon.ApplyBindingOverride(0, data.kb_switch);
+            leanLeft.ApplyBindingOverride(0, data.kb_leanLeft);
+            leanRight.ApplyBindingOverride(0, data.kb_leanRight);
             Reset();
             if (active) source.Player.Enable();
         }
@@ -75,7 +92,7 @@ namespace FPS.Settings
         public void Dispose()
         {
             GameSettingsService.Changed -= Apply;
-            reload.Dispose(); crouch.Dispose(); switchWeapon.Dispose();
+            reload.Dispose(); crouch.Dispose(); leanLeft.Dispose(); leanRight.Dispose();
         }
         public static bool Reserved(string path) => path == "<Keyboard>/escape" || path == "<Keyboard>/tab" || path == "<Keyboard>/1" || path == "<Keyboard>/2" || path == "<Keyboard>/3" || path == "<Keyboard>/v";
         public static bool ValidBinding(string path)
@@ -122,23 +139,56 @@ namespace FPS.Settings
     public sealed class SettingsCrouch
     {
         private readonly CharacterController controller;
-        private readonly float standingHeight, stepOffset;
+        private readonly float standingHeight, crouchHeight, stepOffset, smoothTime;
         private readonly Vector3 standingCenter;
         private readonly Collider[] overlaps = new Collider[32];
+        private float heightVelocity;
         public bool IsCrouching { get; private set; }
-        public float EyeDrop => IsCrouching ? standingHeight * 0.36f : 0;
-        public SettingsCrouch(CharacterController controller)
+        public float StandingHeight => standingHeight;
+        public float CrouchHeight => crouchHeight;
+        public float CrouchFraction
+        {
+            get
+            {
+                if (controller == null) return IsCrouching ? 1f : 0f;
+                float delta = standingHeight - crouchHeight;
+                return delta > 0.0001f ? Mathf.Clamp01((standingHeight - controller.height) / delta) : (IsCrouching ? 1f : 0f);
+            }
+        }
+        public float EyeDrop => standingHeight * 0.36f * CrouchFraction;
+        public SettingsCrouch(CharacterController controller, float targetCrouchHeight = -1f, float smoothTime = 0.13f)
         {
             this.controller = controller;
+            this.smoothTime = Mathf.Max(0.001f, smoothTime);
             if (controller == null) return;
             standingHeight = controller.height; standingCenter = controller.center; stepOffset = controller.stepOffset;
+            float minHeight = controller.radius * 2f + 0.01f;
+            crouchHeight = targetCrouchHeight > 0f
+                ? Mathf.Clamp(targetCrouchHeight, minHeight, standingHeight)
+                : Mathf.Max(minHeight, standingHeight * 0.6f);
         }
         public void Apply(bool desired, bool checkCeiling = true)
         {
-            if (controller == null || desired == IsCrouching) return;
-            if (!desired && checkCeiling && !CanStand()) return;
+            if (controller == null) return;
+            if (!desired && IsCrouching && checkCeiling && !CanStand()) return;
             IsCrouching = desired;
-            float height = desired ? Mathf.Max(controller.radius * 2 + 0.01f, standingHeight * 0.6f) : standingHeight;
+            heightVelocity = 0f;
+            SetHeight(desired ? crouchHeight : standingHeight);
+        }
+        public void Tick(bool desired, float dt, bool checkCeiling = true)
+        {
+            if (controller == null) return;
+            if (desired) IsCrouching = true;
+            else if (IsCrouching && (!checkCeiling || CanStand())) IsCrouching = false;
+            float target = IsCrouching ? crouchHeight : standingHeight;
+            float next = dt > 0f
+                ? Mathf.SmoothDamp(controller.height, target, ref heightVelocity, smoothTime, Mathf.Infinity, dt)
+                : target;
+            if (Mathf.Abs(next - target) < 0.0005f) { next = target; heightVelocity = 0f; }
+            SetHeight(next);
+        }
+        private void SetHeight(float height)
+        {
             controller.stepOffset = Mathf.Min(stepOffset, height * 0.45f);
             controller.height = height;
             controller.center = standingCenter - Vector3.up * (standingHeight - height) * 0.5f;

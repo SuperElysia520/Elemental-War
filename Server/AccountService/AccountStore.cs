@@ -10,9 +10,13 @@ namespace Fps.AccountService;
 /// <summary>Single service process, durable atomic snapshots. The exclusive lock forbids two writers.</summary>
 public sealed partial class AccountStore : IDisposable
 {
+    public const int FirstUid = 111100001;
+    public const int LastUid = 999999999;
+    private sealed record CareerReceipt(string Fingerprint, CareerMatchResult Result, DateTimeOffset RecordedAtUtc);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly object gate = new();
     private readonly string path;
+    private readonly string careerDirectory;
     private readonly FileStream processLock;
     private readonly TimeSpan lifetime;
     private readonly PasswordHasher<string> passwords = new(Options.Create(new PasswordHasherOptions
@@ -22,12 +26,15 @@ public sealed partial class AccountStore : IDisposable
     }));
     private readonly string dummyHash;
     private Dictionary<string, Account> accounts;
+    private int nextUid;
     private readonly Dictionary<string, (string SessionHash, DateTimeOffset Expires, MatchAdmission? Match)> tickets = new(StringComparer.Ordinal);
 
     public AccountStore(IConfiguration configuration, IWebHostEnvironment environment)
     {
         path = Path.GetFullPath(configuration["AccountStorePath"] ?? "data/accounts.json", environment.ContentRootPath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        careerDirectory = Path.Combine(Path.GetDirectoryName(path)!, "career-results-local");
+        Directory.CreateDirectory(careerDirectory);
         processLock = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var minutes = configuration.GetValue("SessionLifetimeMinutes", 720d);
         if (minutes <= 0 || minutes > 10_080) throw new InvalidOperationException("SessionLifetimeMinutes must be in (0, 10080].");
@@ -39,16 +46,27 @@ public sealed partial class AccountStore : IDisposable
                 ?? throw new InvalidDataException("Account database is empty; refusing to overwrite it.");
             if (data.FormatVersion != 1 || data.Accounts == null)
                 throw new InvalidDataException("Unsupported account database format; refusing to overwrite it.");
-            if (data.Accounts.Any(a => a == null || !Guid.TryParseExact(a.Id, "N", out _) || a.Username == null
+            var nonZeroUids = data.Accounts.Where(a => a?.Profile != null && a.Profile.Uid != 0).Select(a => a.Profile.Uid).ToArray();
+            if (nonZeroUids.Distinct().Count() != nonZeroUids.Length ||
+                data.Accounts.Any(a => a == null || !Guid.TryParseExact(a.Id, "N", out _) || a.Username == null
                 || !UsernamePattern().IsMatch(a.Username) || string.IsNullOrEmpty(a.PasswordHash)
                 || a.Profile == null || a.Profile.AccountId != a.Id || a.Profile.Username != a.Username
-                || a.Profile.Revision < 0 || a.Profile.Appearance == null || !a.Profile.Appearance.IsValid
+                || (a.Profile.Uid != 0 && (a.Profile.Uid < FirstUid || a.Profile.Uid > LastUid))
+                || a.Profile.Revision < 0 || a.Profile.PersonalRevision < 0
+                || (a.Profile.Personal != null && !a.Profile.Personal.IsValid)
+                || (a.Profile.Career != null && !a.Profile.Career.IsValid)
+                || a.Profile.Appearance == null || !a.Profile.Appearance.IsValid
                 || a.Profile.Loadout == null || !a.Profile.Loadout.IsValid || a.Sessions == null
                 || a.Sessions.Any(s => s == null || s.TokenHash == null || s.TokenHash.Length != 64)))
                 throw new InvalidDataException("Account database contains invalid records; refusing to overwrite it.");
             accounts = data.Accounts.ToDictionary(a => a.Username.ToUpperInvariant(), StringComparer.Ordinal);
+            nextUid = nonZeroUids.Length == 0 ? FirstUid : checked(nonZeroUids.Max() + 1);
         }
-        else accounts = new(StringComparer.Ordinal);
+        else
+        {
+            accounts = new(StringComparer.Ordinal);
+            nextUid = FirstUid;
+        }
     }
 
     public AuthResponse Register(Credentials credentials)
@@ -57,6 +75,8 @@ public sealed partial class AccountStore : IDisposable
         lock (gate)
         {
             if (accounts.ContainsKey(key)) throw new ApiException(409, "username_taken", "用户名已被使用。");
+            int uid = AllocateUidLocked();
+            account = account with { Profile = account.Profile with { Uid = uid, Career = new CareerSummary() } };
             return IssueSession(key, account);
         }
     }
@@ -68,9 +88,17 @@ public sealed partial class AccountStore : IDisposable
         lock (gate)
         {
             if (accounts.ContainsKey(key)) throw new ApiException(409, "username_taken", "用户名已被使用。");
+            int uid = AllocateUidLocked();
+            account = account with { Profile = account.Profile with { Uid = uid, Career = new CareerSummary() } };
             Persist(key, account);
             return new RegistrationResponse(account.Username);
         }
+    }
+
+    private int AllocateUidLocked()
+    {
+        if (nextUid > LastUid) throw new ApiException(503, "uid_exhausted", "账号数字 UID 已分配完毕。");
+        return nextUid++;
     }
 
     public RegistrationCheckResponse CheckRegistration(RegistrationCheckRequest request)
@@ -160,6 +188,83 @@ public sealed partial class AccountStore : IDisposable
         }
     }
 
+    public Profile SavePersonalProfile(string token, SavePersonalProfileRequest request)
+    {
+        if (request?.Personal == null || !request.Personal.IsValid)
+            throw new ApiException(400, "invalid_personal_profile", "个人资料无效，签名最多80字，请勿输入控制字符或尖括号。");
+        lock (gate)
+        {
+            var (key, account) = Resolve(token);
+            string currentName = account.Profile.Personal?.DisplayName ?? "";
+            if (request.Personal.DisplayName != currentName && !DisplayNameValidator.IsValid(request.Personal.DisplayName))
+                throw new ApiException(400, "invalid_display_name", "请输入中文、英文字母或数字组成的名称；汉字计2，字母和数字计1，总计1–12。");
+            if (request.Revision != account.Profile.PersonalRevision)
+                throw new ApiException(409, "profile_conflict", "个人资料已在其他设备更新，请重新加载后再保存。");
+            var profile = account.Profile with
+            {
+                Personal = request.Personal,
+                PersonalRevision = checked(account.Profile.PersonalRevision + 1)
+            };
+            Persist(key, account with { Profile = profile });
+            return profile;
+        }
+    }
+
+    public void RecordCareerMatch(CareerMatchResult result, PartyStore parties)
+    {
+        if (result == null || !Guid.TryParseExact(result.MatchId, "N", out _) ||
+            result.ServerPort < parties.StartPort || result.ServerPort >= parties.StartPort + parties.ServerCount ||
+            result.WinnerTeam is not (1 or 2) || result.Players == null || result.Players.Length is < 2 or > 10 ||
+            result.Players.Any(p => p == null || !Guid.TryParseExact(p.AccountId, "N", out _) || p.Team is not (1 or 2) ||
+                p.Kills is < 0 or > 100000 || p.Deaths is < 0 or > 100000 || p.HeadshotKills < 0 || p.HeadshotKills > p.Kills) ||
+            result.Players.Select(p => p.AccountId).Distinct(StringComparer.Ordinal).Count() != result.Players.Length ||
+            result.Players.Count(p => p.Team == 1) is < 1 or > 5 || result.Players.Count(p => p.Team == 2) is < 1 or > 5 ||
+            result.Players.Sum(p => p.Kills) != result.Players.Sum(p => p.Deaths))
+            throw new ApiException(400, "invalid_result", "专服对局结算数据无效。");
+
+        string fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(result, Json)));
+        lock (gate)
+        {
+            string receiptPath = Path.Combine(careerDirectory, result.MatchId + ".json");
+            if (File.Exists(receiptPath))
+            {
+                var existing = JsonSerializer.Deserialize<CareerReceipt>(File.ReadAllText(receiptPath), Json);
+                if (existing?.Fingerprint != fingerprint)
+                    throw new ApiException(409, "result_conflict", "该对局已提交不同的结算结果。");
+                return;
+            }
+
+            var keyById = accounts.ToDictionary(kv => kv.Value.Id, kv => kv.Key, StringComparer.Ordinal);
+            if (result.Players.Any(p => !keyById.ContainsKey(p.AccountId)))
+                throw new ApiException(400, "unknown_account", "结算包含不存在的账号。");
+
+            var next = new Dictionary<string, Account>(accounts, StringComparer.Ordinal);
+            foreach (var player in result.Players)
+            {
+                string key = keyById[player.AccountId];
+                Account acc = next[key];
+                CareerSummary current = acc.Profile.Career ?? new CareerSummary();
+                CareerSummary updated = new(
+                    checked(current.Matches + 1),
+                    checked(current.Wins + (player.Team == result.WinnerTeam ? 1 : 0)),
+                    checked(current.Kills + player.Kills),
+                    checked(current.Deaths + player.Deaths),
+                    checked(current.HeadshotKills + player.HeadshotKills));
+                next[key] = acc with { Profile = acc.Profile with { Career = updated } };
+            }
+
+            PersistAll(next);
+            byte[] receiptBytes = JsonSerializer.SerializeToUtf8Bytes(new CareerReceipt(fingerprint, result, DateTimeOffset.UtcNow), Json);
+            string pendingReceipt = receiptPath + ".pending";
+            using (var stream = new FileStream(pendingReceipt, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(receiptBytes);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(pendingReceipt, receiptPath, overwrite: true);
+        }
+    }
+
     public GameTicketResponse CreateGameTicket(string token, MatchAdmission? match = null)
     {
         lock (gate)
@@ -216,9 +321,11 @@ public sealed partial class AccountStore : IDisposable
         throw new ApiException(401, "session_expired", "登录已失效，请重新登录。");
     }
 
-    private void Persist(string key, Account account)
+    private void Persist(string key, Account account) =>
+        PersistAll(new Dictionary<string, Account>(accounts, StringComparer.Ordinal) { [key] = account });
+
+    private void PersistAll(Dictionary<string, Account> next)
     {
-        var next = new Dictionary<string, Account>(accounts, StringComparer.Ordinal) { [key] = account };
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new Database(1, next.Values.ToList()), Json);
         // Same-directory rename prevents partial snapshots. Memory changes only after successful disk replacement.
         var temporary = path + ".pending";

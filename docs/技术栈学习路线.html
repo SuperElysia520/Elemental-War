@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="FPS 项目技术栈全景学习路线：从 Unity 基础、单机 FPS、UI/渲染，到 NGO 联机、专用服务器、UGS 与 ASP.NET Core 后端。">
+<title>FPS 项目技术栈全景学习路线</title>
+<style>
+
+:root{
+  --bg:#f2f5fa;
+  --card:#ffffff;
+  --ink:#0f172a;
+  --muted:#64748b;
+  --line:#e2e8f0;
+  --blue:#2563eb;
+  --blue-dark:#1d4ed8;
+  --cyan:#0891b2;
+  --amber:#b45309;
+  --code:#0b1220;
+  --shadow:0 24px 70px rgba(15,23,42,.09);
+  --radius:18px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;
+  background:
+    radial-gradient(900px 480px at 8% -10%,rgba(37,99,235,.10),transparent 60%),
+    radial-gradient(700px 420px at 100% 0%,rgba(8,145,178,.08),transparent 55%),
+    var(--bg);
+  color:var(--ink);
+  font-family:"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Source Han Sans SC",sans-serif;
+  font-size:16px;
+  line-height:1.85;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+a{color:var(--blue);text-underline-offset:3px}
+::selection{background:#bfdbfe;color:#0f172a}
+
+#progress{
+  position:fixed;left:0;top:0;height:3px;width:0;z-index:100;
+  background:linear-gradient(90deg,#2563eb,#06b6d4);
+  box-shadow:0 0 12px rgba(37,99,235,.55);
+}
+
+.hero{
+  position:relative;overflow:hidden;color:#eaf2ff;
+  background:
+    radial-gradient(900px 460px at 12% 18%,rgba(37,99,235,.34),transparent 55%),
+    radial-gradient(700px 420px at 88% 0%,rgba(34,211,238,.20),transparent 48%),
+    linear-gradient(135deg,#060b14 0%,#0b1a2e 52%,#113451 100%);
+  padding:74px 24px 58px;
+}
+.hero::before{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;
+  background-image:
+    linear-gradient(rgba(148,197,255,.055) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(148,197,255,.055) 1px,transparent 1px);
+  background-size:44px 44px;
+  mask-image:linear-gradient(to bottom,rgba(0,0,0,.9),transparent 92%);
+}
+.hero-inner{position:relative;z-index:1;max-width:1180px;margin:0 auto}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:9px;
+  font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#93c5fd;font-weight:600;
+}
+.eyebrow::before{content:"";width:26px;height:2px;background:#38bdf8;border-radius:2px}
+.hero h1{
+  margin:16px 0 14px;max-width:980px;
+  font-size:clamp(30px,4.4vw,54px);line-height:1.22;letter-spacing:-.02em;
+  font-weight:750;color:#f8fbff;
+  text-wrap:balance;
+}
+.hero .subtitle{
+  margin:0 0 14px;font-size:clamp(16px,1.6vw,20px);color:#b9d3f2;font-weight:500;
+}
+.hero .lead{
+  max-width:820px;margin:0;color:#c6d7ee;font-size:15px;line-height:1.85;
+}
+.chips{display:flex;flex-wrap:wrap;gap:9px;margin:24px 0 28px}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;
+  border:1px solid rgba(147,197,253,.26);background:rgba(59,130,246,.13);
+  color:#dbeafe;border-radius:999px;padding:6px 12px;font-size:12.5px;line-height:1.4;
+  backdrop-filter:blur(6px);
+}
+.chip::before{content:"";width:5px;height:5px;border-radius:50%;background:#38bdf8;flex:none}
+.hero-actions{display:flex;flex-wrap:wrap;gap:12px}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:42px;padding:0 18px;border-radius:10px;border:1px solid transparent;
+  font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;
+  transition:transform .15s ease,background .15s ease,border-color .15s ease;
+}
+.btn:hover{transform:translateY(-1px)}
+.btn.primary{background:#2f7cf6;color:#fff;box-shadow:0 10px 26px rgba(47,124,246,.35)}
+.btn.primary:hover{background:#4a8df8}
+.btn.ghost{background:rgba(255,255,255,.06);color:#e2e8f0;border-color:rgba(255,255,255,.22)}
+.btn.ghost:hover{background:rgba(255,255,255,.12)}
+
+.layout{
+  max-width:1400px;margin:0 auto;padding:36px 24px 72px;
+  display:grid;grid-template-columns:300px minmax(0,1fr);gap:32px;align-items:start;
+}
+
+.sidebar{
+  position:sticky;top:22px;max-height:calc(100vh - 44px);
+  display:flex;flex-direction:column;
+  background:rgba(255,255,255,.92);border:1px solid var(--line);
+  border-radius:var(--radius);box-shadow:0 12px 34px rgba(15,23,42,.06);
+  padding:18px 16px 14px;backdrop-filter:blur(10px);z-index:5;
+}
+.toc-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 6px 10px}
+.toc-head strong{font-size:15px;letter-spacing:.02em}
+.toc-head span{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.toc-filter{
+  width:100%;height:36px;border:1px solid var(--line);border-radius:9px;
+  background:#f8fafc;padding:0 11px;font-family:inherit;font-size:13px;color:var(--ink);
+  outline:none;margin-bottom:10px;transition:border-color .15s,box-shadow .15s;
+}
+.toc-filter:focus{border-color:#93c5fd;box-shadow:0 0 0 3px rgba(59,130,246,.13)}
+#toc{overflow:auto;margin:0 -6px;padding:0 6px;scrollbar-width:thin}
+#toc ul{list-style:none;margin:0;padding:0}
+#toc .toc-root > li{margin:2px 0}
+#toc a{
+  display:block;padding:6px 10px;border-left:2px solid transparent;border-radius:0 8px 8px 0;
+  color:#334155;text-decoration:none;font-size:13.2px;line-height:1.5;
+  transition:background .12s,color .12s,border-color .12s;
+}
+#toc a:hover{background:#f1f5f9;color:#0f172a}
+#toc a.active{background:#eff6ff;color:var(--blue-dark);border-left-color:var(--blue);font-weight:600}
+#toc .toc-sub{margin:2px 0 7px 12px;border-left:1px solid #e8eef7;padding-left:7px}
+#toc .toc-sub a{font-size:12.4px;color:#64748b;padding:4px 8px}
+#toc .toc-sub a.active{color:var(--blue-dark)}
+#toc .match-hidden{display:none}
+.sidebar-foot{margin-top:10px;padding:10px 6px 0;border-top:1px solid #eef2f7;color:#94a3b8;font-size:11.5px;line-height:1.6}
+
+.doc{
+  min-width:0;background:var(--card);border:1px solid var(--line);
+  border-radius:var(--radius);box-shadow:var(--shadow);
+  padding:52px 58px 46px;
+}
+.doc > *:first-child{margin-top:0}
+.doc h2{
+  position:relative;font-size:clamp(22px,2.3vw,30px);line-height:1.36;font-weight:720;
+  margin:58px 0 18px;padding:0 0 0 16px;border-left:6px solid var(--blue);
+  scroll-margin-top:22px;letter-spacing:-.01em;
+}
+.doc h2:first-of-type{margin-top:0}
+.doc h3{
+  font-size:20px;line-height:1.45;font-weight:680;color:#111c33;
+  margin:38px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line);
+  scroll-margin-top:22px;
+}
+.doc h4{
+  font-size:16px;font-weight:700;color:#1e3a8a;letter-spacing:.01em;
+  margin:26px 0 8px;scroll-margin-top:22px;
+}
+.doc .anchor{
+  margin-left:8px;color:#cbd5e1;text-decoration:none;font-weight:400;
+  opacity:0;transition:opacity .15s,color .15s;
+}
+.doc h2:hover .anchor,.doc h3:hover .anchor,.doc h4:hover .anchor{opacity:1}
+.doc .anchor:hover{color:var(--blue)}
+.doc p{margin:12px 0;color:#1e293b}
+.doc strong{color:#081226;font-weight:680}
+.doc em{color:#334155}
+.doc code{
+  font-family:"Cascadia Code","JetBrains Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-size:.88em;background:#eef4ff;color:#1e3a8a;
+  padding:.13em .38em;border-radius:5px;border:1px solid #dbe7fb;white-space:break-spaces;
+}
+.doc kbd{font-family:inherit;font-size:.85em;background:#f1f5f9;border:1px solid #cbd5e1;border-bottom-width:2px;border-radius:5px;padding:1px 6px}
+.doc ul,.doc ol{margin:12px 0;padding-left:1.5em}
+.doc li{margin:6px 0;padding-left:.1em}
+.doc li::marker{color:#94a3b8}
+.doc hr{border:0;border-top:1px dashed #cbd5e1;margin:36px 0}
+.doc a{font-weight:500}
+
+.doc blockquote{
+  margin:18px 0;padding:16px 20px;border-left:4px solid #3b82f6;border-radius:0 12px 12px 0;
+  background:linear-gradient(135deg,#eff6ff 0%,#f8fbff 100%);
+  color:#1e3a5f;box-shadow:inset 0 0 0 1px rgba(59,130,246,.06);
+}
+.doc blockquote p{margin:0;color:inherit;font-size:14.5px;line-height:1.85}
+
+.doc .table-wrap{
+  margin:18px 0;border:1px solid var(--line);border-radius:12px;
+  overflow:auto;box-shadow:0 1px 0 rgba(15,23,42,.02);
+  scrollbar-width:thin;
+}
+.doc table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.68;min-width:540px}
+.doc thead th{
+  background:#0f172a;color:#e2e8f0;text-align:left;font-weight:600;
+  padding:12px 14px;white-space:nowrap;border-bottom:1px solid #1e293b;
+}
+.doc tbody td{padding:11px 14px;border-top:1px solid var(--line);vertical-align:top;color:#334155}
+.doc tbody tr:nth-child(even){background:#f8fafc}
+.doc tbody tr:hover{background:#eff6ff}
+.doc tbody td:first-child{color:#0f172a;font-weight:520}
+
+.doc ul.task-list{list-style:none;padding-left:0;margin:14px 0}
+.doc ul.task-list li.task{
+  display:flex;align-items:flex-start;gap:10px;margin:8px 0;padding:0;
+  color:#334155;
+}
+.doc ul.task-list input[type="checkbox"]{
+  flex:none;width:15px;height:15px;margin:.46em 0 0;accent-color:var(--blue);
+}
+
+.code-block{
+  position:relative;margin:18px 0;border-radius:12px;overflow:hidden;
+  background:var(--code);border:1px solid #1e293b;
+  box-shadow:0 14px 30px rgba(2,6,23,.16);
+}
+.code-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:8px 14px;background:#101c2f;border-bottom:1px solid #1e293b;
+  color:#93a4bd;font-size:11.5px;letter-spacing:.05em;
+}
+.code-head .lang{font-family:"Cascadia Code",Consolas,monospace;text-transform:uppercase}
+.copy-btn{
+  appearance:none;border:1px solid rgba(148,163,184,.28);background:rgba(148,163,184,.08);
+  color:#cbd5e1;border-radius:6px;padding:3px 9px;font-family:inherit;font-size:11.5px;
+  cursor:pointer;transition:background .15s,color .15s;
+}
+.copy-btn:hover{background:rgba(148,163,184,.18);color:#fff}
+.code-block pre{margin:0;padding:18px 20px;overflow:auto;color:#dbeafe;font-size:13.2px;line-height:1.75;scrollbar-width:thin}
+.code-block code{
+  background:none;border:0;padding:0;color:inherit;font-size:inherit;
+  font-family:"Cascadia Code","JetBrains Mono",Consolas,"Liberation Mono",monospace;
+  white-space:pre;
+}
+
+#topBtn{
+  position:fixed;right:24px;bottom:26px;width:44px;height:44px;border-radius:50%;
+  border:1px solid var(--line);background:#fff;color:#334155;font-size:18px;line-height:1;
+  box-shadow:0 10px 24px rgba(15,23,42,.16);cursor:pointer;z-index:50;
+  opacity:0;pointer-events:none;transform:translateY(10px);transition:opacity .2s,transform .2s;
+}
+#topBtn.show{opacity:1;pointer-events:auto;transform:none}
+#topBtn:hover{background:#f1f5f9}
+
+.doc-footer{
+  max-width:980px;margin:26px auto 0;padding:0 6px;
+  color:#94a3b8;font-size:12px;text-align:center;line-height:1.8;
+}
+.doc-footer code{font-size:11.5px;background:#eef2f7;border-color:#e2e8f0;color:#64748b}
+
+@media (max-width:1100px){
+  .layout{grid-template-columns:1fr;padding:24px 16px 56px;gap:18px}
+  .sidebar{position:static;max-height:none;order:-1}
+  #toc{max-height:250px}
+  .doc{padding:38px 30px}
+  .hero{padding:52px 20px 44px}
+}
+@media (max-width:640px){
+  body{font-size:15.5px}
+  .hero{padding:42px 16px 36px}
+  .hero h1{font-size:29px}
+  .chips{gap:7px}
+  .chip{font-size:11.5px;padding:5px 10px}
+  .layout{padding:16px 10px 44px}
+  .doc{padding:26px 18px 32px;border-radius:14px}
+  .doc h2{font-size:22px;margin-top:44px}
+  .doc h3{font-size:18px}
+  .doc table{font-size:13px;min-width:480px}
+  .doc thead th,.doc tbody td{padding:9px 10px}
+  .code-block pre{font-size:12.2px;padding:14px}
+  #topBtn{right:14px;bottom:16px}
+}
+@media print{
+  body{background:#fff;font-size:10.5pt;line-height:1.6}
+  #progress,.sidebar,.hero-actions,.chips,#topBtn,.copy-btn,.anchor{display:none!important}
+  .hero{background:#fff!important;color:#000;padding:0 0 16px;border-bottom:2px solid #000}
+  .hero::before{display:none}
+  .hero h1{font-size:24pt;color:#000}
+  .hero .eyebrow{color:#333}
+  .hero .subtitle,.hero .lead{color:#222}
+  .layout{display:block;max-width:none;padding:0;margin:0}
+  .doc{border:0;box-shadow:none;border-radius:0;padding:0}
+  .doc h2{break-after:avoid;border-left:4px solid #000;padding-left:10px;margin-top:22pt}
+  .doc h3,.doc h4{break-after:avoid}
+  .doc table,.doc pre,.doc blockquote{break-inside:avoid}
+  .doc a{color:#000;text-decoration:none}
+  .doc code{background:#f2f2f2;color:#111;border-color:#ddd}
+  .code-block{border:1px solid #bbb;box-shadow:none}
+  .code-head{background:#eee;color:#333;border-color:#ccc}
+  .code-block pre{background:#f8f8f8;color:#111}
+  .code-block code{color:#111}
+  @page{margin:16mm 14mm}
+}
+
+</style>
+</head>
+<body>
+<div id="progress" aria-hidden="true"></div>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">Unity FPS · Tech Stack Roadmap</div>
+    <h1>FPS 项目技术栈全景学习路线</h1>
+    <p class="subtitle">从“能跑”到“能改、能写、能设计”的项目学习地图</p>
+    <p class="lead">覆盖 129 个运行时脚本、41 个编辑器工具、NGO 专用服务器、UGS 云档案与 ASP.NET Core 后端；每一层都给出对应文件、练习与验收标准。</p>
+    <div class="chips" aria-label="项目关键信息">
+      <span class="chip">Unity 2022.3.62f3c1</span>
+      <span class="chip">URP 14.0.12</span>
+      <span class="chip">NGO 1.15.1</span>
+      <span class="chip">.NET 10</span>
+      <span class="chip">8 个 Level · 12 周</span>
+      <span class="chip">1540 行原稿</span>
+    </div>
+    <div class="hero-actions">
+      <button class="btn primary" id="startBtn" type="button">开始阅读 <span aria-hidden="true">↓</span></button>
+      <button class="btn ghost" id="printBtn" type="button">打印 / 导出 PDF</button>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" aria-label="章节目录">
+    <div class="toc-head"><strong>目录</strong><span>15 章 · 76 节</span></div>
+    <input class="toc-filter" id="tocFilter" type="search" placeholder="筛选章节…" aria-label="筛选章节">
+    <nav id="toc"><ul class="toc-root"><li class="toc-item"><a class="toc-h2" href="#sec-1">0. 先建立一张地图（30 分钟）</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-2">0.1 这个项目到底是什么</a></li><li><a class="toc-h3" href="#sec-3">0.2 规模与组成</a></li><li><a class="toc-h3" href="#sec-4">0.3 四条主链路</a></li><li><a class="toc-h3" href="#sec-5">0.4 技术栈总表（先看全貌，再逐层深入）</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-6">1. 难度分级、掌握标准与学习节奏</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-7">1.1 四个掌握等级</a></li><li><a class="toc-h3" href="#sec-8">1.2 三遍法（每个模块都这样学）</a></li><li><a class="toc-h3" href="#sec-9">1.3 12 周节奏（可按每天 2–3 小时调整）</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-10">2. Level 0：环境与工具（★）</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-11">2.1 Unity 安装与项目打开</a></li><li><a class="toc-h3" href="#sec-12">2.2 必须熟练的 8 个窗口</a></li><li><a class="toc-h3" href="#sec-13">2.3 三种运行形态</a></li><li><a class="toc-h3" href="#sec-14">2.4 版本管理与双开</a></li><li><a class="toc-h3" href="#sec-15">2.5 目录地图</a></li><li><a class="toc-h3" href="#sec-16">2.6 文档可信度</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-17">3. Level 1：C# 与 Unity 脚本基础（★）</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-18">3.1 C# 必备语法（按项目出现频率排序）</a></li><li><a class="toc-h3" href="#sec-19">3.2 Unity 生命周期与执行顺序</a></li><li><a class="toc-h3" href="#sec-20">3.3 序列化、Prefab、ScriptableObject</a></li><li><a class="toc-h3" href="#sec-21">3.4 协程与异步</a></li><li><a class="toc-h3" href="#sec-22">3.5 数学基础（FPS 必会）</a></li><li><a class="toc-h3" href="#sec-23">3.6 调试基本功</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-24">4. Level 2：单机 FPS 核心（★★）</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-25">4.1 第一人称移动与相机</a></li><li><a class="toc-h3" href="#sec-26">4.2 Input System</a></li><li><a class="toc-h3" href="#sec-27">4.3 武器与射击（先学 PvE，再学 PvP）</a></li><li><a class="toc-h3" href="#sec-28">4.4 敌人 AI</a></li><li><a class="toc-h3" href="#sec-29">4.5 动画、Animation Rigging 与 Cinemachine</a></li><li><a class="toc-h3" href="#sec-30">4.6 音频、粒子与基础 UI</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-31">5. Level 3：UI、渲染与内容管线（★★★）</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-32">5.1 URP 渲染管线</a></li><li><a class="toc-h3" href="#sec-33">5.2 Shader 与视觉特效</a></li><li><a class="toc-h3" href="#sec-34">5.3 UGUI + TextMesh Pro + MVC</a></li><li><a class="toc-h3" href="#sec-35">5.4 设置系统（持久化 + 运行时应用 + 改键）</a></li><li><a class="toc-h3" href="#sec-36">5.5 角色定制与 Mesh 处理</a></li><li><a class="toc-h3" href="#sec-37">5.6 插件与内容管线</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-38">6. Level 4：多人网络基础（★★★★）</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-39">6.1 NGO 核心概念</a></li><li><a class="toc-h3" href="#sec-40">6.2 大厅状态同步：LobbyState</a></li><li><a class="toc-h3" href="#sec-41">6.3 PvP 战斗同步：服务器权威 + 客户端表现</a></li><li><a class="toc-h3" href="#sec-42">6.4 连接审批、票据与场景切换</a></li><li><a class="toc-h3" href="#sec-43">6.5 网络调试与测试</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-44">7. Level 5：大厅、匹配与专用服务器（★★★★）</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-45">7.1 局域网/专用服发现：UDP 广播与定向查询</a></li><li><a class="toc-h3" href="#sec-46">7.2 房间生命周期</a></li><li><a class="toc-h3" href="#sec-47">7.3 队伍与匹配</a></li><li><a class="toc-h3" href="#sec-48">7.4 专用服务器</a></li><li><a class="toc-h3" href="#sec-49">7.5 防火墙、NAT 与部署现实</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-50">8. Level 6：账号、云服务与后端（★★★★）</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-51">8.1 UGS：Authentication / Cloud Save / Cloud Code</a></li><li><a class="toc-h3" href="#sec-52">8.2 REST 客户端：AccountClient</a></li><li><a class="toc-h3" href="#sec-53">8.3 Cloud Code（JavaScript）</a></li><li><a class="toc-h3" href="#sec-54">8.4 ASP.NET Core 后端</a></li><li><a class="toc-h3" href="#sec-55">8.5 部署与运维</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-56">9. Level 7：架构、性能与工程化（★★★★★）</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-57">9.1 程序集与编译边界</a></li><li><a class="toc-h3" href="#sec-58">9.2 编辑器工具与构建管线</a></li><li><a class="toc-h3" href="#sec-59">9.3 测试策略</a></li><li><a class="toc-h3" href="#sec-60">9.4 性能</a></li><li><a class="toc-h3" href="#sec-61">9.5 安全与威胁模型</a></li><li><a class="toc-h3" href="#sec-62">9.6 架构评审：优点与债务</a></li><li><a class="toc-h3" href="#sec-63">9.7 毕业项目（四选一）</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-64">10. 代码阅读路线（按依赖顺序，不要跳）</a></li><li class="toc-item"><a class="toc-h2" href="#sec-65">11. 12 周详细计划（可直接执行）</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-66">第 1 周：环境与全局</a></li><li><a class="toc-h3" href="#sec-67">第 2 周：C# / Unity / 移动相机</a></li><li><a class="toc-h3" href="#sec-68">第 3 周：武器 / 伤害 / 敌人</a></li><li><a class="toc-h3" href="#sec-69">第 4 周：动画 / IK / 音频 / 粒子</a></li><li><a class="toc-h3" href="#sec-70">第 5 周：UI / 设置</a></li><li><a class="toc-h3" href="#sec-71">第 6 周：URP / Shader / 定制</a></li><li><a class="toc-h3" href="#sec-72">第 7 周：NGO 基础</a></li><li><a class="toc-h3" href="#sec-73">第 8 周：PvP 战斗与专服</a></li><li><a class="toc-h3" href="#sec-74">第 9 周：发现 / 审批 / 匹配</a></li><li><a class="toc-h3" href="#sec-75">第 10 周：UGS / 账号</a></li><li><a class="toc-h3" href="#sec-76">第 11 周：后端 / Cloud Code</a></li><li><a class="toc-h3" href="#sec-77">第 12 周：部署 / 性能 / 毕业项目</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-78">12. 自测题（40 题）</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-79">基础（1–10）</a></li><li><a class="toc-h3" href="#sec-80">单机玩法（11–20）</a></li><li><a class="toc-h3" href="#sec-81">UI / 渲染 / 定制（21–28）</a></li><li><a class="toc-h3" href="#sec-82">网络 / 专服（29–35）</a></li><li><a class="toc-h3" href="#sec-83">账号 / 后端 / 工程（36–40）</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-84">13. 附录</a><ul class="toc-sub"><li><a class="toc-h3" href="#sec-85">A. 关键常量与端口</a></li><li><a class="toc-h3" href="#sec-86">B. 包清单（按用途）</a></li><li><a class="toc-h3" href="#sec-87">C. 术语表</a></li><li><a class="toc-h3" href="#sec-88">D. 已知坑与注意事项</a></li><li><a class="toc-h3" href="#sec-89">E. 文档索引</a></li><li><a class="toc-h3" href="#sec-90">F. 总检查清单</a></li></ul></li><li class="toc-item"><a class="toc-h2" href="#sec-96">结语</a></li></ul></nav>
+    <div class="sidebar-foot">提示：Ctrl / Cmd + P 可直接打印为 PDF；代码块右上角可一键复制。</div>
+  </aside>
+
+  <main>
+    <article class="doc">
+<blockquote><p>项目：<code>E:\Unity资产\FPS</code><br>引擎：Unity 2022.3.62f3c1（URP 14.0.12）<br>网络：Netcode for GameObjects 1.15.1 + Unity Transport<br>后端：ASP.NET Core（.NET 10）+ UGS（Authentication / Cloud Save / Cloud Code）<br>目标：按「能跑 → 能改 → 能写 → 能设计」四级递进，最终独立理解、修改并扩展这个项目。</p></blockquote>
+<hr>
+<h2 id="sec-1" class="h2">0. 先建立一张地图（30 分钟）<a class="anchor" href="#sec-1" aria-label="本节链接">#</a></h2>
+<h3 id="sec-2" class="h3">0.1 这个项目到底是什么<a class="anchor" href="#sec-2" aria-label="本节链接">#</a></h3>
+<p>一句话：<strong>一个以 UGS 账号、自建大厅/匹配后端、NGO 专用服务器为核心的第一人称 5v5 射击项目</strong>，同时保留了单机与局域网合作 PvE 的旧代码。</p>
+<p>当前正式流程（以 2026-11-18 的变更为准）：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">Login（登录/注册）
+  → GameLobby（主菜单 + 大厅 + 组队 + 匹配 + 房间 + 角色定制 + 设置）
+  → GamePVP（专用服务器对局，5v5，先到 40 杀）
+  → GameLobby（结算后返回）</code></pre></div>
+<p>需要先纠正三个常见误解：</p>
+<div class="table-wrap"><table><thead><tr><th>误解</th><th>事实</th></tr></thead><tbody><tr><td>README 说场景是 <code>GameStart</code> / <code>Game</code></td><td>README 已过时。Build Settings 只有 <code>Login</code>、<code>GameLobby</code>、<code>GamePVP</code> 三张场景</td></tr><tr><td>项目是单机僵尸 FPS</td><td>单机/PvE 入口已从正式菜单移除；PvE 代码仍保留，用于学习和兼容旧资源</td></tr><tr><td>联机只是“加个 NetworkManager”</td><td>实际包含大厅状态同步、连接审批、一次性票据、UDP 服务发现、专用服务器进程池、云端档案与生涯上报</td></tr></tbody></table></div>
+<h3 id="sec-3" class="h3">0.2 规模与组成<a class="anchor" href="#sec-3" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>部分</th><th>规模</th><th>说明</th></tr></thead><tbody><tr><td>运行时脚本</td><td>129 个 <code>.cs</code>，约 2.19 万行</td><td><code>Assets/Scripts</code>，全部在 <code>Assembly-CSharp</code></td></tr><tr><td>编辑器脚本</td><td>41 个 <code>.cs</code>，约 1.11 万行</td><td><code>Assets/Editor</code> + <code>Assets/Scripts/Lobby/Editor</code></td></tr><tr><td>后端</td><td>约 50 个文件，约 6 千行</td><td><code>Server/AccountService</code>（C#）+ <code>Server/UgsCloudCode</code>（JS）</td></tr><tr><td>场景</td><td>3 张</td><td><code>Login</code> 0.2MB、<code>GameLobby</code> 0.8MB、<code>GamePVP</code> 1MB</td></tr><tr><td>预制体</td><td>约 331 个</td><td><code>Assets/Prefabs</code>、<code>Assets/Resources</code></td></tr><tr><td>Animator</td><td>36 个</td><td>玩家、僵尸、枪械、相机、UI</td></tr></tbody></table></div>
+<h3 id="sec-4" class="h3">0.3 四条主链路<a class="anchor" href="#sec-4" aria-label="本节链接">#</a></h3>
+<p>学习时不要按文件夹逐个看，按<strong>链路</strong>看：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">① 启动/账号链
+LoginSceneController → AccountClient →（UGS 或自建 REST）→ PlayerProfileData
+
+② 大厅/组队链
+LobbyUIRoot → LobbyController → LobbyModel（页面栈）
+                ├→ PartyLobbyClient → ASP.NET Core /api/party/*
+                └→ LobbyManager → NGO 房间/场景/审批
+
+③ 对局链（PvP）
+LobbyManager（票据 + 审批）→ GamePVP
+  → PvpFullBodyController（移动/相机）
+  → PvpLoadoutCombat（服务器权威弹药/换弹/命中）
+  → PvpWeaponRig（程序化枪械表现）
+  → PvpPlayerCombat（血量/死亡/复活/击杀）
+  → LobbyState（比分/结算/返回大厅）
+
+④ 云端/运维链
+UGS Cloud Code（FpsProfile / FpsPvp / FpsAccountUid）
+  ↔ 专用服务器池（UgsPvpWorker / PartyMatchmaker）
+  ↔ ASP.NET Core（账号、档案、队伍、票据、匹配）</code></pre></div>
+<h3 id="sec-5" class="h3">0.4 技术栈总表（先看全貌，再逐层深入）<a class="anchor" href="#sec-5" aria-label="本节链接">#</a></h3>
+<p>难度：★ 入门、★★ 进阶、★★★ 熟练、★★★★ 高级、★★★★★ 架构级。</p>
+<div class="table-wrap"><table><thead><tr><th>层</th><th>技术栈</th><th>在本项目中的用途</th><th>难度</th></tr></thead><tbody><tr><td>工具</td><td>Unity Editor / Hub / Build Settings</td><td>打开、运行、构建三张场景</td><td>★</td></tr><tr><td>工具</td><td>Git、ParrelSync 多开</td><td>版本管理、双客户端联调</td><td>★</td></tr><tr><td>工具</td><td>PowerShell 5.1/7</td><td>后端部署、冒烟测试、批量扫描</td><td>★★</td></tr><tr><td>语言</td><td>C#（类/结构/泛型/事件/协程/async）</td><td>全部游戏逻辑与服务端</td><td>★★</td></tr><tr><td>语言</td><td>JSON（JsonUtility / System.Text.Json）</td><td>存档、REST、UDP 载荷</td><td>★★</td></tr><tr><td>语言</td><td>Newtonsoft.Json（JObject）</td><td>仅 UGS 网关解析云存档</td><td>★★</td></tr><tr><td>语言</td><td>JavaScript（Cloud Code）</td><td>UGS 云端脚本</td><td>★★★</td></tr><tr><td>语言</td><td>HTTP / REST / Bearer Token</td><td>账号、档案、队伍、票据</td><td>★★★</td></tr><tr><td>引擎</td><td>MonoBehaviour 生命周期与执行顺序</td><td>所有运行时组件</td><td>★</td></tr><tr><td>引擎</td><td>序列化、Prefab、ScriptableObject</td><td>武器定义、设置、场景装配</td><td>★★</td></tr><tr><td>引擎</td><td>协程 / async-await</td><td>换弹、加载、网络请求</td><td>★★</td></tr><tr><td>引擎</td><td>物理：CharacterController / Raycast / SphereCast</td><td>移动、命中、弹道</td><td>★★</td></tr><tr><td>引擎</td><td>NavMesh + NavMeshAgent</td><td>僵尸寻路与追击</td><td>★★</td></tr><tr><td>引擎</td><td>Animator、Root Motion、Avatar Mask</td><td>移动/瞄准/换弹动画</td><td>★★★</td></tr><tr><td>引擎</td><td>Animation Rigging（TwoBoneIK / MultiAim）</td><td>手部持枪、身体朝向</td><td>★★★</td></tr><tr><td>引擎</td><td>Cinemachine（Impulse；FreeLook 为停用旧字段、Brain 被禁用）</td><td>后坐力镜头震动</td><td>★★★</td></tr><tr><td>引擎</td><td>Input System（Action Map / 生成类 / 重绑定）</td><td>玩家输入与设置页改键</td><td>★★★</td></tr><tr><td>引擎</td><td>旧 Input Manager</td><td>少量鼠标位置、Tab/Esc/Enter 读取</td><td>★</td></tr><tr><td>引擎</td><td>UGUI + TextMesh Pro</td><td>登录、大厅、HUD、设置、记分板</td><td>★★</td></tr><tr><td>引擎</td><td>AudioSource（2D/3D、Doppler）</td><td>枪声、脚步、UI 音效</td><td>★★</td></tr><tr><td>引擎</td><td>Particle System</td><td>枪口火焰、弹壳、命中火花、血液</td><td>★★</td></tr><tr><td>引擎</td><td>VideoPlayer</td><td>登录背景视频</td><td>★</td></tr><tr><td>引擎</td><td>Burst / Collections / Mathematics（依赖）</td><td>第一方未直接写 DOTS 代码，由 NGO / MagicaCloth2 间接引入</td><td>★★</td></tr><tr><td>渲染</td><td>URP（Asset / Renderer / 质量档）</td><td>三档画质、SSAO、Volume</td><td>★★★</td></tr><tr><td>渲染</td><td>ShaderLab / HLSL</td><td>瞄具透镜、全息、描边、Stencil</td><td>★★★★</td></tr><tr><td>渲染</td><td>后处理 Volume / Reflection Probe / 遮挡剔除</td><td>场景氛围与性能</td><td>★★★</td></tr><tr><td>渲染</td><td>Toon Shader（Unity Toon / YSA）</td><td>角色卡通渲染</td><td>★★★</td></tr><tr><td>玩法</td><td>第一人称控制器与相机</td><td>移动、视角、FOV、后坐力</td><td>★★</td></tr><tr><td>玩法</td><td>武器数据驱动（ScriptableObject）</td><td>3 把枪、瞄具、弹道、音效</td><td>★★★</td></tr><tr><td>玩法</td><td>Hitscan / 抛射物 / 阻力弹道</td><td>PvE 射线命中；PvP 飞行时间命中</td><td>★★★★</td></tr><tr><td>玩法</td><td>伤害模型（爆头/四肢/距离衰减）</td><td>战斗结算</td><td>★★</td></tr><tr><td>玩法</td><td>状态模式 + 状态机</td><td>玩家、僵尸、UI 页面</td><td>★★★</td></tr><tr><td>玩法</td><td>AI（追击/攻击/死亡/受击）</td><td>僵尸行为</td><td>★★★</td></tr><tr><td>玩法</td><td>程序化枪械动画（Spring/Sway/Kick）</td><td>PvP 武器手感</td><td>★★★★</td></tr><tr><td>玩法</td><td>角色定制与 Mesh 裁切</td><td>衣柜、外观同步</td><td>★★★★</td></tr><tr><td>网络</td><td>NGO：NetworkManager / NetworkObject</td><td>房间与对局对象</td><td>★★★</td></tr><tr><td>网络</td><td>UnityTransport / UDP</td><td>专用服务器连接</td><td>★★★</td></tr><tr><td>网络</td><td>NetworkVariable / NetworkList</td><td>大厅、血量、比分、外观</td><td>★★★★</td></tr><tr><td>网络</td><td>ServerRpc / ClientRpc</td><td>开火、换弹、反馈</td><td>★★★★</td></tr><tr><td>网络</td><td>网络序列化（FixedString / INetworkSerializable）</td><td>玩家名、外观、配装</td><td>★★★★</td></tr><tr><td>网络</td><td>所有权与服务器权威</td><td>移动 Owner 权威、战斗 Server 权威</td><td>★★★★★</td></tr><tr><td>网络</td><td>NetworkSceneManager / 连接审批</td><td>场景切换、票据校验</td><td>★★★★</td></tr><tr><td>网络</td><td>UDP 广播/定向查询</td><td>局域网发现、专用服槽位探测</td><td>★★★★</td></tr><tr><td>网络</td><td>专用服务器构建与无头运行</td><td>Windows/Linux Server 构建</td><td>★★★★</td></tr><tr><td>云</td><td>UGS Authentication / Cloud Save</td><td>注册登录、云档案</td><td>★★★</td></tr><tr><td>云</td><td>UGS Cloud Code（JS）</td><td>档案校验、数字 UID、PvP 桥</td><td>★★★★★</td></tr><tr><td>后端</td><td>ASP.NET Core Minimal API / Kestrel</td><td>账号、档案、队伍、匹配、票据</td><td>★★★★</td></tr><tr><td>后端</td><td>中间件 / 限流 / JSON 配置</td><td>安全与稳定性</td><td>★★★★</td></tr><tr><td>后端</td><td>PBKDF2 / 会话令牌 / 一次性票据</td><td>认证与防重放</td><td>★★★★</td></tr><tr><td>后端</td><td>文件存储 / 原子写 / 进程锁</td><td>单机持久化</td><td>★★★</td></tr><tr><td>后端</td><td>BackgroundService / UDP 探测</td><td>专用服池健康检查</td><td>★★★★★</td></tr><tr><td>后端</td><td>X509 / HTTPS / IP HTTPS</td><td>公网入口</td><td>★★★★★</td></tr><tr><td>运维</td><td>PowerShell 部署 / 计划任务 / 证书</td><td>雨云 Windows Server</td><td>★★★★</td></tr><tr><td>工程</td><td>Editor 工具 / BuildPipeline / BuildReport</td><td>一键构建客户端与专服</td><td>★★★</td></tr><tr><td>工程</td><td>测试：UTF / 冒烟探针 / 集成测试 / Pester</td><td>回归与验收</td><td>★★★★</td></tr><tr><td>工程</td><td>Profiler / Frame Debugger / GC</td><td>性能优化</td><td>★★★★</td></tr><tr><td>工程</td><td>安全威胁模型</td><td>票据、令牌、客户端权威边界</td><td>★★★★★</td></tr></tbody></table></div>
+<hr>
+<h2 id="sec-6" class="h2">1. 难度分级、掌握标准与学习节奏<a class="anchor" href="#sec-6" aria-label="本节链接">#</a></h2>
+<h3 id="sec-7" class="h3">1.1 四个掌握等级<a class="anchor" href="#sec-7" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>等级</th><th>名称</th><th>判定标准</th><th>对应产出</th></tr></thead><tbody><tr><td>L1</td><td>认知</td><td>能用自己的话解释它是什么、为什么需要、在项目哪里</td><td>一页笔记 + 一张调用图</td></tr><tr><td>L2</td><td>操作</td><td>能改参数、改配置、复现效果</td><td>改一把枪/一个 UI/一个状态</td></tr><tr><td>L3</td><td>实现</td><td>能从零写一个同规模模块并接入项目</td><td>新武器/新页面/新 RPC</td></tr><tr><td>L4</td><td>设计</td><td>能做取舍、处理边界、定位性能与安全问题</td><td>设计方案 + 压测/复盘</td></tr></tbody></table></div>
+<p><strong>不要停留在 L2。</strong> 本项目真正难的是 L3/L4：网络权威、票据、连接审批、云端桥接、部署。</p>
+<h3 id="sec-8" class="h3">1.2 三遍法（每个模块都这样学）<a class="anchor" href="#sec-8" aria-label="本节链接">#</a></h3>
+<ol>
+<li><strong>跑一遍</strong>：按文档把功能跑起来，记录输入、输出、日志。</li>
+<li><strong>改一遍</strong>：只改参数或小逻辑，观察连锁反应（例如改 <code>damage</code>、<code>magazineSize</code>、<code>recoilPitchPerShot</code>）。</li>
+<li><strong>写一遍</strong>：脱离源码，自己实现最小版本，再对照项目代码找差距。</li>
+</ol>
+<h3 id="sec-9" class="h3">1.3 12 周节奏（可按每天 2–3 小时调整）<a class="anchor" href="#sec-9" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>周</th><th>主题</th><th>里程碑</th></tr></thead><tbody><tr><td>1</td><td>环境、C#、Unity 生命周期</td><td>能构建客户端与专服，能解释三张场景</td></tr><tr><td>2</td><td>第一人称移动与相机</td><td>改出冲刺/下蹲/镜头参数</td></tr><tr><td>3</td><td>武器、命中、伤害、敌人 AI</td><td>新增一把枪 + 一种僵尸状态</td></tr><tr><td>4</td><td>动画、Animation Rigging、音频、粒子</td><td>修好持枪 IK，加一套命中反馈</td></tr><tr><td>5</td><td>UGUI/TMP + MVC + 设置系统</td><td>新增大厅页面与一个设置项</td></tr><tr><td>6</td><td>URP、Shader、角色定制</td><td>改描边/透镜，新增一件服装</td></tr><tr><td>7</td><td>NGO 基础与大厅同步</td><td>双客户端进同一房间</td></tr><tr><td>8</td><td>PvP 战斗网络与专服</td><td>双客户端对枪、死亡、复活、结算</td></tr><tr><td>9</td><td>UDP 发现、连接审批、匹配</td><td>局域网发现 + 票据进服</td></tr><tr><td>10</td><td>UGS 账号与云存档</td><td>注册、登录、跨会话读档</td></tr><tr><td>11</td><td>ASP.NET Core 与 Cloud Code</td><td>本地跑后端，打通注册/档案/队伍</td></tr><tr><td>12</td><td>部署、测试、性能、毕业项目</td><td>一键部署 + 一份性能/安全报告</td></tr></tbody></table></div>
+<hr>
+<h2 id="sec-10" class="h2">2. Level 0：环境与工具（★）<a class="anchor" href="#sec-10" aria-label="本节链接">#</a></h2>
+<h3 id="sec-11" class="h3">2.1 Unity 安装与项目打开<a class="anchor" href="#sec-11" aria-label="本节链接">#</a></h3>
+<ul>
+<li>安装 <strong>Unity 2022.3.62f3c1</strong>；尽量与项目同版本，跨版本升级前先备份并检查 URP 资产与场景引用。</li>
+<li>模块：Windows Build Support；本项目脚本后端默认 Mono，若要切 IL2CPP 需另装对应模块。</li>
+<li>专用服务器构建还需要 <strong>Windows Server Build Support</strong>；项目文档记录本机未安装 Linux Server 模块，所以 <code>Build Linux Server</code> 菜单在未装模块时会失败。</li>
+<li>打开项目后等待 URP/Input System 导入完成，确认 Console 没有红色编译错误。</li>
+</ul>
+<h3 id="sec-12" class="h3">2.2 必须熟练的 8 个窗口<a class="anchor" href="#sec-12" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>窗口</th><th>用途</th><th>本项目中的典型用法</th></tr></thead><tbody><tr><td>Hierarchy</td><td>场景对象树</td><td>找 <code>LobbyManager</code>、<code>Player</code>、<code>Canvas</code></td></tr><tr><td>Inspector</td><td>组件参数</td><td>调武器、相机、网络参数</td></tr><tr><td>Project</td><td>资源</td><td>找 Prefab、ScriptableObject、场景</td></tr><tr><td>Console</td><td>日志/报错</td><td>过滤 <code>[Lobby]</code>、<code>[PVP]</code>、<code>[UGS]</code></td></tr><tr><td>Profiler</td><td>CPU/GPU/内存</td><td>看 GC、渲染、网络</td></tr><tr><td>Frame Debugger</td><td>逐 Draw Call</td><td>查 URP 批次、描边、瞄具</td></tr><tr><td>Physics Debugger</td><td>碰撞体/射线</td><td>查 CharacterController、Hitbox</td></tr><tr><td>Test Runner</td><td>EditMode/PlayMode</td><td>跑自写测试；项目本身暂无第一方 NUnit 测试，回归主要靠探针</td></tr></tbody></table></div>
+<p>练习：打开 <code>GamePVP</code>，在 Hierarchy 里找到玩家、<code>LobbyManager</code>、<code>Canvas</code>，在 Inspector 里读出 <code>maxPlayers</code>、<code>pvpMaxPlayers</code>。</p>
+<h3 id="sec-13" class="h3">2.3 三种运行形态<a class="anchor" href="#sec-13" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>形态</th><th>入口</th><th>关键点</th></tr></thead><tbody><tr><td>单客户端</td><td><code>Login</code> 场景</td><td>登录后进 <code>GameLobby</code>，可看 UI/定制/设置</td></tr><tr><td>主机（Host）</td><td><code>GameLobby</code> 建房</td><td><code>StartHost()</code>，局域网广播</td></tr><tr><td>专用服务器</td><td>命令行 <code>FPS_PVP_Server.exe -batchmode -nographics -port 7777</code></td><td><code>StartServer()</code>，无 UI，先加载 <code>GameLobby</code>，对局时切 <code>GamePVP</code></td></tr></tbody></table></div>
+<p>注意：正式菜单已不提供单机/PvE 开局入口；<code>GamePVE</code>、旧 <code>GameStart</code> 场景在 <code>Assets/Scenes/Test</code> 或已移出构建。学习 PvE 代码时直接读脚本与旧场景，不要按 README 找入口。</p>
+<h3 id="sec-14" class="h3">2.4 版本管理与双开<a class="anchor" href="#sec-14" aria-label="本节链接">#</a></h3>
+<ul>
+<li>Git：提交前确认没有把 <code>Library/</code>、<code>Builds/</code>、<code>tmp/</code> 大文件带进去。</li>
+<li>ParrelSync：<code>Assets/Plugins/ParrelSync</code>，用于同一台机器开两个编辑器实例联调。</li>
+<li>双开时注意：两个实例不能同时绑定同一个 UDP 端口；第二个客户端只连不建服。</li>
+</ul>
+<h3 id="sec-15" class="h3">2.5 目录地图<a class="anchor" href="#sec-15" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>路径</th><th>内容</th><th>学习优先级</th></tr></thead><tbody><tr><td><code>Assets/Scripts/Account</code></td><td>账号、登录、UGS 网关、票据、生涯上报</td><td>高</td></tr><tr><td><code>Assets/Scripts/Base</code></td><td>单例、状态基类、玩家/敌人状态基类</td><td>最高</td></tr><tr><td><code>Assets/Scripts/Combat</code></td><td><code>DamageHitbox</code></td><td>高</td></tr><tr><td><code>Assets/Scripts/Customization</code></td><td>外观数据、衣柜、预览</td><td>中高</td></tr><tr><td><code>Assets/Scripts/Enemy</code></td><td>僵尸与四状态</td><td>高</td></tr><tr><td><code>Assets/Scripts/Lobby</code></td><td>大厅、房间、发现、专服引导、队伍客户端</td><td>最高</td></tr><tr><td><code>Assets/Scripts/Manager</code></td><td><code>GameManager</code>、<code>MonoManager</code>、<code>UIManager</code></td><td>高</td></tr><tr><td><code>Assets/Scripts/Player</code></td><td>控制器、模型、网络同步、PvP 战斗、武器</td><td>最高</td></tr><tr><td><code>Assets/Scripts/PvpWeapons</code></td><td>武器定义、弹道、挂载、表现</td><td>高</td></tr><tr><td><code>Assets/Scripts/UI</code></td><td>UGUI 页面、MVC、设置</td><td>高</td></tr><tr><td><code>Assets/Scripts/Utils</code></td><td>状态机、头部瞄准目标</td><td>高</td></tr><tr><td><code>Assets/Editor</code></td><td>构建、场景生成、验证工具</td><td>中</td></tr><tr><td><code>Server/AccountService</code></td><td>ASP.NET Core 后端</td><td>中高</td></tr><tr><td><code>Server/UgsCloudCode</code></td><td>UGS 云端 JS</td><td>高</td></tr><tr><td><code>docs/AI</code></td><td>项目文档（有历史噪音）</td><td>必读</td></tr></tbody></table></div>
+<h3 id="sec-16" class="h3">2.6 文档可信度<a class="anchor" href="#sec-16" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>文档</th><th>可信度</th><th>说明</th></tr></thead><tbody><tr><td><code>README.md</code></td><td>低</td><td>只覆盖早期单机版本，场景名已过时</td></tr><tr><td><code>docs/AI/UnityProjectContext.md</code></td><td>高，但冗长</td><td>按日期倒序的变更日志，读最近 3 个月的段落</td></tr><tr><td><code>docs/AI/AccountService.md</code></td><td>高</td><td>后端接口、数据、部署</td></tr><tr><td><code>docs/AI/LobbyMatchmakingFlow.md</code></td><td>高</td><td>房间/匹配/审批流程</td></tr><tr><td><code>docs/AI/LobbyMvcUI.md</code></td><td>高</td><td>UI 分层与页面</td></tr><tr><td><code>docs/AI/LoginSceneFlow.md</code></td><td>高</td><td>登录链路</td></tr><tr><td><code>docs/AI/UgsPvpRainyunSetup.md</code></td><td>高</td><td>UGS + 雨云桥接</td></tr><tr><td><code>tmp/</code> 报告</td><td>中</td><td>本机验证结果，不代表线上</td></tr></tbody></table></div>
+<p><strong>Level 0 验收</strong>：能构建 Windows 客户端与 Windows 专服；能说清三张场景、四条链路、两个后端；能在 5 分钟内找到任意一个功能对应的脚本。</p>
+<hr>
+<h2 id="sec-17" class="h2">3. Level 1：C# 与 Unity 脚本基础（★）<a class="anchor" href="#sec-17" aria-label="本节链接">#</a></h2>
+<h3 id="sec-18" class="h3">3.1 C# 必备语法（按项目出现频率排序）<a class="anchor" href="#sec-18" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>语法</th><th>项目例子</th><th>必须能做的事</th></tr></thead><tbody><tr><td>类/继承</td><td><code>ZombieEnemy : EnemyBase</code></td><td>写子类、重写虚方法</td></tr><tr><td>抽象类</td><td><code>StateBase</code>、<code>EnemyBase</code></td><td>设计模板方法</td></tr><tr><td>接口</td><td><code>IStateMachineOwner</code>、<code>INetworkSerializable</code></td><td>解耦与网络序列化</td></tr><tr><td>泛型</td><td><code>SingleMonoBase&lt;T&gt;</code></td><td>写泛型单例/容器</td></tr><tr><td>枚举</td><td><code>PlayerState</code>、<code>LobbyPage</code></td><td>状态与页面编号</td></tr><tr><td>结构体</td><td><code>CharacterAppearanceData</code>、<code>LobbyPlayerData</code></td><td>值类型网络数据</td></tr><tr><td>集合</td><td><code>Dictionary&lt;Type, StateBase&gt;</code>、<code>Stack&lt;LobbyPage&gt;</code>、<code>Queue&lt;int&gt;</code></td><td>状态表、页面栈、预测队列</td></tr><tr><td>事件/Action</td><td><code>StateChanged</code>、<code>ProfileChanged</code>、<code>OnRoomsChanged</code></td><td>发布订阅</td></tr><tr><td>Lambda/LINQ</td><td><code>LobbySocialView</code> 的筛选排序</td><td>UI 数据加工</td></tr><tr><td>协程</td><td><code>PlayerWeapon.BeginReload</code></td><td>延时/分帧逻辑</td></tr><tr><td>async/await</td><td><code>AccountClient.Ugs</code>、<code>UgsAccountGateway</code></td><td>云服务调用</td></tr><tr><td>属性</td><td><code>IsBusy</code>、<code>CurrentAmmo</code></td><td>封装只读状态</td></tr><tr><td>特性</td><td><code>[SerializeField]</code>、<code>[ServerRpc]</code>、<code>[RuntimeInitializeOnLoadMethod]</code></td><td>序列化/网络/启动钩子</td></tr><tr><td>分部类</td><td><code>AccountClient</code> + <code>.Ugs</code> + <code>.UgsPvp</code> + <code>.Social</code></td><td>拆分大文件</td></tr><tr><td><code>IDisposable</code></td><td><code>LobbyController</code></td><td>退订事件、释放资源</td></tr></tbody></table></div>
+<p>必须理解的两个“坑”：</p>
+<ol>
+<li><strong><code>async void</code> 只能用于事件入口</strong>。项目里 <code>AccountClient.Ugs.cs</code> 的 <code>ExecuteUgs</code> 是 <code>async void</code>，内部必须自己 <code>try/catch</code>，否则异常会吞掉。你自己写时优先 <code>async Task</code>。</li>
+<li><strong>Unity API 只能在主线程调用</strong>。UGS 的 <code>await</code> 回到主线程依赖 Unity 的 SynchronizationContext；不要用 <code>Task.Run</code> 包 <code>Instantiate</code>。</li>
+</ol>
+<h3 id="sec-19" class="h3">3.2 Unity 生命周期与执行顺序<a class="anchor" href="#sec-19" aria-label="本节链接">#</a></h3>
+<p>必须背下来的顺序：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">Awake → OnEnable → Start → FixedUpdate（0~n 次）→ Update → LateUpdate
+→ OnDisable → OnDestroy</code></pre></div>
+<p>项目中的三个关键用法：</p>
+<div class="table-wrap"><table><thead><tr><th>用法</th><th>代码</th><th>学到什么</th></tr></thead><tbody><tr><td>负执行顺序</td><td><code>[DefaultExecutionOrder(-100)] PlayerController</code></td><td>相机输入先于其他逻辑</td></tr><tr><td>运行时初始化</td><td><code>[RuntimeInitializeOnLoadMethod(SubsystemRegistration)] DedicatedServerBootstrap.ResetStatics</code></td><td>不依赖场景的启动钩子</td></tr><tr><td>手动驱动相机</td><td><code>LateUpdate</code> 里写 <code>Camera</code> 的 position/rotation</td><td>为什么不用 Cinemachine Brain</td></tr></tbody></table></div>
+<p>还要理解：</p>
+<ul>
+<li><code>Time.deltaTime</code> vs <code>Time.fixedDeltaTime</code>：移动在 <code>Update</code>，物理在 <code>FixedUpdate</code>。</li>
+<li><code>DontDestroyOnLoad</code>：<code>AccountClient</code>、<code>GameSettingsService</code> 跨场景。</li>
+<li>域重载（Domain Reload）：静态字段在退出 Play Mode 后是否清空；项目用 <code>[RuntimeInitializeOnLoadMethod]</code> 主动重置。</li>
+</ul>
+<h3 id="sec-20" class="h3">3.3 序列化、Prefab、ScriptableObject<a class="anchor" href="#sec-20" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>概念</th><th>项目例子</th><th>关键点</th></tr></thead><tbody><tr><td><code>[SerializeField]</code></td><td><code>PlayerController</code> 大量私有字段</td><td>Inspector 可见但保持 private</td></tr><tr><td><code>[Serializable]</code></td><td><code>GameSettingsData</code>、<code>PartyData</code></td><td>JsonUtility 只序列化公共字段/可序列化类</td></tr><tr><td>ScriptableObject</td><td><code>PvpWeaponDefinition</code>、<code>AccountServiceSettings</code></td><td>数据与逻辑分离，<code>CreateAssetMenu</code></td></tr><tr><td>Prefab</td><td>玩家、僵尸、血条、UI 页面</td><td>变体、嵌套、引用</td></tr><tr><td>Resources</td><td><code>Resources.Load&lt;PvpWeaponDefinition&gt;("PvpWeapons/Definitions/…")</code></td><td>运行时按路径加载；学习用可以，生产要评估</td></tr><tr><td>JsonUtility</td><td>设置、UDP 载荷、REST DTO</td><td>不支持字典/多态/顶层数组</td></tr></tbody></table></div>
+<p>练习：创建一个 <code>WeaponTuning</code> ScriptableObject，包含伤害、射速、弹匣，做一个编辑器菜单批量打印所有武器数值。</p>
+<h3 id="sec-21" class="h3">3.4 协程与异步<a class="anchor" href="#sec-21" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>方式</th><th>适用</th><th>项目例子</th><th>注意</th></tr></thead><tbody><tr><td>协程</td><td>帧驱动、动画等待、延时</td><td>换弹、开火间隔、脚步淡入</td><td>不能返回值；停止要 <code>StopCoroutine</code></td></tr><tr><td>async/await</td><td>I/O、云服务、HTTP</td><td>UGS 登录、云存档</td><td>异常处理、主线程、取消</td></tr><tr><td>Update 轮询</td><td>持续状态</td><td>输入、相机、网络表现</td><td>每帧成本</td></tr></tbody></table></div>
+<p>练习：用协程实现 3 秒换弹，期间禁止开火；再用 <code>async Task</code> 实现一个 3 秒的假登录，比较两者差异。</p>
+<h3 id="sec-22" class="h3">3.5 数学基础（FPS 必会）<a class="anchor" href="#sec-22" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>主题</th><th>项目落点</th><th>掌握标准</th></tr></thead><tbody><tr><td>向量加减/点乘/叉乘</td><td>移动方向、命中方向</td><td>能解释“相机相对移动”</td></tr><tr><td>四元数/Euler</td><td><code>yaw/pitch</code>、<code>Quaternion.Euler</code></td><td>能避免万向锁，理解 <code>pitch</code> 夹取</td></tr><tr><td>插值</td><td><code>Lerp/Slerp</code>、FOV、后坐力回正</td><td>能区分线性/指数衰减</td></tr><tr><td>射线/平面</td><td><code>Physics.Raycast</code>、<code>Plane.Raycast</code></td><td>能写瞄准与弹道</td></tr><tr><td>球面散布</td><td><code>Random.insideUnitCircle</code> + 角度</td><td>能解释 <code>baseSpread</code></td></tr><tr><td>弹道解析</td><td><code>PvpBallistics.GetPositionAtTime</code></td><td>能推导带阻力公式</td></tr><tr><td>层掩码</td><td><code>LayerMask.GetMask</code>、<code>1 &lt;&lt; layer</code></td><td>能排除自身/Trigger</td></tr></tbody></table></div>
+<h3 id="sec-23" class="h3">3.6 调试基本功<a class="anchor" href="#sec-23" aria-label="本节链接">#</a></h3>
+<ul>
+<li><code>Debug.Log/LogWarning/LogError</code> + 统一前缀（项目用 <code>[Lobby]</code>、<code>[PVP]</code>、<code>[UGS]</code>）。</li>
+<li>断点：Rider/Visual Studio 附加到 Unity。</li>
+<li>运行时观察：Inspector 的 Debug 模式、<code>Frame Debugger</code>、<code>Profiler</code>。</li>
+<li>网络日志：NGO 的 <code>NetworkManager</code> 日志、Unity Transport 日志级别。</li>
+</ul>
+<p><strong>Level 1 验收</strong>：手写一个泛型单例、一个三状态状态机、一个带冷却的射线武器；能解释 <code>Awake/Start/Update/LateUpdate</code> 的执行顺序和 <code>async void</code> 的风险。</p>
+<hr>
+<h2 id="sec-24" class="h2">4. Level 2：单机 FPS 核心（★★）<a class="anchor" href="#sec-24" aria-label="本节链接">#</a></h2>
+<p>这一层是“FPS 手感”的全部来源。先把单机链路学透，再看 PvP 的网络版本，否则会被 <code>ServerRpc</code> 淹没。</p>
+<h3 id="sec-25" class="h3">4.1 第一人称移动与相机<a class="anchor" href="#sec-25" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>主题</th><th>项目落点</th><th>关键参数/机制</th></tr></thead><tbody><tr><td>角色移动</td><td><code>PlayerController.cs</code>（1072 行）</td><td>CharacterController、相机相对移动、重力、跳跃</td></tr><tr><td>视角</td><td>同上</td><td><code>yaw</code> 绕 Y、<code>pitch</code> 夹取 ±75、鼠标灵敏度 0.1</td></tr><tr><td>相机</td><td>同上</td><td>不用 Cinemachine Brain，<code>LateUpdate</code> 手动写位置/旋转</td></tr><tr><td>FOV</td><td>同上</td><td>默认 60、开镜 40、<code>fovLerpSpeed = 12</code></td></tr><tr><td>第一人称手臂</td><td><code>FirstPersonViewmodel.cs</code></td><td>viewmodel 挂主相机、隐藏自身身体、多人模式隐藏</td></tr><tr><td>状态机</td><td><code>PlayerModel.cs</code> + <code>Player/State/*</code></td><td>Idle / Move / Hover / Aiming</td></tr><tr><td>根运动</td><td><code>PlayerModel.OnAnimatorMove</code></td><td><code>animator.deltaPosition</code> + 3 帧速度缓存</td></tr></tbody></table></div>
+<p>必须理解的三件事：</p>
+<ol>
+<li><strong>相机相对移动</strong>：输入 <code>(x, y)</code> 先转到相机朝向，再乘速度。否则角色会“世界坐标漂移”。</li>
+<li><strong>root motion 与 CharacterController 的配合</strong>：Animator 驱动位移，<code>OnAnimatorMove</code> 把 <code>deltaPosition</code> 交给 <code>CharacterController.Move</code>；受控玩家用 <code>externalMoveVelocity</code> 覆盖，防止动画位移和输入打架。</li>
+<li><strong>PvP 是另一套控制器</strong>：<code>PvpFullBodyController.cs</code> 用全身骨架 + 第一人称相机，<code>pitch</code> 夹取 ±80，近裁剪面改到 <code>0.035</code>，并禁用 <code>CinemachineBrain</code>；移动状态通过 <code>NetworkVariable</code>（Owner 写）同步给远端。</li>
+</ol>
+<p>常见坑：</p>
+<ul>
+<li>相机抖动：在 <code>Update</code> 写相机、角色在 <code>LateUpdate</code> 才移动 → 改为 <code>LateUpdate</code> 或加插值。</li>
+<li><code>CharacterController.Move</code> 里再乘 <code>Time.deltaTime</code> 两次 → 速度爆炸。</li>
+<li>斜坡/台阶：<code>slopeLimit</code>、<code>stepOffset</code>、<code>skinWidth</code> 三个参数要一起调。</li>
+</ul>
+<p><strong>练习</strong>：在 <code>PlayerController</code> 里加“冲刺 ×1.5、下蹲 ×0.5、空中控制 ×0.4”，并把 FOV 随速度做轻微扩张；用 Profiler 确认没有每帧 <code>GetComponent</code>。</p>
+<h3 id="sec-26" class="h3">4.2 Input System<a class="anchor" href="#sec-26" aria-label="本节链接">#</a></h3>
+<p>项目同时启用了新旧输入（<code>activeInputHandler: 2</code>）。</p>
+<div class="table-wrap"><table><thead><tr><th>概念</th><th>项目落点</th><th>说明</th></tr></thead><tbody><tr><td><code>.inputactions</code> 资产</td><td><code>Assets/Settings/InputSystem/MyInputSystem.inputactions</code></td><td>Player / UI 两张 Action Map</td></tr><tr><td>生成 C# 类</td><td><code>MyInputSystem.cs</code></td><td>类型安全的 Action 访问</td></tr><tr><td>轮询</td><td><code>PlayerController</code>、<code>PvpFullBodyController</code></td><td><code>ReadValue&lt;Vector2&gt;()</code>、<code>IsPressed()</code></td></tr><tr><td>回调</td><td>部分 UI/设置</td><td><code>performed</code> / <code>canceled</code></td></tr><tr><td>改键</td><td><code>SettingsPlayerInput.cs</code></td><td><code>ApplyBindingOverride</code>，保留手柄绑定</td></tr><tr><td>额外 Action</td><td><code>SettingsPlayerInput</code></td><td>生成类没有换弹/下蹲/左右倾，运行时 <code>new InputAction</code> 补上</td></tr><tr><td>旧输入</td><td>5 处残留</td><td>鼠标位置、Tab、Esc、Enter</td></tr></tbody></table></div>
+<p>学习重点：</p>
+<ul>
+<li>Action Map / Action / Binding / Composite（2D Vector）/ Control Scheme 的关系。</li>
+<li>键盘、鼠标、手柄、摇杆、触摸的绑定路径写法（<code>&lt;Keyboard&gt;/w</code>、<code>&lt;Gamepad&gt;/leftStick</code>）。</li>
+<li>按住 vs 切换：<code>SettingsPlayerInput.Mode()</code> 的锁存逻辑。</li>
+<li>为什么改键后要 <code>ApplyBindingOverride</code> 而不是重建 Asset。</li>
+</ul>
+<p><strong>练习</strong>：新增“检视武器”Action（<code>&lt;Keyboard&gt;/f</code>），在大厅设置页加一行改键；处理冲突键位（项目用 <code>AvailableFallback</code> + 去重）。</p>
+<h3 id="sec-27" class="h3">4.3 武器与射击（先学 PvE，再学 PvP）<a class="anchor" href="#sec-27" aria-label="本节链接">#</a></h3>
+<p><strong>PvE 版本：<code>PlayerWeapon.cs</code>（435 行）</strong></p>
+<div class="table-wrap"><table><thead><tr><th>机制</th><th>数值/实现</th></tr></thead><tbody><tr><td>射速</td><td><code>bulletInterval = 0.1</code>（10 发/秒）</td></tr><tr><td>弹匣</td><td>30 发，打空自动换弹</td></tr><tr><td>伤害</td><td>34；爆头 ×4；四肢 ×0.75；距离 250</td></tr><tr><td>散布</td><td>基础 0.08；移动 +0.85；冲刺 2.5；空中 4；连射 +0.11，上限 1.5；开镜 ×0.55</td></tr><tr><td>命中</td><td><code>Physics.RaycastNonAlloc(32)</code>，排除自身 Collider，取最近</td></tr><tr><td>换弹</td><td>协程，动画结束才补满；不可取消</td></tr><tr><td>音频</td><td>4 个 AudioSource：本地/远端 × 单发/连发；远端 3D + Doppler</td></tr><tr><td>表现</td><td>曳光、枪口火花、弹壳；只有表现，不参与命中</td></tr></tbody></table></div>
+<p>这段代码是学习“<strong>表现与判定分离</strong>”的最佳样本：<code>Fire()</code> 先在服务器/本地算命中，再广播 <code>onFire</code> 给远端播放曳光。</p>
+<p><strong>PvP 版本：数据驱动 + 服务器权威</strong></p>
+<div class="table-wrap"><table><thead><tr><th>文件</th><th>职责</th></tr></thead><tbody><tr><td><code>PvpWeaponDefinition.cs</code></td><td>ScriptableObject：3 把枪的射速、弹道、伤害曲线、瞄具、散布、后坐、音效</td></tr><tr><td><code>PvpWeaponCatalog.cs</code></td><td>按 id 从 <code>Resources/PvpWeapons/Definitions</code> 加载 3 把枪：AssaultRifle / Pistol / Sniper</td></tr><tr><td><code>PvpBallistics.cs</code></td><td>带阻力的解析弹道、<code>SphereCast</code> 分段检测、散布展开、距离伤害</td></tr><tr><td><code>PvpLoadoutCombat.cs</code></td><td>服务器权威：弹药、换弹、切枪、飞行弹丸、命中、伤害</td></tr><tr><td><code>PvpWeaponRig.cs</code></td><td>程序化枪械动画：Kick/Sway/Breath/Walk/Sprint/Lean/Reload</td></tr><tr><td><code>PvpImpactEffects.cs</code></td><td>命中火花、弹孔、材质适配</td></tr></tbody></table></div>
+<p><code>PvpLoadoutCombat</code> 的核心设计（必须能讲出来）：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">客户端：按下开火 → 预测表现（枪口火焰/音效）→ FireServerRpc(sequence, direction, aiming)
+服务器：校验状态/弹药/间隔 → 生成 Flight（起点、方向、速度、重力、阻力）
+        每 FixedUpdate 推进 → SphereCast 分段 → 命中头部 Trigger 判定爆头
+        → Damage() 按距离曲线衰减 → victim.ApplyProjectileDamage()
+客户端：ShotClientRpc 播放曳光；ImpactClientRpc 播放命中特效</code></pre></div>
+<blockquote><p>命名细节：客户端调用处变量名是 <code>sequence</code>，服务端形参名是 <code>id</code>（<code>FireServerRpc(int id, ...)</code>），读代码时不要被这两个名字迷惑。</p></blockquote>
+<p>关键点：</p>
+<ul>
+<li>服务器不相信客户端的命中点，只接受<strong>方向</strong>，自己重算。</li>
+<li><code>hitRadius</code> 用 <code>SphereCast</code> 而不是 <code>Raycast</code>，减少高速弹丸穿透。</li>
+<li>爆头用独立 <code>PvpHeadHitbox</code> Trigger，但外层胶囊也参与，避免“头在胶囊里却打不中”。</li>
+<li>伤害随距离用 <code>AnimationCurve</code> 衰减，而不是硬编码。</li>
+<li><code>Owner</code> 只写 <code>triggerHeld</code> 这类输入状态，弹药/血量/击杀全部服务器写。</li>
+</ul>
+<p><strong>练习</strong>：新增第 4 把枪（复制一个 Definition，改数值和模型），确保它能被 <code>PvpWeaponCatalog</code> 加载、能开火、能换弹、能在 UI 里选中。</p>
+<h3 id="sec-28" class="h3">4.4 敌人 AI<a class="anchor" href="#sec-28" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>文件</th><th>职责</th></tr></thead><tbody><tr><td><code>EnemyBase.cs</code>（249 行）</td><td>血量、寻路、目标选择、受击、死亡、血条</td></tr><tr><td><code>ZombieEnemy.cs</code></td><td>只做状态映射</td></tr><tr><td><code>Enemy/State/ZombieIdleState.cs</code></td><td>待机/寻找目标</td></tr><tr><td><code>ZombieMoveState.cs</code></td><td><code>NavMeshAgent.SetDestination</code> 追击</td></tr><tr><td><code>ZombieAttackState.cs</code></td><td>距离内攻击</td></tr><tr><td><code>ZombieDeadState.cs</code></td><td>死亡表现、禁用碰撞/寻路</td></tr><tr><td><code>DamageHitbox.cs</code></td><td>头部/身体/四肢倍率</td></tr></tbody></table></div>
+<p>机制：</p>
+<ul>
+<li><code>NavMeshAgent.stoppingDistance = minAttackDistance</code>，<code>angularSpeed = rotationSpeed</code>。</li>
+<li><code>FindAttackTarget()</code> 遍历 <code>GameManager.instance.playerModels</code>，取最近。</li>
+<li>受击：播放 <code>"Hit"</code>、减速 0.5 秒、生成血花/滴血、3 秒销毁。</li>
+<li>死亡：切 Dead 状态、禁用 <code>NavMeshAgent</code> 与 <code>BoxCollider</code>、销毁血条。</li>
+<li>血条：实例化到 <code>UIManager.instance.WorldSpaceCanvas</code>。</li>
+</ul>
+<p>注意：项目里<strong>没有波次刷怪器</strong>，僵尸是场景预摆放；<code>GameManager</code> 只持有 <code>playerModels</code>。想加刷怪，需要自己写 Spawner，并处理对象池与 NavMesh 采样。</p>
+<p><strong>练习</strong>：加一个 <code>ZombieStaggerState</code>（受击硬直 0.4 秒），要求不破坏原有四状态；再加一个“远程吐酸”僵尸，复用状态机但换攻击方式。</p>
+<h3 id="sec-29" class="h3">4.5 动画、Animation Rigging 与 Cinemachine<a class="anchor" href="#sec-29" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>技术</th><th>项目落点</th><th>要点</th></tr></thead><tbody><tr><td>Animator Controller</td><td>36 个</td><td>参数、层、过渡、<code>CrossFadeInFixedTime</code></td></tr><tr><td>Avatar Mask</td><td><code>Body.mask</code></td><td>上下半身分层（PvP 换弹/装备）</td></tr><tr><td>Root Motion</td><td><code>PlayerModel.OnAnimatorMove</code></td><td>位移交给 CharacterController</td></tr><tr><td>Two Bone IK</td><td><code>rightHandConstraint</code></td><td>右手握枪</td></tr><tr><td>Multi-Aim</td><td><code>rightHandAimConstraint</code>、<code>bodyAimConstraint</code></td><td>手/身体朝向瞄准点</td></tr><tr><td>RigBuilder</td><td><code>PlayerModel</code></td><td><strong>改 <code>sourceObjects</code> 后必须 <code>rigBuilder.Build()</code></strong></td></tr><tr><td>Cinemachine</td><td><code>PlayerController</code></td><td><code>CinemachineImpulseSource</code> 做后坐力震动；Brain 被禁用</td></tr><tr><td>程序化动画</td><td><code>PvpWeaponRig</code></td><td>弹簧、呼吸、走路摇摆、冲刺倾斜</td></tr></tbody></table></div>
+<p>最容易踩的坑：Animation Rigging 在运行时改约束源后，如果不 <code>Build()</code>，约束会被 <code>IsValid</code> 过滤掉，表现为“手突然不握枪”。</p>
+<p><strong>练习</strong>：把 <code>HeadAimTarget</code> 绑定到 <code>bodyAimConstraint</code>，让角色上半身朝向准星；切换第一/第三人称观察约束权重变化。</p>
+<h3 id="sec-30" class="h3">4.6 音频、粒子与基础 UI<a class="anchor" href="#sec-30" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>主题</th><th>项目落点</th><th>要点</th></tr></thead><tbody><tr><td>2D/3D 音效</td><td><code>PlayerWeapon</code> 4 个 AudioSource</td><td><code>spatialBlend</code> 0/1、Logarithmic、Doppler 0.25</td></tr><tr><td>脚步</td><td><code>PlayerController</code> 三 AudioSource 淡入淡出</td><td>音量随速度</td></tr><tr><td>UI 音效</td><td><code>GameSettingsService.PlayUiClick</code></td><td>与设置音量联动</td></tr><tr><td>粒子</td><td>枪口火焰、火花、弹壳、血液</td><td><code>ParticleSystem.Play()</code>、预制体销毁</td></tr><tr><td>世界空间 UI</td><td><code>EnemyHealthBarUI</code></td><td>Canvas 世界空间、朝向相机</td></tr><tr><td>屏幕 UI</td><td><code>PvpGameHudUI</code>、<code>PvpScoreboardUI</code></td><td>血量、击杀、记分板</td></tr></tbody></table></div>
+<p><strong>Level 2 验收（单机小样）</strong>：</p>
+<ol>
+<li>能自由移动、开镜、射击、换弹、被僵尸追击。</li>
+<li>新增一把武器并接入 HUD。</li>
+<li>新增一种僵尸状态，死亡/受击表现正确。</li>
+<li>能解释“为什么命中判定在服务器/本地，而曳光只是表现”。</li>
+</ol>
+<hr>
+<h2 id="sec-31" class="h2">5. Level 3：UI、渲染与内容管线（★★★）<a class="anchor" href="#sec-31" aria-label="本节链接">#</a></h2>
+<h3 id="sec-32" class="h3">5.1 URP 渲染管线<a class="anchor" href="#sec-32" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>主题</th><th>项目落点</th><th>要点</th></tr></thead><tbody><tr><td>Pipeline Asset</td><td><code>Assets/Settings/URP-*.asset</code></td><td>Performant / Balanced / High Fidelity 三档</td></tr><tr><td>Renderer</td><td><code>URP-*-Renderer.asset</code></td><td>High Fidelity 带 SSAO Renderer Feature</td></tr><tr><td>质量档</td><td><code>ProjectSettings/QualitySettings.asset</code></td><td>三档对应不同 Asset</td></tr><tr><td>Volume</td><td>场景内 58/52/2 个</td><td>Bloom、Color Adjustments、Vignette 等</td></tr><tr><td>Reflection Probe</td><td>50/22/0 个</td><td>金属/枪械反射</td></tr><tr><td>遮挡剔除</td><td><code>GamePVP</code> 开启</td><td>大厅/对局性能</td></tr><tr><td>相机</td><td>第一人称手动、近裁剪 0.035</td><td>防止武器穿模</td></tr></tbody></table></div>
+<p>学习顺序：光照 → 阴影 → 后处理 → 反射 → 批处理 → Frame Debugger。</p>
+<p><strong>练习</strong>：复制 High Fidelity 档，关掉 SSAO、降低阴影距离，用 Profiler/Frame Debugger 对比 Draw Call 与 GPU 时间。</p>
+<h3 id="sec-33" class="h3">5.2 Shader 与视觉特效<a class="anchor" href="#sec-33" aria-label="本节链接">#</a></h3>
+<p>第一方没有手写 <code>.shadergraph</code>，核心是手写 ShaderLab/HLSL；YSA Toon 插件自带两个 Shader Graph（Toon Lit、Perfect Outline），可作为图形化 Shader 的对照：</p>
+<div class="table-wrap"><table><thead><tr><th>Shader</th><th>用途</th><th>技术点</th></tr></thead><tbody><tr><td><code>StencilMask.shader</code></td><td>瞄具遮罩</td><td>Stencil Buffer、Render Queue</td></tr><tr><td><code>StencilGeometry.shader</code></td><td>镜片内画面</td><td>模板测试、UV 变换</td></tr><tr><td><code>Lens.shader</code></td><td>透镜畸变/色差</td><td>屏幕采样、法线/深度</td></tr><tr><td><code>LaserNoise.shader</code></td><td>激光/全息噪声</td><td>UV 滚动、噪声、叠加</td></tr><tr><td><code>PvpEnemyOutline.shader</code></td><td>敌人描边</td><td>背面膨胀/法线外扩、颜色</td></tr><tr><td>Unity Toon Shader</td><td>角色卡通渲染</td><td>Ramp、描边、URP</td></tr><tr><td>MMD4Mecanim shaders</td><td>MMD 模型兼容</td><td>传统 CG 管线</td></tr><tr><td>YSA Toon（<code>.shadergraph</code>）</td><td>卡通光照、描边</td><td>Shader Graph、URP、节点式编程</td></tr></tbody></table></div>
+<p>必须理解：</p>
+<ul>
+<li><code>Stencil</code> 的 <code>Ref/Comp/Pass</code> 组合，以及为什么瞄具需要“先写掩码再画镜片”。</li>
+<li><code>RenderQueue</code>（Geometry 2000 / Transparent 3000 / Overlay 4000）与透明排序。</li>
+<li>描边的两种做法：背面外扩 vs 屏幕空间边缘检测；项目用前者。</li>
+<li>URP 的 <code>HLSLPROGRAM</code>、<code>Core.hlsl</code>、<code>Lighting.hlsl</code> 引入方式。</li>
+</ul>
+<p><strong>练习</strong>：把 <code>PvpEnemyOutline</code> 的描边宽度做成随距离衰减；给枪械加一个“开火发热”的自发光闪烁。</p>
+<h3 id="sec-34" class="h3">5.3 UGUI + TextMesh Pro + MVC<a class="anchor" href="#sec-34" aria-label="本节链接">#</a></h3>
+<p>项目 UI 是“<strong>场景装配 + 代码驱动</strong>”：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">LobbyUIRoot（场景引用集合）
+  → LobbyController（IDisposable，处理 LobbyAction）
+    → LobbyModel（Page 栈、Busy、Status）
+    → CustomizationModel（草稿、脏标记）
+  → LobbyPageView 子类（只发事件/显示，不直接调网络）</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th>概念</th><th>项目落点</th><th>要点</th></tr></thead><tbody><tr><td>页面枚举</td><td><code>LobbyModel.LobbyPage</code></td><td>MainMenu/Home/Party/Rooms/CustomRoom/Customization/Profile/Settings/Wardrobe</td></tr><tr><td>动作枚举</td><td><code>LobbyModel.LobbyAction</code></td><td>30 个动作，统一由 Controller 分发</td></tr><tr><td>页面栈</td><td><code>Stack&lt;LobbyPage&gt;</code></td><td><code>Navigate/Back/Reset</code>，MainMenu/Party 归一化到 Home</td></tr><tr><td>事件</td><td><code>Changed</code>、<code>StateChanged</code>、<code>ProfileChanged</code></td><td>View 订阅、Controller 转发</td></tr><tr><td>忙碌态</td><td><code>IsBusy</code>、<code>Busy</code></td><td>按钮禁用、防重复请求</td></tr><tr><td>模态</td><td><code>modal</code>、<code>captureBlocker</code></td><td>吞输入、暂停预览</td></tr><tr><td>布局</td><td><code>LayoutGroup</code>、锚点、Canvas Scaler</td><td>1920×1080 基准</td></tr><tr><td>文本</td><td>TMP + 旧 <code>Text</code></td><td>设置页仍用 <code>UnityEngine.UI.Text</code>；登录页有旧 InputField</td></tr></tbody></table></div>
+<p>必须理解 MVC 的边界：</p>
+<ul>
+<li>View 不直接调用 <code>AccountClient</code>/<code>LobbyManager</code>；它只发 <code>ActionRequested</code>。</li>
+<li>Controller 负责“动作 → 服务调用 → Model 更新 → View 重绘”。</li>
+<li>Model 不引用 Unity UI；它是纯 C# 状态。</li>
+<li><code>IDisposable</code> 退订所有事件，避免场景切换后回调野引用。</li>
+</ul>
+<p><strong>练习</strong>：新增“战绩”页面（<code>LobbyPage.Career</code>），数据来自 <code>PlayerCareerRecord</code>；要求 Back 能回 Home、Esc 能关闭、加载时禁用按钮。</p>
+<h3 id="sec-35" class="h3">5.4 设置系统（持久化 + 运行时应用 + 改键）<a class="anchor" href="#sec-35" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>主题</th><th>项目落点</th><th>要点</th></tr></thead><tbody><tr><td>存储</td><td><code>GameSettingsService</code></td><td><code>PlayerPrefs</code> key <code>FPS.Settings.v1</code> + <code>.time</code></td></tr><tr><td>序列化</td><td><code>JsonUtility</code></td><td>版本号 <code>version = 1</code></td></tr><tr><td>默认值</td><td><code>GameSettingsData</code></td><td>分辨率、帧率、画质、音量、灵敏度、准星</td></tr><tr><td>校验</td><td><code>Sanitize()</code></td><td>夹取范围、键位合法性、去重、冲突回退</td></tr><tr><td>应用</td><td><code>ApplyRuntime()</code></td><td><code>QualitySettings</code>、<code>vSyncCount</code>、<code>Screen.SetResolution</code></td></tr><tr><td>回滚</td><td><code>Save()</code></td><td>应用失败恢复旧 JSON 与时间戳</td></tr><tr><td>改键</td><td><code>SettingsPlayerInput</code></td><td>捕获按键 → <code>ApplyBindingOverride</code></td></tr><tr><td>预览</td><td><code>SettingsPanelView</code></td><td>显示预览、取消恢复、<code>Differences()</code> 计数</td></tr></tbody></table></div>
+<p>设置项的关键字段：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">displayMode 0-2；resolution "1920 × 1080"；fpsCap 60/120/144/240/-1
+quality 0-2；master 78 / music 62 / uiSfx 70；mute
+sens 0.1-5；ads 0.1-2；aimMode/sprintMode/crouchMode/leanMode 0/1
+kb_forward…kb_reload（Input System path）
+x_style 0-3；x_color 0-4；x_len 2-20；x_gap 0-16；x_thick 1-6；x_dot/x_outline/x_dynamic</code></pre></div>
+<p><strong>练习</strong>：新增“FOV 60-100”滑块，要求：实时预览、取消回滚、保存后跨场景生效；再新增“切换准星颜色”并验证 <code>Sanitize</code> 越界。</p>
+<h3 id="sec-36" class="h3">5.5 角色定制与 Mesh 处理<a class="anchor" href="#sec-36" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>主题</th><th>项目落点</th><th>要点</th></tr></thead><tbody><tr><td>槽位</td><td><code>ClothingSlot</code></td><td>Hair/Hat/Top/Jacket/Bottom/Shoes/Gloves/Accessory</td></tr><tr><td>物品表</td><td><code>WardrobeItems</code></td><td>每槽 2 bit 物品、3 bit 颜色、5 种色调</td></tr><tr><td>位域</td><td><code>wardrobeItems</code>/<code>wardrobeColors</code></td><td><code>Marker = 1 &lt;&lt; 16</code> 区分“显式编辑”与旧预设</td></tr><tr><td>外观结构</td><td><code>CharacterAppearanceData</code></td><td><code>INetworkSerializable</code>，<code>Sanitized()</code></td></tr><tr><td>配装</td><td><code>PvpLoadoutData</code></td><td>主武器/主瞄具/副武器瞄具</td></tr><tr><td>档案</td><td><code>PlayerProfileData</code></td><td>accountId、uid、revision、appearance、loadout、career</td></tr><tr><td>服务器快照</td><td><code>PvpCharacterProfile</code></td><td>进服前 <code>ConfigureBeforeSpawn</code>，复活保留</td></tr><tr><td>Mesh 裁切</td><td><code>WardrobeMeshCut</code></td><td>按平面裁服装、插值属性、<code>Compact()</code> 删未引用顶点</td></tr></tbody></table></div>
+<p>为什么需要 <code>Compact()</code>：把整具身体网格裁得只剩手部时，如果不删顶点，GPU 仍要蒙皮数千个不可见顶点，显存和 CPU 都浪费。</p>
+<p><strong>练习</strong>：新增“背包”槽位（需要改枚举、位域布局、UI、网络序列化、<code>Sanitized</code>）；或用 <code>WardrobeMeshCut</code> 把一件长袖裁成短袖，检查 UV/法线/骨骼权重。</p>
+<h3 id="sec-37" class="h3">5.6 插件与内容管线<a class="anchor" href="#sec-37" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>插件</th><th>用途</th><th>学习建议</th></tr></thead><tbody><tr><td>MagicaCloth2</td><td>布料/头发模拟</td><td>看 asmdef、MeshCloth/BoneCloth 组件、性能开销</td></tr><tr><td>MMD4Mecanim</td><td>PMX 模型导入</td><td>只学导入与材质适配，不改运行时</td></tr><tr><td>YSA Toon</td><td>卡通着色</td><td>对比 Unity Toon Shader 的 ramp</td></tr><tr><td>Unity Toon Shader (URP)</td><td>角色卡通渲染</td><td>URP 下描边/阴影</td></tr><tr><td>Low Poly FPS Pack</td><td>武器/瞄具模型</td><td>资源规范、材质槽</td></tr><tr><td>EffectCore</td><td>粒子特效（枪口、命中、血液）</td><td>看预制体结构与材质，通常不改代码</td></tr><tr><td>ParrelSync</td><td>多开</td><td>联调必备</td></tr><tr><td>ProBuilder</td><td>关卡白模</td><td>已安装但项目未使用，可当扩展工具</td></tr><tr><td>Timeline</td><td>过场动画</td><td>已安装但无 <code>PlayableDirector</code> 引用</td></tr><tr><td>Visual Scripting</td><td>可视化脚本</td><td>仅生成器/设置引用，有两条已知初始化异常，不参与玩法</td></tr></tbody></table></div>
+<p><strong>Level 3 验收</strong>：</p>
+<ol>
+<li>能在 URP 下新增一个后处理效果并做性能对比。</li>
+<li>能改一个 Shader（描边/透镜）并解释 RenderQueue/Stencil。</li>
+<li>能新增大厅页面并接入真实数据。</li>
+<li>能新增一个设置项并完成持久化/回滚/改键。</li>
+<li>能新增一件服装并让它同步到其他客户端。</li>
+</ol>
+<hr>
+<h2 id="sec-38" class="h2">6. Level 4：多人网络基础（★★★★）<a class="anchor" href="#sec-38" aria-label="本节链接">#</a></h2>
+<blockquote><p>先学“一个房间两个人动起来”，再学“服务器权威对枪”。不要一上来读 <code>LobbyManager</code> 的 2400 行。</p></blockquote>
+<h3 id="sec-39" class="h3">6.1 NGO 核心概念<a class="anchor" href="#sec-39" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>概念</th><th>项目落点</th><th>必须理解</th></tr></thead><tbody><tr><td><code>NetworkManager</code></td><td>场景单例</td><td>启动 Host/Server/Client、配置、场景管理</td></tr><tr><td><code>UnityTransport</code></td><td><code>LobbyManager.transport</code></td><td><code>SetConnectionData(address, port, listenAddress)</code></td></tr><tr><td><code>NetworkObject</code></td><td>玩家、<code>LobbyState</code></td><td>场景对象 vs 动态 Spawn</td></tr><tr><td><code>NetworkBehaviour</code></td><td><code>LobbyState</code>、<code>PvpPlayerCombat</code>、<code>PvpLoadoutCombat</code></td><td><code>OnNetworkSpawn/Despawn</code>、<code>IsServer/IsOwner/IsClient</code></td></tr><tr><td><code>NetworkVariable&lt;T&gt;</code></td><td>血量、比分、外观</td><td>读写权限、初始值、<code>OnValueChanged</code></td></tr><tr><td><code>NetworkList&lt;T&gt;</code></td><td>大厅玩家列表</td><td>增删回调、服务器写</td></tr><tr><td><code>ServerRpc</code></td><td>开火、换弹、请求</td><td>客户端 → 服务器</td></tr><tr><td><code>ClientRpc</code></td><td>命中反馈、表现</td><td>服务器 → 指定/全部客户端</td></tr><tr><td>序列化</td><td><code>FixedString64Bytes</code>、<code>INetworkSerializable</code></td><td>不能直接传 <code>string</code>/自定义类</td></tr><tr><td>所有权</td><td><code>OwnerNetworkTransform</code></td><td>移动 Owner 权威；战斗 Server 权威</td></tr><tr><td>场景管理</td><td><code>NetworkSceneManager</code></td><td><code>LoadScene</code>、<code>OnLoadEventCompleted</code></td></tr><tr><td>连接审批</td><td><code>ConnectionApprovalCallback</code></td><td>票据、版本、容量、名单</td></tr></tbody></table></div>
+<p>关键版本差异：NGO 1.15.1 没有 <code>AuthorityMode</code> 字段，项目用</p>
+<div class="code-block"><div class="code-head"><span class="lang">C#</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-csharp">protected override bool OnIsServerAuthoritative() =&gt; false;</code></pre></div>
+<p>实现 Owner 权威的 <code>NetworkTransform</code>。这是“读版本 API”比“背教程”更重要的典型例子。</p>
+<h3 id="sec-40" class="h3">6.2 大厅状态同步：<code>LobbyState</code><a class="anchor" href="#sec-40" aria-label="本节链接">#</a></h3>
+<p><code>LobbyState</code> 是一个 <code>NetworkBehaviour</code>，服务器写入，客户端只读：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">NetworkList&lt;FixedString64Bytes&gt; PlayerNames
+NetworkVariable&lt;bool&gt; IsStarted
+NetworkVariable&lt;FixedString64Bytes&gt; RoomName
+NetworkVariable&lt;byte&gt; GameModeValue
+NetworkList&lt;LobbyPlayerData&gt; PvpPlayers
+NetworkVariable&lt;ulong&gt; RoomOwnerClientId
+NetworkVariable&lt;int&gt; RedKills / BlueKills
+NetworkVariable&lt;byte&gt; WinnerTeamValue
+NetworkVariable&lt;double&gt; PvpReturnToLobbyAtServerTime
+NetworkVariable&lt;bool&gt; PvpIsPreparingMatch
+NetworkVariable&lt;FixedString64Bytes&gt; MatchedSessionId</code></pre></div>
+<p><code>LobbyPlayerData</code> 实现 <code>INetworkSerializable</code>，手写 <code>NetworkSerialize</code>，把 <code>Team</code>、<code>CharacterIndex</code>、<code>CharacterAppearanceData</code>、<code>PvpLoadoutData</code> 一起同步。学习点：</p>
+<ul>
+<li>为什么用 <code>FixedString64Bytes</code>：NGO 默认序列化不支持托管 <code>string</code>。</li>
+<li>为什么 <code>NetworkList</code> 的增删要用回调合并成 <code>OnChanged</code>，避免 UI 每帧重建。</li>
+<li>为什么 <code>RoomOwnerClientId = ulong.MaxValue</code> 表示“无房主”。</li>
+</ul>
+<h3 id="sec-41" class="h3">6.3 PvP 战斗同步：服务器权威 + 客户端表现<a class="anchor" href="#sec-41" aria-label="本节链接">#</a></h3>
+<p>两套战斗代码并存，注意区分：</p>
+<div class="table-wrap"><table><thead><tr><th>路径</th><th>用途</th><th>权威</th></tr></thead><tbody><tr><td><code>PvpLoadoutCombat</code> + <code>PvpPlayerCombat</code></td><td>当前 PvP 主路径</td><td>服务器权威弹药/命中/血量</td></tr><tr><td><code>PlayerNetworkSync</code> + <code>PlayerWeapon</code></td><td>旧 PvE/兼容路径</td><td>服务器重算射线（<code>ProcessServerShot</code>）</td></tr></tbody></table></div>
+<p>PvP 一枪的完整生命周期：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">1. 客户端输入：PvpFullBodyController 读鼠标/键盘
+2. 客户端预测：PvpWeaponRig 播放枪口火焰/音效/后坐
+3. Client → Server：FireServerRpc(sequence, direction, aiming)
+4. 服务器校验：存活、切枪/换弹中、弹药、射击间隔、方向合法性
+5. 服务器模拟：Flight 按 muzzleVelocity/gravity/drag 推进
+6. 服务器命中：SphereCast 分段 + 头部 Trigger → 距离衰减 → 伤害
+7. 服务器结算：血量、死亡、击杀、复活时间、比分
+8. Server → Client：ShotClientRpc 曳光、ImpactClientRpc 火花、ShowHitFeedbackClientRpc 命中反馈
+9. 客户端表现：只有表现，不决定死亡</code></pre></div>
+<p>必须能回答：</p>
+<ul>
+<li>为什么客户端只发<strong>方向</strong>，不发命中点？</li>
+<li>为什么狙击枪用飞行弹丸而不是瞬时 Raycast？</li>
+<li>为什么 <code>RespawnAtServerTime</code> 用 <code>double</code> + <code>ServerTime.Time</code>，而不是客户端本地计时？</li>
+<li>为什么 <code>PvpHeadHitbox</code> 是 Trigger，外层胶囊还要参与检测？</li>
+<li>延迟 100ms 时，客户端看到的命中反馈和服务器结算会差多少？</li>
+</ul>
+<h3 id="sec-42" class="h3">6.4 连接审批、票据与场景切换<a class="anchor" href="#sec-42" aria-label="本节链接">#</a></h3>
+<p>客户端连接时带 <code>ConnectionPayload</code>：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">playerName / gameMode / operation / roomName
+clientVersion / protocolVersion / gameTicket</code></pre></div>
+<p>服务器 <code>ApprovalCheck</code> 做六件事：</p>
+<ol>
+<li>版本与协议号匹配（<code>Application.version</code>、<code>AccountProtocolVersion = 6</code>）。</li>
+<li>票据存在且未过期（一次性、60 秒、单次消费）。</li>
+<li>调后端 <code>RedeemServerTicket</code> 换回档案快照（角色、配装、队伍）。</li>
+<li>房间容量、重复账号、重复连接检查。</li>
+<li>匹配局还要校验 <code>MatchAdmission</code> 名单、端口、matchId。</li>
+<li>通过后 <code>response.Approved = true</code>，创建玩家对象；失败返回中文原因。</li>
+</ol>
+<p>场景切换：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">服务器 NetworkManager.SceneManager.LoadScene("GamePVP", Single)
+客户端 NetworkSceneManager.OnLoadEventCompleted
+→ Spawn 玩家 → 应用外观/配装 → 开始比赛</code></pre></div>
+<h3 id="sec-43" class="h3">6.5 网络调试与测试<a class="anchor" href="#sec-43" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>工具/方法</th><th>用途</th></tr></thead><tbody><tr><td>ParrelSync</td><td>同机双开，两个编辑器实例</td></tr><tr><td>Unity Transport 日志</td><td>连接、超时、RTT</td></tr><tr><td><code>NetworkManager</code> 日志</td><td>Spawn/Despawn、RPC 异常</td></tr><tr><td>网络模拟</td><td>加延迟/丢包（可用系统工具或代码注入）</td></tr><tr><td>双端日志对时</td><td>用 <code>ServerTime</code> 对比客户端表现</td></tr><tr><td><code>PvpMigrationSmokeProbe</code></td><td>项目自带的迁移冒烟探针</td></tr></tbody></table></div>
+<p><strong>Level 4 验收</strong>：</p>
+<ol>
+<li>两个客户端能进同一房间、互相看见移动与瞄准。</li>
+<li>能新增一个 <code>NetworkVariable</code>（例如“是否准备”）并让 UI 响应。</li>
+<li>能写一个 <code>ServerRpc</code> + <code>ClientRpc</code>（例如“扔雪球”），服务器校验冷却。</li>
+<li>能解释为什么移动是 Owner 权威、战斗是 Server 权威。</li>
+</ol>
+<hr>
+<h2 id="sec-44" class="h2">7. Level 5：大厅、匹配与专用服务器（★★★★）<a class="anchor" href="#sec-44" aria-label="本节链接">#</a></h2>
+<h3 id="sec-45" class="h3">7.1 局域网/专用服发现：UDP 广播与定向查询<a class="anchor" href="#sec-45" aria-label="本节链接">#</a></h3>
+<p><code>LanDiscovery.cs</code>（656 行）是项目里最值得精读的网络文件之一。</p>
+<div class="table-wrap"><table><thead><tr><th>常量/机制</th><th>值</th></tr></thead><tbody><tr><td>局域网广播端口</td><td><code>47777</code></td></tr><tr><td>专用服查询端口偏移</td><td><code>+41000</code>（游戏 7777 → 查询 48777）</td></tr><tr><td>账号协议版本</td><td><code>6</code></td></tr><tr><td>广播头</td><td><code>FPS-LAN-DISC</code></td></tr><tr><td>查询头</td><td><code>FPS-PVP-DISC-QUERY</code></td></tr><tr><td>响应头</td><td><code>FPS-PVP-DISC-RESPONSE</code></td></tr><tr><td>广播间隔</td><td>1 秒</td></tr><tr><td>房间超时</td><td>4 秒</td></tr><tr><td>查询间隔</td><td>1 秒</td></tr></tbody></table></div>
+<p>两种发现方式：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">PvE 局域网：
+  Host 每 1s 向 255.255.255.255:47777 广播 JSON（房间名/人数/端口/模式）
+  Client 绑定 47777 监听，收到后加入房间列表，4s 无更新则移除
+
+PvP 专用服：
+  Client 向每个候选端口 port+41000 定向发 "FPS-PVP-DISC-QUERY"
+  Server 回 "FPS-PVP-DISC-RESPONSE|{json}"（gamePort/canCreate/hasRoom/protocol）
+  Client 校验后连接游戏端口</code></pre></div>
+<p>必须理解：</p>
+<ul>
+<li><code>UdpClient.EnableBroadcast</code>、<code>ReuseAddress</code>、绑定 <code>IPAddress.Any</code>。</li>
+<li>为什么查询要“逐端口”而不是广播：公网/云主机通常禁止广播。</li>
+<li>ICMP <code>Port Unreachable</code> 在 Windows 上表现为 <code>SocketError.ConnectionReset</code>，要吞掉。</li>
+<li>为什么载荷带 <code>serverVersion</code> 和 <code>accountProtocolVersion</code>：在连接前就拦截不兼容客户端。</li>
+<li>为什么 JSON 前加 magic header：区分无关 UDP 包。</li>
+</ul>
+<p><strong>练习</strong>：用 PowerShell 或 Python 写一个 UDP 监听器，抓取一次广播/查询/响应，打印 JSON；再故意改端口，观察超时与重试。</p>
+<h3 id="sec-46" class="h3">7.2 房间生命周期<a class="anchor" href="#sec-46" aria-label="本节链接">#</a></h3>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">CreateRoom(name, mode)
+  → transport.SetConnectionData("0.0.0.0", port, "0.0.0.0")
+  → NetworkManager.StartHost()
+  → Spawn LobbyState
+  → LanDiscovery.StartBroadcast()
+
+JoinRoom(room)
+  → transport.SetConnectionData(room.hostEndPoint.Address, room.gamePort)
+  → NetworkManager.StartClient()
+  → ConnectionPayload（含票据）
+  → ApprovalCheck
+  → 同步 LobbyState
+  → 房主 StartGame
+  → Server 加载 GamePVP</code></pre></div>
+<p>角色/队伍/准备/开始条件都在 <code>LobbyManager</code> 与 <code>LobbyState</code> 里；<code>CanManageRoom</code>、<code>RoomOwnerClientId</code> 决定权限。</p>
+<p><strong>练习</strong>：给房间加“密码”字段（<code>LobbyState</code> 同步 + 审批校验 + UI 输入），要求错误密码在审批阶段被拒绝。</p>
+<h3 id="sec-47" class="h3">7.3 队伍与匹配<a class="anchor" href="#sec-47" aria-label="本节链接">#</a></h3>
+<p><code>PartyLobbyClient</code> 是客户端，<code>PartyMatchmaker</code> 是服务端后台任务。</p>
+<div class="table-wrap"><table><thead><tr><th>环节</th><th>实现</th></tr></thead><tbody><tr><td>建队/加入/准备/离队</td><td>REST <code>/api/party/*</code>，<code>UnityWebRequest</code> + JsonUtility</td></tr><tr><td>轮询</td><td>协程定时 <code>GET /api/party</code>，命令串行化避免旧响应覆盖新状态</td></tr><tr><td>匹配</td><td><code>POST /api/party/queue</code>，服务端把队伍放入队列</td></tr><tr><td>分配服务器</td><td><code>PartyMatchmaker</code> 每秒探测 <code>StartPort..+ServerCount</code> 的 <code>port+41000</code></td></tr><tr><td>预约</td><td>找到空闲且 <code>canCreate=true</code>、<code>hasRoom=false</code>、协议 6 的端口，写入 match admission</td></tr><tr><td>进服</td><td>客户端拿 <code>matchId</code> + <code>serverPort</code>，用 <code>JoinMatchedPvp</code> 连接</td></tr></tbody></table></div>
+<p>学习点：</p>
+<ul>
+<li>为什么匹配器要“先探测再分配”，而不是直接启动进程？</li>
+<li>为什么 match admission 要带 roster（名单）和端口，服务器审批时再次校验？</li>
+<li>轮询与推送的取舍；为什么客户端最小化也要继续轮询。</li>
+</ul>
+<h3 id="sec-48" class="h3">7.4 专用服务器<a class="anchor" href="#sec-48" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>主题</th><th>项目落点</th><th>要点</th></tr></thead><tbody><tr><td>构建入口</td><td><code>Assets/Editor/PvpDedicatedServerBuilder.cs</code></td><td>菜单 <code>Tools/PVP Dedicated Server/*</code></td></tr><tr><td>构建目标</td><td><code>StandaloneWindows64</code> / <code>StandaloneLinux64</code></td><td><code>StandaloneBuildSubtarget.Server</code></td></tr><tr><td>启动判定</td><td><code>DedicatedServerBootstrap.cs</code></td><td><code>UNITY_SERVER &amp;&amp; !UNITY_EDITOR</code> 或 <code>-dedicatedPvpServer</code></td></tr><tr><td>端口参数</td><td>同上</td><td><code>-port 7777</code> 或 <code>-port=7777</code></td></tr><tr><td>启动流程</td><td>同上</td><td>加载 <code>GameLobby</code> → <code>StartDedicatedPvpServer(port)</code></td></tr><tr><td>无头运行</td><td><code>StartServer()</code></td><td>无 UI、无账号登录、跳过大厅界面</td></tr><tr><td>进程池</td><td><code>Deployment/Start-PvpServerPool.ps1</code></td><td>多端口、多进程、计划任务</td></tr><tr><td>端口规划</td><td>10 槽位</td><td>游戏 7777–7786；查询 48777–48786</td></tr></tbody></table></div>
+<p>服务器启动后：</p>
+<ul>
+<li><code>LobbyManager</code> 监听 <code>0.0.0.0:port</code>（<code>SetConnectionData("127.0.0.1", port, "0.0.0.0")</code> 里的第三个参数才是监听地址），等待客户端。</li>
+<li><code>LanDiscovery.StartDedicatedPvpResponder(port, maxPlayers)</code> 回应查询。</li>
+<li>第一个进服的客户端可建房（<code>canCreate</code>），建房后 <code>hasRoom=true</code>。</li>
+<li>对局结束按 <code>PvpReturnToLobbyAtServerTime</code> 返回大厅，服务器可复用。</li>
+</ul>
+<p><strong>练习</strong>：本机启动 1 个专服 + 2 个客户端，完成“查询 → 连接 → 审批 → 对局 → 结算 → 回大厅”；再改端口为 7780，验证查询端口自动变 48780。</p>
+<h3 id="sec-49" class="h3">7.5 防火墙、NAT 与部署现实<a class="anchor" href="#sec-49" aria-label="本节链接">#</a></h3>
+<ul>
+<li>云服务器安全组要放行游戏端口与查询端口（UDP）。</li>
+<li>本机回环测试不需要公网 IP，但 <code>dedicatedServerAddress</code> 要指向正确地址。</li>
+<li>专用服不要监听 <code>0.0.0.0</code> 以外的地址除非明确需要。</li>
+<li>服务器进程崩溃要有守护（计划任务/服务/进程池脚本）。</li>
+</ul>
+<p><strong>Level 5 验收</strong>：</p>
+<ol>
+<li>能画出一张“客户端 → 查询 → 连接 → 审批 → 场景 → 结算”的时序图。</li>
+<li>能解释 <code>canCreate</code> / <code>hasRoom</code> / <code>MatchAdmission</code> 三个状态的区别。</li>
+<li>能独立构建并启动 Windows 专服，客户端能进。</li>
+<li>能定位“连接被拒绝”的五个常见原因（版本、协议、票据、容量、名单）。</li>
+</ol>
+<hr>
+<h2 id="sec-50" class="h2">8. Level 6：账号、云服务与后端（★★★★）<a class="anchor" href="#sec-50" aria-label="本节链接">#</a></h2>
+<h3 id="sec-51" class="h3">8.1 UGS：Authentication / Cloud Save / Cloud Code<a class="anchor" href="#sec-51" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>服务</th><th>项目落点</th><th>用途</th></tr></thead><tbody><tr><td>Authentication</td><td><code>UgsAccountGateway.cs</code></td><td>用户名密码注册/登录、PlayerId、会话过期</td></tr><tr><td>Cloud Save</td><td>同上</td><td><code>fps_profile_v1</code>、个人资料、生涯、Private 数据</td></tr><tr><td>Cloud Code</td><td><code>Server/UgsCloudCode/*.js</code></td><td>档案校验、数字 UID、PvP 邮箱桥</td></tr><tr><td>Services Core</td><td>初始化</td><td><code>UnityServices.InitializeAsync</code>、环境 <code>development</code></td></tr></tbody></table></div>
+<p>关键设计：</p>
+<ul>
+<li>云存档的 <code>JObject</code> 解析用 <code>Newtonsoft.Json</code>（项目只在 UGS 网关这一层用它，其余仍用 <code>JsonUtility</code>）。</li>
+<li>令牌只放内存，不落盘；过期事件触发重新登录。</li>
+<li>档案用 <code>revision</code> + <code>writeLock</code> 做乐观并发；首次创建不是原子操作，文档明确提示双设备风险。</li>
+<li>数字 UID 由 <code>FpsAccountUid.js</code> 用 CAS 分配；旧账号 <code>HasLegacyUid</code> 不补号。</li>
+<li>UGS PvP 不走游戏 UDP 传 JWT；客户端拿一次性票据，服务器用票据换档案。</li>
+</ul>
+<p><strong>练习</strong>：本地切换 <code>AccountBackend</code>（SelfHosted / UnityGamingServices），对比登录、读档、存档的调用链与错误提示。</p>
+<h3 id="sec-52" class="h3">8.2 REST 客户端：<code>AccountClient</code><a class="anchor" href="#sec-52" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>端点</th><th>用途</th></tr></thead><tbody><tr><td><code>/api/auth/register</code>、<code>/register-account</code>、<code>/check-registration</code></td><td>注册与可用性检查</td></tr><tr><td><code>/api/auth/login</code>、<code>/logout</code>、<code>/validate</code></td><td>登录、登出、会话校验</td></tr><tr><td><code>/api/profile</code> GET/PUT</td><td>读/写档案（revision）</td></tr><tr><td><code>/api/profile/avatar</code></td><td>头像</td></tr><tr><td><code>/api/game-ticket</code>、<code>/api/game-ticket/redeem</code></td><td>游戏票据发放/核销</td></tr><tr><td><code>/api/party</code>、<code>/api/party/rooms</code>、<code>/api/party/{create,join,ready,queue,cancel,leave,fail}</code></td><td>队伍</td></tr><tr><td><code>/api/party/ticket</code></td><td>队伍票据</td></tr><tr><td><code>/api/matches/server/{port}</code></td><td>专用服状态</td></tr><tr><td><code>/api/ugs/*</code></td><td>UGS 桥（仅回环）</td></tr></tbody></table></div>
+<p>客户端要点：</p>
+<ul>
+<li><code>UnityWebRequest</code> + <code>JsonUtility</code> + <code>Bearer</code> 头。</li>
+<li>超时、错误码、中文错误消息、<code>IsBusy</code> 防重入。</li>
+<li><code>DontDestroyOnLoad</code> 单例 + 静态引用重置。</li>
+<li>协程与 <code>async</code> 两套调用风格并存（自建后端用协程，UGS 用 async）。</li>
+</ul>
+<p><strong>练习</strong>：给 <code>AccountClient</code> 加一个“修改密码”端点调用，处理 401/409/429 三种错误并给出中文提示。</p>
+<h3 id="sec-53" class="h3">8.3 Cloud Code（JavaScript）<a class="anchor" href="#sec-53" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>文件</th><th>职责</th></tr></thead><tbody><tr><td><code>FpsAccountUid.js</code></td><td>数字 UID 分配（CAS）</td></tr><tr><td><code>FpsProfile.js</code></td><td>档案读取/写入、revision、writeLock、字段校验</td></tr><tr><td><code>FpsPvp.js</code></td><td>PvP 邮箱桥：房间、匹配、票据、社交</td></tr><tr><td><code>*.test.js</code></td><td>Node 侧单元测试（10–35KB）</td></tr></tbody></table></div>
+<p><code>FpsPvp.js</code> 的关键约束：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">MAILBOX_ID = "fps_pvp_bridge_v1"
+LEASE_KEY = "bridge"，TTL = 30s
+MAX_REQUEST_BYTES = 4096，MAX_SLOT_BYTES = 65536
+HEX_ID = 32 位 hex；PLAYER_ID = 1-64；USERNAME = 3-20
+命令：current/rooms/create/join/ready/queue/cancel/leave/fail/ticket/game-ticket/social
+错误码：401/400/409/410/503</code></pre></div>
+<p>学习点：</p>
+<ul>
+<li>Cloud Code 运行在 UGS 侧，不能用外部 HTTP，只能走 Cloud Save DataApi。</li>
+<li>邮箱 = Cloud Save 的一条 Private 记录；用 lease/epoch 防多 worker 并发。</li>
+<li>每个请求做字段白名单、UTF-8 字节长度、防重放。</li>
+<li>测试用 Node 跑纯函数，不依赖 Unity。</li>
+</ul>
+<p><strong>练习</strong>：给 <code>FpsPvp.js</code> 加一个 <code>ping</code> 命令，返回 worker 的 epoch 和服务器时间；补一个测试用例。</p>
+<h3 id="sec-54" class="h3">8.4 ASP.NET Core 后端<a class="anchor" href="#sec-54" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>主题</th><th>项目落点</th><th>要点</th></tr></thead><tbody><tr><td>框架</td><td><code>Server/AccountService</code></td><td>.NET 10、Minimal API、<code>TreatWarningsAsErrors</code></td></tr><tr><td>监听</td><td><code>Program.cs</code></td><td>回环 <code>5080</code> + 可选公网 HTTPS</td></tr><tr><td>限流</td><td>同上</td><td>全局 180/min；公网 1800/min；凭据/注册检查 10/min</td></tr><tr><td>请求体</td><td>同上</td><td>最大 8192 字节</td></tr><tr><td>JSON</td><td>同上</td><td><code>UnmappedMemberHandling.Disallow</code>，严格字段</td></tr><tr><td>安全头</td><td>同上</td><td>no-store、nosniff、HTTPS 强制</td></tr><tr><td>认证</td><td><code>AccountStore.cs</code></td><td>PBKDF2（IdentityV3）、会话 token 哈希存储</td></tr><tr><td>票据</td><td>同上</td><td>64 hex、一次性、60 秒、只存哈希</td></tr><tr><td>存储</td><td>同上</td><td>JSON 快照、进程锁、临时文件原子替换</td></tr><tr><td>后台服务</td><td><code>PartyMatchmaker</code>、<code>UgsPvpWorker</code>、<code>UgsCareerUploader</code></td><td>探测、桥接、生涯上报</td></tr><tr><td>公网入口</td><td><code>DirectLobby.cs</code></td><td>自签 X509、SHA256 pin、仅 <code>/lobby/ping</code>、<code>/lobby/command</code></td></tr></tbody></table></div>
+<p>必须理解的后端概念：</p>
+<ul>
+<li><strong>Minimal API</strong> 的路由、绑定、返回值、异常映射。</li>
+<li><strong>依赖注入</strong> 的生命周期（Singleton/Scoped/Transient）与 <code>BackgroundService</code>。</li>
+<li><strong>限流</strong> 的分区键与固定窗口；为什么凭据端点单独更严。</li>
+<li><strong>PBKDF2</strong> 的盐、迭代次数、恒定时间比较；为什么登录要跑 dummy hash。</li>
+<li><strong>原子写</strong>：临时文件 + <code>File.Replace</code>；失败不污染内存。</li>
+<li><strong>进程锁</strong>：<code>FileShare.None</code> 防止两个后端写同一份 accounts.json。</li>
+<li><strong>票据</strong>：只存哈希、单次消费、过期时间；防重放。</li>
+<li><strong>X509 pin</strong>：客户端固定证书指纹，避免中间人。</li>
+</ul>
+<p><strong>练习</strong>：加一个 <code>/api/health/ready</code> 端点，返回存储锁、UGS 桥、专用服池状态；用 Pester 或 curl 做冒烟。</p>
+<h3 id="sec-55" class="h3">8.5 部署与运维<a class="anchor" href="#sec-55" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>脚本</th><th>用途</th></tr></thead><tbody><tr><td><code>Install-RainyunBackend.ps1</code></td><td>安装后端</td></tr><tr><td><code>Install-UgsPvpBridge.ps1</code></td><td>安装 UGS 桥</td></tr><tr><td><code>Prepare-WindowsIpHttps.ps1</code></td><td>准备 IP HTTPS</td></tr><tr><td><code>Register-WindowsIpHttps.ps1</code> / <code>Renew-*.ps1</code></td><td>证书注册/续期</td></tr><tr><td><code>Start-PvpServerPool.ps1</code></td><td>启动多端口专服池</td></tr><tr><td><code>Package-GameDelivery.ps1</code></td><td>打包客户端</td></tr><tr><td><code>Test-UgsPvpBridge.ps1</code></td><td>桥接冒烟</td></tr><tr><td><code>Apply-UgsBridgeRecoveryPatch.ps1</code></td><td>故障恢复补丁</td></tr></tbody></table></div>
+<p>部署现实：</p>
+<ul>
+<li>Windows Server 2022 + <code>netsh http</code> 的 IP HTTPS 证书绑定。</li>
+<li>计划任务开机自启；日志按天切割。</li>
+<li>环境变量 <code>FPS_UGS_PVP_CONFIG</code> 指向应用目录外的绝对路径。</li>
+<li>客户端与服务端版本必须一致（<code>Application.version</code> + 协议号）。</li>
+<li>回滚：保留上一版发布包与配置。</li>
+</ul>
+<p><strong>Level 6 验收</strong>：</p>
+<ol>
+<li>本地启动后端，完成注册 → 登录 → 读档 → 存档 → 发票据。</li>
+<li>能用 curl 调通队伍接口，理解每个状态码。</li>
+<li>能读懂 <code>FpsPvp.js</code> 的 lease/epoch 逻辑并解释为什么需要。</li>
+<li>能在服务器上按脚本部署一次，并完成冒烟测试。</li>
+</ol>
+<hr>
+<h2 id="sec-56" class="h2">9. Level 7：架构、性能与工程化（★★★★★）<a class="anchor" href="#sec-56" aria-label="本节链接">#</a></h2>
+<p>这一层决定你是“会用 Unity 的人”还是“能维护这个项目的人”。</p>
+<h3 id="sec-57" class="h3">9.1 程序集与编译边界<a class="anchor" href="#sec-57" aria-label="本节链接">#</a></h3>
+<p>现状：</p>
+<div class="table-wrap"><table><thead><tr><th>程序集</th><th>内容</th></tr></thead><tbody><tr><td><code>Assembly-CSharp</code></td><td>全部第一方运行时代码（129 个脚本）</td></tr><tr><td><code>Assembly-CSharp-Editor</code></td><td>全部第一方编辑器代码（41 个脚本）</td></tr><tr><td><code>Unity.ToonShader</code> / <code>Unity.ToonShader.Editor</code></td><td>插件</td></tr><tr><td><code>MagicaCloth2</code> / <code>MagicaCloth2.Editor</code></td><td>插件</td></tr><tr><td><code>projectCloner</code></td><td>ParrelSync</td></tr></tbody></table></div>
+<p>问题：</p>
+<ul>
+<li>改一行 UI 代码，整个 <code>Assembly-CSharp</code> 重编译，迭代变慢。</li>
+<li>没有编译期分层，UI 可以随手引用网络/账号，架构容易腐化。</li>
+<li>无法给“纯逻辑”单独写 EditMode 测试。</li>
+</ul>
+<p>练习（不改行为，只加边界）：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">FPS.Core        → 单例、状态机、工具、数据模型（无 UnityEngine.UI/NGO 依赖）
+FPS.Gameplay    → 玩家、武器、敌人、伤害
+FPS.Network     → Lobby、NGO、发现、专服
+FPS.UI          → MVC、设置、HUD（依赖 Core/Gameplay/Network）
+FPS.Editor      → 构建与验证工具（Editor Only）</code></pre></div>
+<p>注意：asmdef 不能引用预定义程序集 <code>Assembly-CSharp</code>，所以必须先把第一方代码全部迁入 asmdef，不能只给一部分加。</p>
+<h3 id="sec-58" class="h3">9.2 编辑器工具与构建管线<a class="anchor" href="#sec-58" aria-label="本节链接">#</a></h3>
+<p>41 个编辑器脚本，主要分四类：</p>
+<div class="table-wrap"><table><thead><tr><th>类型</th><th>代表</th><th>学到什么</th></tr></thead><tbody><tr><td>构建</td><td><code>PvpDedicatedServerBuilder</code>、<code>GameFlowBuildScenes</code></td><td><code>BuildPipeline.BuildPlayer</code>、<code>BuildReport</code>、子目标</td></tr><tr><td>场景/预制体生成</td><td><code>LobbySceneBuilder</code>、<code>UnifiedLobbyBuilder</code>、<code>PvpRifleGirlPrefabBuilder</code></td><td>用代码装配场景，减少手改</td></tr><tr><td>验证</td><td><code>LobbyMvcValidation</code>、<code>UnifiedLobbyValidation</code>、<code>SettingsPanelValidation</code></td><td>批处理跑场景、写 JSON 报告</td></tr><tr><td>迁移/修复</td><td><code>SettingsLegacyTextMigration</code>、<code>WardrobeMeshCut</code></td><td>一次性数据迁移工具</td></tr></tbody></table></div>
+<p>构建专服的关键代码路径：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">MenuItem("Tools/PVP Dedicated Server/Build Windows Server")
+→ BuildPlayerOptions {
+    scenes = { Login, GameLobby, GamePVP },
+    locationPathName = Builds/RainyunTrial/Server/FPS_PVP_Server.exe,
+    target = StandaloneWindows64,
+    subtarget = StandaloneBuildSubtarget.Server,
+    options = BuildOptions.Development
+  }
+→ BuildPipeline.BuildPlayer
+→ 生成启动脚本（-batchmode -nographics -port …）
+→ BuildReport 输出大小/耗时/错误</code></pre></div>
+<p><strong>练习</strong>：写一个 <code>BuildAll</code> 菜单，一次产出 Client + Windows Server + Linux Server（缺模块时优雅报错），并把结果写进 <code>Builds/build-report.json</code>。</p>
+<h3 id="sec-59" class="h3">9.3 测试策略<a class="anchor" href="#sec-59" aria-label="本节链接">#</a></h3>
+<p>项目实际采用的是“<strong>探针 + 编辑器验证 + 后端集成测试 + Pester</strong>”，不是传统单元测试：</p>
+<div class="table-wrap"><table><thead><tr><th>层</th><th>工具</th><th>位置</th></tr></thead><tbody><tr><td>Unity 运行时</td><td>冒烟探针（协程驱动）</td><td><code>Assets/Scripts/Testing/*</code></td></tr><tr><td>Unity 编辑器</td><td>批处理验证 + JSON 报告</td><td><code>Assets/Editor/*Validation*.cs</code></td></tr><tr><td>后端</td><td>控制台集成测试（非 xUnit）</td><td><code>Server/AccountService/Tests</code></td></tr><tr><td>部署</td><td>Pester</td><td><code>Server/AccountService/Tests/*.Tests.ps1</code></td></tr><tr><td>手工</td><td>双客户端/专服联调</td><td>ParrelSync + 日志</td></tr></tbody></table></div>
+<p>诚实结论：项目安装了 Unity Test Framework，但第一方代码里<strong>没有 <code>[Test]</code>/<code>[UnityTest]</code></strong>；回归主要靠探针和人工验收。</p>
+<p><strong>练习</strong>：给 <code>PvpBallistics.GetPositionAtTime</code> 写 3 个 EditMode 测试（无阻力、有阻力、时间 0），再给 <code>WardrobeItems.Select</code> 写边界测试。</p>
+<h3 id="sec-60" class="h3">9.4 性能<a class="anchor" href="#sec-60" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>领域</th><th>观察点</th><th>项目现状</th></tr></thead><tbody><tr><td>CPU</td><td><code>Profiler</code> 的 PlayerLoop、GC Alloc</td><td>UI 字符串/LINQ、每帧 <code>GetComponent</code> 是重点</td></tr><tr><td>GPU</td><td>Frame Debugger、Draw Call、Overdraw</td><td>URP 三档、SSAO、描边、透明瞄具</td></tr><tr><td>物理</td><td>CharacterController、Raycast、SphereCast</td><td>每帧射线 + 服务器弹丸分段</td></tr><tr><td>动画</td><td>Animator 数量、Avatar Mask、Rig</td><td>36 个 Controller、IK 约束</td></tr><tr><td>网络</td><td>带宽、RPC 频率、NetworkVariable 写入</td><td>移动状态每帧写、弹丸服务器模拟</td></tr><tr><td>内存</td><td>纹理、音频、Mesh、资源加载</td><td><code>Resources.Load</code>、331 预制体</td></tr></tbody></table></div>
+<p>常见优化顺序：</p>
+<ol>
+<li>先量：Profiler + Frame Debugger，记录基线（CPU ms、GC/帧、Draw Call、带宽）。</li>
+<li>再砍：减少每帧分配（缓存、StringBuilder、避免 LINQ）、合批、降阴影/后处理。</li>
+<li>最后才考虑对象池：项目目前没有通用池，VFX/血液用 <code>Instantiate/Destroy</code>；高频场景可加池。</li>
+</ol>
+<p><strong>练习</strong>：在 GamePVP 跑 10 分钟，找出 GC 最高的 3 个函数，做最小修改并复测；写一份前后对比表。</p>
+<h3 id="sec-61" class="h3">9.5 安全与威胁模型<a class="anchor" href="#sec-61" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>资产</th><th>威胁</th><th>现有缓解</th><th>残余风险</th></tr></thead><tbody><tr><td>账号密码</td><td>撞库/枚举</td><td>PBKDF2、dummy hash、10/min 限流</td><td>无 MFA</td></tr><tr><td>会话令牌</td><td>窃取/重放</td><td>只存哈希、HTTPS、短期有效</td><td>客户端内存可被读</td></tr><tr><td>游戏票据</td><td>重放/转发</td><td>64 hex、60s、一次性、只存哈希</td><td>窗口期内可抢用</td></tr><tr><td>档案</td><td>越权修改</td><td>revision + writeLock、服务端校验</td><td>双设备首次创建竞态</td></tr><tr><td>对局</td><td>加速/自瞄/改伤害</td><td>战斗服务器权威、方向重算</td><td>移动 Owner 权威可加速</td></tr><tr><td>后端</td><td>DDoS/大包</td><td>限流、8KB 包体、严格 JSON</td><td>公网入口需网关</td></tr><tr><td>云端桥</td><td>多 worker 并发</td><td>lease + epoch + TTL</td><td>云服务故障时降级</td></tr></tbody></table></div>
+<p>必须记住的边界：</p>
+<ul>
+<li><strong>客户端永远不可信</strong>。移动可以 Owner 权威（体验优先），但伤害、死亡、比分必须服务器算。</li>
+<li><strong>JWT 不经过游戏 UDP</strong>。UGS 令牌只在 HTTPS 里用，游戏服只认一次性票据。</li>
+<li><strong>日志不打印令牌/票据/密码</strong>。</li>
+</ul>
+<p><strong>练习</strong>：写一份 1 页威胁模型，至少覆盖“改客户端加速”“伪造命中”“重放票据”“爆破登录”四个场景。</p>
+<h3 id="sec-62" class="h3">9.6 架构评审：优点与债务<a class="anchor" href="#sec-62" aria-label="本节链接">#</a></h3>
+<p>优点：</p>
+<ul>
+<li>领域划分清楚：账号、 大厅、战斗、UI、后端各自成目录。</li>
+<li>服务器权威战斗 + 一次性票据，方向正确。</li>
+<li>武器数据驱动（ScriptableObject），扩展成本低。</li>
+<li>UI 事件驱动 + Model 纯 C#，可测试性基础好。</li>
+<li>文档、构建工具、冒烟探针齐全，工程化意识强。</li>
+</ul>
+<p>债务：</p>
+<div class="table-wrap"><table><thead><tr><th>债务</th><th>影响</th><th>建议</th></tr></thead><tbody><tr><td><code>LobbyManager</code> 2439 行</td><td>难读、难测、冲突多</td><td>拆成 RoomService / ApprovalService / SceneFlow / PvpMatchFlow</td></tr><tr><td>无第一方 asmdef</td><td>编译慢、无分层</td><td>按 9.1 迁移</td></tr><tr><td><code>LobbySocialView</code> 734 行</td><td>UI 逻辑膨胀</td><td>拆子 View + Presenter</td></tr><tr><td>PvE/PvP 两套控制器</td><td>重复逻辑</td><td>抽 <code>IMotor</code>/<code>IWeapon</code> 接口，保留两套表现</td></tr><tr><td>静态单例多</td><td>生命周期隐式</td><td>逐步注入，至少给测试留接口</td></tr><tr><td>测试覆盖薄</td><td>回归靠人</td><td>先补纯逻辑测试，再补 PlayMode 探针</td></tr></tbody></table></div>
+<p><strong>练习</strong>：选一个债务，写 2 页重构方案（目标、步骤、风险、回滚、验收指标），不要直接改代码。</p>
+<h3 id="sec-63" class="h3">9.7 毕业项目（四选一）<a class="anchor" href="#sec-63" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>项目</th><th>涉及层级</th><th>验收</th></tr></thead><tbody><tr><td>A. 新武器 + 配件系统</td><td>数据、表现、网络、UI</td><td>新枪能选、能打、能同步、能平衡</td></tr><tr><td>B. 新玩法（拆弹/占点）</td><td>大厅、NGO、UI、后端</td><td>完整一局 + 结算 + 回大厅</td></tr><tr><td>C. 专服可观测性面板</td><td>后端、部署、前端</td><td>能看到槽位/延迟/对局/错误</td></tr><tr><td>D. asmdef 重构 + 测试</td><td>工程化</td><td>编译时间下降、测试可跑、无行为变化</td></tr></tbody></table></div>
+<p><strong>Level 7 验收</strong>：能独立做一次“需求 → 设计 → 实现 → 测试 → 部署 → 复盘”的完整闭环。</p>
+<hr>
+<h2 id="sec-64" class="h2">10. 代码阅读路线（按依赖顺序，不要跳）<a class="anchor" href="#sec-64" aria-label="本节链接">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>顺序</th><th>文件</th><th>行数</th><th>目标</th><th>可以跳过</th></tr></thead><tbody><tr><td>1</td><td><code>Assets/Scripts/Base/SingleMonoBase.cs</code></td><td>24</td><td>单例模式</td><td>无</td></tr><tr><td>2</td><td><code>Assets/Scripts/Base/StateBase.cs</code> + <code>Utils/StateMachine.cs</code></td><td>23 + 66</td><td>状态机骨架</td><td>无</td></tr><tr><td>3</td><td><code>Assets/Scripts/Base/PlayerStateBase.cs</code></td><td>82</td><td>重力/跳跃/开镜</td><td>无</td></tr><tr><td>4</td><td><code>Assets/Scripts/Player/PlayerModel.cs</code></td><td>280</td><td>动画/根运动/IK</td><td>无</td></tr><tr><td>5</td><td><code>Assets/Scripts/Player/PlayerController.cs</code></td><td>1072</td><td>移动/相机/输入/后坐力</td><td>音频细节</td></tr><tr><td>6</td><td><code>Assets/Scripts/Player/PlayerWeapon.cs</code></td><td>435</td><td>射击/换弹/散布/伤害</td><td>音频细节</td></tr><tr><td>7</td><td><code>Assets/Scripts/Combat/DamageHitbox.cs</code></td><td>24</td><td>部位倍率</td><td>无</td></tr><tr><td>8</td><td><code>Assets/Scripts/Base/EnemyBase.cs</code> + <code>ZombieEnemy.cs</code> + 4 状态</td><td>249 + 29</td><td>AI/寻路/受击/死亡</td><td>血条预制体细节</td></tr><tr><td>9</td><td><code>Assets/Scripts/UI/Mvc/LobbyModel.cs</code></td><td>103</td><td>页面/动作/状态</td><td>无</td></tr><tr><td>10</td><td><code>Assets/Scripts/UI/Mvc/LobbyController.cs</code></td><td>324</td><td>MVC 分发/订阅</td><td>具体页面分支</td></tr><tr><td>11</td><td><code>Assets/Scripts/UI/Mvc/LobbyUIRoot.cs</code></td><td>100</td><td>场景装配</td><td>无</td></tr><tr><td>12</td><td><code>Assets/Scripts/UI/Settings/GameSettingsData.cs</code> + <code>GameSettingsService.cs</code> + <code>SettingsPlayerInput.cs</code></td><td>154 + 140 + 209</td><td>设置/持久化/改键</td><td>准星绘制细节</td></tr><tr><td>13</td><td><code>Assets/Scripts/Customization/PlayerProfileData.cs</code> + <code>WardrobeItems.cs</code></td><td>144 + 78</td><td>档案/外观/位域</td><td>预览 UI</td></tr><tr><td>14</td><td><code>Assets/Scripts/Lobby/LobbyState.cs</code></td><td>535</td><td>网络状态</td><td>回调细节</td></tr><tr><td>15</td><td><code>Assets/Scripts/Player/PlayerNetworkSync.cs</code></td><td>326</td><td>旧同步路径</td><td>兼容分支</td></tr><tr><td>16</td><td><code>Assets/Scripts/Player/PvpPlayerCombat.cs</code></td><td>719</td><td>血量/死亡/复活/比分</td><td>音效细节</td></tr><tr><td>17</td><td><code>Assets/Scripts/Player/PvpLoadoutCombat.cs</code></td><td>365</td><td>服务器权威弹药/弹丸</td><td>表现细节</td></tr><tr><td>18</td><td><code>Assets/Scripts/PvpWeapons/PvpWeaponDefinition.cs</code> + <code>PvpBallistics.cs</code></td><td>167 + 60</td><td>数据/弹道</td><td>音效数组</td></tr><tr><td>19</td><td><code>Assets/Scripts/Player/PvpFullBodyController.cs</code></td><td>554</td><td>PvP 移动/相机</td><td>音频细节</td></tr><tr><td>20</td><td><code>Assets/Scripts/PvpWeapons/PvpWeaponRig.cs</code></td><td>431</td><td>程序化枪械</td><td>弹簧参数</td></tr><tr><td>21</td><td><code>Assets/Scripts/Lobby/LanDiscovery.cs</code></td><td>656</td><td>UDP 发现</td><td>平台分支</td></tr><tr><td>22</td><td><code>Assets/Scripts/Lobby/DedicatedServerBootstrap.cs</code></td><td>118</td><td>专服启动</td><td>无</td></tr><tr><td>23</td><td><code>Assets/Scripts/Lobby/LobbyManager.cs</code></td><td>2439</td><td>房间/审批/场景</td><td>按切片读（见下）</td></tr><tr><td>24</td><td><code>Assets/Scripts/Lobby/PartyLobbyClient.cs</code></td><td>218</td><td>队伍 REST</td><td>DTO 细节</td></tr><tr><td>25</td><td><code>Assets/Scripts/Account/AccountClient.cs</code> + <code>UgsAccountGateway.cs</code></td><td>383 + 437</td><td>账号/云</td><td>错误文案</td></tr><tr><td>26</td><td><code>Server/AccountService/Program.cs</code> + <code>AccountStore.cs</code></td><td>217 + 249</td><td>后端入口/存储</td><td>具体端点实现</td></tr><tr><td>27</td><td><code>Server/UgsCloudCode/FpsPvp.js</code></td><td>211</td><td>云端桥</td><td>测试文件</td></tr></tbody></table></div>
+<p><code>LobbyManager</code> 切片建议：</p>
+<div class="code-block"><div class="code-head"><span class="lang">代码 / 伪代码</span><button class="copy-btn" type="button">复制</button></div><pre><code class="language-text">1–200      字段、常量、属性
+300–514    建房/专服启动/大厅状态 Spawn
+515–760    加入房间/连接/票据
+1040–1320  连接审批（普通/专服/匹配）
+1500–1600  返回大厅
+1800–2000  生命周期/清理
+2050–2200  玩家生成/队伍/外观</code></pre></div>
+<p>读法：先看方法签名和调用方，再看实现；不要从第一行读到最后一行。</p>
+<hr>
+<h2 id="sec-65" class="h2">11. 12 周详细计划（可直接执行）<a class="anchor" href="#sec-65" aria-label="本节链接">#</a></h2>
+<h3 id="sec-66" class="h3">第 1 周：环境与全局<a class="anchor" href="#sec-66" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>安装 Unity 2022.3.62f3c1，打开项目，Console 无红色错误。</span></li>
+<li class="task"><input type="checkbox" disabled><span>用 <code>Tools/PVP Dedicated Server</code> 构建 Windows Client + Windows Server。</span></li>
+<li class="task"><input type="checkbox" disabled><span>跑通 <code>Login → GameLobby</code>，记录三张场景的对象树。</span></li>
+<li class="task"><input type="checkbox" disabled><span>读 <code>docs/AI/UnityProjectContext.md</code> 最近 3 个月段落。</span></li>
+</ul>
+<ul>
+<li>产出：一页“项目地图”（四条链路 + 三张场景 + 两套后端）。</li>
+<li>验收：能向别人解释这个项目在做什么。</li>
+</ul>
+<h3 id="sec-67" class="h3">第 2 周：C# / Unity / 移动相机<a class="anchor" href="#sec-67" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>读 <code>SingleMonoBase</code>、<code>StateBase</code>、<code>StateMachine</code>、<code>PlayerStateBase</code>。</span></li>
+<li class="task"><input type="checkbox" disabled><span>读 <code>PlayerModel</code>、<code>PlayerController</code> 前 500 行。</span></li>
+<li class="task"><input type="checkbox" disabled><span>改：移动速度、跳跃高度、FOV、灵敏度、pitch 限制。</span></li>
+<li class="task"><input type="checkbox" disabled><span>写：一个三状态状态机 demo（Idle/Move/Jump）。</span></li>
+</ul>
+<ul>
+<li>验收：能解释 <code>OnAnimatorMove</code> 与 <code>CharacterController</code> 的配合。</li>
+</ul>
+<h3 id="sec-68" class="h3">第 3 周：武器 / 伤害 / 敌人<a class="anchor" href="#sec-68" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>读 <code>PlayerWeapon</code>、<code>DamageHitbox</code>、<code>EnemyBase</code> 与 4 个僵尸状态。</span></li>
+<li class="task"><input type="checkbox" disabled><span>改：伤害、射速、弹匣、散布、后坐力。</span></li>
+<li class="task"><input type="checkbox" disabled><span>加：一把新枪（复制 Definition + 模型 + HUD）。</span></li>
+<li class="task"><input type="checkbox" disabled><span>加：一个 <code>ZombieStaggerState</code>。</span></li>
+</ul>
+<ul>
+<li>验收：新枪能打、僵尸能硬直、伤害倍率正确。</li>
+</ul>
+<h3 id="sec-69" class="h3">第 4 周：动画 / IK / 音频 / 粒子<a class="anchor" href="#sec-69" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>读 <code>PlayerModel</code> 的 IK 部分、<code>FirstPersonViewmodel</code>、<code>PvpWeaponRig</code> 前 200 行。</span></li>
+<li class="task"><input type="checkbox" disabled><span>修：改 <code>sourceObjects</code> 后 <code>rigBuilder.Build()</code>。</span></li>
+<li class="task"><input type="checkbox" disabled><span>加：一套命中反馈（火花 + 音效 + 准星动画）。</span></li>
+</ul>
+<ul>
+<li>验收：持枪手不脱节，开火反馈完整。</li>
+</ul>
+<h3 id="sec-70" class="h3">第 5 周：UI / 设置<a class="anchor" href="#sec-70" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>读 <code>LobbyModel</code>、<code>LobbyController</code>、<code>LobbyUIRoot</code>、<code>GameSettingsData/Service/PlayerInput</code>。</span></li>
+<li class="task"><input type="checkbox" disabled><span>加：一个新页面 + 一个设置项（FOV 或准星颜色）。</span></li>
+<li class="task"><input type="checkbox" disabled><span>改：设置保存失败回滚、改键冲突提示。</span></li>
+</ul>
+<ul>
+<li>验收：新页面能导航、设置能持久化、取消能回滚。</li>
+</ul>
+<h3 id="sec-71" class="h3">第 6 周：URP / Shader / 定制<a class="anchor" href="#sec-71" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>读 URP 三档 Asset、Volume、SSAO、<code>PvpEnemyOutline</code>、<code>Lens</code>。</span></li>
+<li class="task"><input type="checkbox" disabled><span>改：描边宽度/颜色、瞄具透镜畸变。</span></li>
+<li class="task"><input type="checkbox" disabled><span>加：一件服装（位域 + UI + 网络同步）。</span></li>
+</ul>
+<ul>
+<li>验收：性能无明显回退，外观在双端一致。</li>
+</ul>
+<h3 id="sec-72" class="h3">第 7 周：NGO 基础<a class="anchor" href="#sec-72" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>读 <code>LobbyState</code>、<code>PlayerNetworkSync</code>、<code>OwnerNetworkTransform</code>。</span></li>
+<li class="task"><input type="checkbox" disabled><span>用 ParrelSync 双开，进同一房间。</span></li>
+<li class="task"><input type="checkbox" disabled><span>加：一个 <code>NetworkVariable</code>（准备状态）+ 一个 <code>ServerRpc</code>（表情）。</span></li>
+</ul>
+<ul>
+<li>验收：双端能看到移动、准备状态、表情。</li>
+</ul>
+<h3 id="sec-73" class="h3">第 8 周：PvP 战斗与专服<a class="anchor" href="#sec-73" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>读 <code>PvpPlayerCombat</code>、<code>PvpLoadoutCombat</code>、<code>PvpBallistics</code>。</span></li>
+<li class="task"><input type="checkbox" disabled><span>跑：1 专服 + 2 客户端，完成击杀、死亡、复活、结算、回大厅。</span></li>
+<li class="task"><input type="checkbox" disabled><span>加：一把新武器并验证服务器权威。</span></li>
+</ul>
+<ul>
+<li>验收：客户端改伤害无效，服务器结算正确。</li>
+</ul>
+<h3 id="sec-74" class="h3">第 9 周：发现 / 审批 / 匹配<a class="anchor" href="#sec-74" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>读 <code>LanDiscovery</code>、<code>DedicatedServerBootstrap</code>、审批段。</span></li>
+<li class="task"><input type="checkbox" disabled><span>用 PowerShell 抓一次 UDP 查询/响应。</span></li>
+<li class="task"><input type="checkbox" disabled><span>改：新增房间密码或版本校验。</span></li>
+</ul>
+<ul>
+<li>验收：能画出连接审批时序图。</li>
+</ul>
+<h3 id="sec-75" class="h3">第 10 周：UGS / 账号<a class="anchor" href="#sec-75" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>读 <code>AccountClient</code>、<code>UgsAccountGateway</code>、<code>FpsProfile.js</code>。</span></li>
+<li class="task"><input type="checkbox" disabled><span>跑：注册、登录、读档、存档、跨会话。</span></li>
+<li class="task"><input type="checkbox" disabled><span>加：一个档案字段（例如“偏好服务器”）。</span></li>
+</ul>
+<ul>
+<li>验收：revision 冲突能正确处理。</li>
+</ul>
+<h3 id="sec-76" class="h3">第 11 周：后端 / Cloud Code<a class="anchor" href="#sec-76" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>读 <code>Program.cs</code>、<code>AccountStore</code>、<code>PartyMatchmaker</code>、<code>FpsPvp.js</code>。</span></li>
+<li class="task"><input type="checkbox" disabled><span>本地跑后端，curl 调通注册/登录/档案/队伍。</span></li>
+<li class="task"><input type="checkbox" disabled><span>加：一个只读统计端点 + Pester 测试。</span></li>
+</ul>
+<ul>
+<li>验收：理解限流、票据、原子写、lease。</li>
+</ul>
+<h3 id="sec-77" class="h3">第 12 周：部署 / 性能 / 毕业项目<a class="anchor" href="#sec-77" aria-label="本节链接">#</a></h3>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>读 <code>Deployment/*.ps1</code>，在测试机走一遍部署。</span></li>
+<li class="task"><input type="checkbox" disabled><span>做一次 Profiler/Frame Debugger 性能报告。</span></li>
+<li class="task"><input type="checkbox" disabled><span>完成毕业项目 A/B/C/D 之一。</span></li>
+</ul>
+<ul>
+<li>验收：有部署记录、性能前后对比、复盘文档。</li>
+</ul>
+<hr>
+<h2 id="sec-78" class="h2">12. 自测题（40 题）<a class="anchor" href="#sec-78" aria-label="本节链接">#</a></h2>
+<blockquote><p>答案位置只给“文件/类”，不直接给结论；能口述才算过。</p></blockquote>
+<h3 id="sec-79" class="h3">基础（1–10）<a class="anchor" href="#sec-79" aria-label="本节链接">#</a></h3>
+<ol>
+<li>项目的三张正式场景是什么？各自职责？</li>
+<li>为什么 README 不能作为架构依据？</li>
+<li><code>SingleMonoBase&lt;T&gt;</code> 如何处理重复实例？</li>
+<li><code>StateMachine.EnterState&lt;T&gt;()</code> 对“同类型重复进入”怎么处理？</li>
+<li><code>PlayerStateBase</code> 在 <code>Enter/Exit</code> 时对 <code>MonoManager</code> 做了什么？</li>
+<li><code>[DefaultExecutionOrder(-100)]</code> 在 <code>PlayerController</code> 上解决什么问题？</li>
+<li><code>[RuntimeInitializeOnLoadMethod]</code> 在项目中的两个典型用例？</li>
+<li><code>async void</code> 在 <code>AccountClient.Ugs.cs</code> 里为什么必须自己 <code>try/catch</code>？</li>
+<li><code>JsonUtility</code> 不支持哪些常见 C# 结构？</li>
+<li><code>ScriptableObject</code> 相比 <code>MonoBehaviour</code> 存数据的好处？</li>
+</ol>
+<h3 id="sec-80" class="h3">单机玩法（11–20）<a class="anchor" href="#sec-80" aria-label="本节链接">#</a></h3>
+<ol start="11">
+<li>为什么 <code>PlayerController</code> 禁用 <code>CinemachineBrain</code>？</li>
+<li><code>OnAnimatorMove</code> 里 <code>externalMoveVelocity</code> 的作用？</li>
+<li>修改 Animation Rigging 的 <code>sourceObjects</code> 后为什么必须 <code>rigBuilder.Build()</code>？</li>
+<li><code>PlayerWeapon</code> 如何保证命中最近的目标？</li>
+<li>散布在移动、跳跃、连射、开镜时分别怎么变化？</li>
+<li>僵尸如何选择攻击目标？为什么用 <code>NavMeshAgent</code> 而不是 <code>Rigidbody</code>？</li>
+<li>僵尸死亡时为什么要禁用 <code>NavMeshAgent</code> 和 <code>BoxCollider</code>？</li>
+<li><code>PvpBallistics.GetPositionAtTime</code> 在有阻力时为什么用指数式？</li>
+<li>PvP 弹丸为什么用 <code>SphereCast</code> 分段检测，而不是一次 <code>Raycast</code>？</li>
+<li>爆头判定为什么需要 <code>PvpHeadHitbox</code> Trigger + 外层胶囊共同参与？</li>
+</ol>
+<h3 id="sec-81" class="h3">UI / 渲染 / 定制（21–28）<a class="anchor" href="#sec-81" aria-label="本节链接">#</a></h3>
+<ol start="21">
+<li>URP 三档画质分别在哪里配置？SSAO 在哪一档？</li>
+<li>瞄具的 Stencil Mask/Geometry 是怎么配合的？</li>
+<li><code>LobbyController</code> 如何保证 View 不直接调用网络服务？</li>
+<li><code>LobbyPage.MainMenu</code> 和 <code>Party</code> 为什么被归一化到 <code>Home</code>？</li>
+<li>设置保存失败时如何回滚？回滚了哪些东西？</li>
+<li>改键为什么用 <code>ApplyBindingOverride</code>，而不是重建 InputActionAsset？</li>
+<li><code>wardrobeItems</code> 每槽 2 bit、<code>wardrobeColors</code> 每槽 3 bit，各有什么限制？</li>
+<li><code>WardrobeMeshCut.Compact()</code> 解决什么性能问题？</li>
+</ol>
+<h3 id="sec-82" class="h3">网络 / 专服（29–35）<a class="anchor" href="#sec-82" aria-label="本节链接">#</a></h3>
+<ol start="29">
+<li><code>NetworkVariable</code> 的读写权限如何选？移动和血量分别是什么？</li>
+<li>为什么移动是 Owner 权威，而战斗是 Server 权威？</li>
+<li>为什么网络里用 <code>FixedString64Bytes</code> 而不是 <code>string</code>？</li>
+<li><code>ConnectionPayload</code> 包含哪些字段？审批做哪几步？</li>
+<li>游戏票据为什么只存哈希、一次性、60 秒？</li>
+<li><code>RespawnAtServerTime</code> 为什么用 <code>ServerTime.Time</code> 而不是本地时间？</li>
+<li><code>canCreate</code> 与 <code>hasRoom</code> 的区别？匹配器如何利用它们？</li>
+</ol>
+<h3 id="sec-83" class="h3">账号 / 后端 / 工程（36–40）<a class="anchor" href="#sec-83" aria-label="本节链接">#</a></h3>
+<ol start="36">
+<li>UGS Authentication、Cloud Save、Cloud Code 各自的职责？</li>
+<li><code>revision + writeLock</code> 解决什么问题？残余风险是什么？</li>
+<li>自建后端的限流阈值、包体上限、HTTPS 例外分别是什么？</li>
+<li>PBKDF2 与 dummy hash 分别防什么？</li>
+<li>项目为什么没有第一方 asmdef？这会带来什么后果？</li>
+</ol>
+<hr>
+<h2 id="sec-84" class="h2">13. 附录<a class="anchor" href="#sec-84" aria-label="本节链接">#</a></h2>
+<h3 id="sec-85" class="h3">A. 关键常量与端口<a class="anchor" href="#sec-85" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>Unity</td><td>2022.3.62f3c1</td></tr><tr><td>URP</td><td>14.0.12</td></tr><tr><td>NGO</td><td>1.15.1</td></tr><tr><td>正式场景</td><td><code>Login</code>、<code>GameLobby</code>、<code>GamePVP</code></td></tr><tr><td>PvE 最大玩家</td><td>3</td></tr><tr><td>PvP 最大玩家</td><td>10（5v5）</td></tr><tr><td>PvP 击杀目标</td><td>40</td></tr><tr><td>复活时间</td><td>3 秒</td></tr><tr><td>结算返回</td><td>8 秒（<code>pvpSettlementDuration</code>）</td></tr><tr><td>游戏 UDP</td><td>7777–7786</td></tr><tr><td>查询 UDP</td><td>48777–48786（游戏端口 + 41000）</td></tr><tr><td>局域网发现</td><td>47777</td></tr><tr><td>账号协议版本</td><td>6</td></tr><tr><td>游戏票据</td><td>64 hex、60 秒、一次性</td></tr><tr><td>后端回环</td><td><code>http://127.0.0.1:5080</code></td></tr><tr><td>UGS 环境</td><td><code>development</code></td></tr><tr><td>UGS 档案脚本</td><td><code>FpsProfile</code></td></tr><tr><td>全局限流</td><td>180/min（公网 1800/min）</td></tr><tr><td>凭据/注册检查</td><td>10/min</td></tr><tr><td>请求体上限</td><td>8192 字节</td></tr></tbody></table></div>
+<h3 id="sec-86" class="h3">B. 包清单（按用途）<a class="anchor" href="#sec-86" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>用途</th><th>包</th></tr></thead><tbody><tr><td>渲染</td><td><code>com.unity.render-pipelines.universal</code> 14.0.12</td></tr><tr><td>网络</td><td><code>com.unity.netcode.gameobjects</code> 1.15.1</td></tr><tr><td>输入</td><td><code>Packages/com.unity.inputsystem</code>（本地包）</td></tr><tr><td>相机</td><td><code>Packages/com.unity.cinemachine</code>（本地包）</td></tr><tr><td>动画</td><td><code>com.unity.animation.rigging</code> 1.2.1</td></tr><tr><td>AI</td><td><code>com.unity.ai.navigation</code> 1.1.6</td></tr><tr><td>UI</td><td><code>com.unity.ugui</code> 1.0.0、<code>com.unity.textmeshpro</code> 3.0.7</td></tr><tr><td>云</td><td><code>services.authentication</code> 3.6.1、<code>services.cloudsave</code> 3.4.0、<code>services.cloudcode</code> 2.10.3、<code>services.core</code> 1.16.0</td></tr><tr><td>工具</td><td><code>com.unity.ide.rider</code>、<code>visualstudio</code>、<code>vscode</code>、<code>test-framework</code> 1.1.33</td></tr><tr><td>底层依赖</td><td><code>com.unity.transport</code>、<code>burst</code> 1.8.29、<code>collections</code> 1.2.4、<code>mathematics</code> 1.3.3、<code>2d.sprite</code> 1.0.0（多由其他包间接引入）</td></tr><tr><td>建模</td><td><code>com.unity.probuilder</code> 5.2.4（未使用）</td></tr><tr><td>其他</td><td><code>timeline</code> 1.7.7（未使用）、<code>visualscripting</code> 1.9.4（不参与玩法）、<code>2d.sprite</code></td></tr><tr><td>插件</td><td>MagicaCloth2、MMD4Mecanim、YSA Toon、Unity Toon Shader、Low Poly FPS Pack、ParrelSync</td></tr></tbody></table></div>
+<h3 id="sec-87" class="h3">C. 术语表<a class="anchor" href="#sec-87" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>术语</th><th>含义</th></tr></thead><tbody><tr><td>NGO</td><td>Netcode for GameObjects，Unity 官方高层网络库</td></tr><tr><td>RPC</td><td>Remote Procedure Call，远程过程调用</td></tr><tr><td>Owner</td><td>拥有该 <code>NetworkObject</code> 的客户端</td></tr><tr><td>Server authority</td><td>服务器决定结果，客户端只请求/表现</td></tr><tr><td>Ticket</td><td>一次性进服凭证，服务器用它换档案</td></tr><tr><td>Match admission</td><td>匹配器写给服务器的名单/端口/对局凭据</td></tr><tr><td>Lease</td><td>云端桥的租约，防多 worker 并发</td></tr><tr><td>WriteLock</td><td>Cloud Save 的并发写锁</td></tr><tr><td>Stencil</td><td>模板缓冲，用于遮罩/描边/瞄具</td></tr><tr><td>SRP Batcher</td><td>URP 的批处理优化</td></tr><tr><td>GC Alloc</td><td>每帧托管内存分配，影响卡顿</td></tr></tbody></table></div>
+<h3 id="sec-88" class="h3">D. 已知坑与注意事项<a class="anchor" href="#sec-88" aria-label="本节链接">#</a></h3>
+<ol>
+<li><strong>README 过时</strong>：场景名、玩法、PvP 都没更新。</li>
+<li><strong>PowerShell 5.1 读 UTF-8 中文会乱码</strong>：用 <code>read</code> 工具或显式 UTF-8；源码本身是好的。</li>
+<li><strong>Visual Scripting 两条初始化异常</strong>是已知基线，不代表你改坏了。</li>
+<li><strong>Linux Server 模块未安装</strong>：<code>Build Linux Server</code> 会失败；先装模块。</li>
+<li><strong><code>/api/ugs</code> 与 <code>/api/matches/server</code> 仅回环</strong>：从其他机器访问会被拒。</li>
+<li><strong>非 loopback 必须 HTTPS</strong>：本地 HTTP 只在开发回环可用。</li>
+<li><strong>域重载</strong>：静态引用退出 Play Mode 后可能残留；项目用 <code>RuntimeInitializeOnLoadMethod</code> 重置。</li>
+<li><strong><code>LobbyManager</code> 2439 行</strong>：按切片读，不要从头读到尾。</li>
+<li><strong>PvE 入口已移除</strong>：不要按 README 找 <code>GameStart</code>；旧场景在 <code>Assets/Scenes/Test</code>。</li>
+<li><strong>专服第一个客户端才能建房</strong>：<code>canCreate/hasRoom</code> 状态会变。</li>
+<li><strong>票据 60 秒</strong>：调试时停太久会过期，重新请求。</li>
+<li><strong>生涯上报要求至少 2 人</strong>：单人测试不会产生生涯记录。</li>
+<li><strong>设置页仍用旧 <code>Text</code></strong>：项目是 TMP + uGUI 混用，不要 assumed 全 TMP。</li>
+<li><strong>ProBuilder/Timeline/Visual Scripting 已安装但未使用</strong>：别把它们写进核心架构。</li>
+<li><strong>Addressables、Localization、DOTS/ECS、Terrain、VR/XR 均未使用</strong>：<code>Burst/Collections/Mathematics</code> 只是依赖；Unity Analytics 模块虽安装，项目没有接入。</li>
+</ol>
+<h3 id="sec-89" class="h3">E. 文档索引<a class="anchor" href="#sec-89" aria-label="本节链接">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>文档</th><th>用途</th></tr></thead><tbody><tr><td><code>docs/AI/UnityProjectContext.md</code></td><td>项目全貌与变更日志（读最近段落）</td></tr><tr><td><code>docs/AI/AccountService.md</code></td><td>后端接口、数据、部署</td></tr><tr><td><code>docs/AI/AccountNumericUid.md</code></td><td>数字 UID</td></tr><tr><td><code>docs/AI/LoginSceneFlow.md</code></td><td>登录链路</td></tr><tr><td><code>docs/AI/LobbyMatchmakingFlow.md</code></td><td>房间/匹配/审批</td></tr><tr><td><code>docs/AI/LobbyMvcUI.md</code></td><td>UI MVC</td></tr><tr><td><code>docs/AI/UnifiedLobbyUI.md</code></td><td>统一大堂</td></tr><tr><td><code>docs/AI/UgsBackendSetup.md</code></td><td>UGS 后端</td></tr><tr><td><code>docs/AI/UgsPvpRainyunSetup.md</code></td><td>UGS PvP + 雨云</td></tr><tr><td><code>docs/AI/RainyunBackendDeployment.md</code></td><td>雨云部署</td></tr><tr><td><code>docs/AI/PvpRifleGirlImplementation.md</code></td><td>PvP 角色/武器实现</td></tr><tr><td><code>docs/PvpRainyunMigration.md</code></td><td>PvP 迁移</td></tr></tbody></table></div>
+<h3 id="sec-90" class="h3">F. 总检查清单<a class="anchor" href="#sec-90" aria-label="本节链接">#</a></h3>
+<h4 id="sec-91" class="h4">基础<a class="anchor" href="#sec-91" aria-label="本节链接">#</a></h4>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>能构建客户端与专服</span></li>
+<li class="task"><input type="checkbox" disabled><span>能解释三张场景与四条主链路</span></li>
+<li class="task"><input type="checkbox" disabled><span>能写泛型单例/状态机/协程武器</span></li>
+<li class="task"><input type="checkbox" disabled><span>能解释生命周期与执行顺序</span></li>
+<li class="task"><input type="checkbox" disabled><span>能解释 <code>async void</code> 风险</span></li>
+</ul>
+<h4 id="sec-92" class="h4">单机玩法<a class="anchor" href="#sec-92" aria-label="本节链接">#</a></h4>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>能改移动/相机/后坐力</span></li>
+<li class="task"><input type="checkbox" disabled><span>能新增武器并接入 HUD</span></li>
+<li class="task"><input type="checkbox" disabled><span>能新增僵尸状态</span></li>
+<li class="task"><input type="checkbox" disabled><span>能修 IK 约束</span></li>
+<li class="task"><input type="checkbox" disabled><span>能解释 hitscan 与飞行弹丸的区别</span></li>
+</ul>
+<h4 id="sec-93" class="h4">UI/渲染/定制<a class="anchor" href="#sec-93" aria-label="本节链接">#</a></h4>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>能新增大厅页面</span></li>
+<li class="task"><input type="checkbox" disabled><span>能新增设置项并持久化</span></li>
+<li class="task"><input type="checkbox" disabled><span>能改描边/透镜 Shader</span></li>
+<li class="task"><input type="checkbox" disabled><span>能新增服装并同步</span></li>
+<li class="task"><input type="checkbox" disabled><span>能做 URP 性能对比</span></li>
+</ul>
+<h4 id="sec-94" class="h4">网络<a class="anchor" href="#sec-94" aria-label="本节链接">#</a></h4>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>能双开进同一房间</span></li>
+<li class="task"><input type="checkbox" disabled><span>能写 NetworkVariable + RPC</span></li>
+<li class="task"><input type="checkbox" disabled><span>能解释服务器权威战斗</span></li>
+<li class="task"><input type="checkbox" disabled><span>能解释票据与审批</span></li>
+<li class="task"><input type="checkbox" disabled><span>能跑通专服对局与结算</span></li>
+</ul>
+<h4 id="sec-95" class="h4">后端/工程<a class="anchor" href="#sec-95" aria-label="本节链接">#</a></h4>
+<ul class="task-list">
+<li class="task"><input type="checkbox" disabled><span>能本地跑后端并调通接口</span></li>
+<li class="task"><input type="checkbox" disabled><span>能读懂 Cloud Code lease</span></li>
+<li class="task"><input type="checkbox" disabled><span>能写一个后端端点 + 测试</span></li>
+<li class="task"><input type="checkbox" disabled><span>能按脚本部署</span></li>
+<li class="task"><input type="checkbox" disabled><span>能做性能/安全复盘</span></li>
+</ul>
+<hr>
+<h2 id="sec-96" class="h2">结语<a class="anchor" href="#sec-96" aria-label="本节链接">#</a></h2>
+<p>这个项目的技术栈可以压缩成一句话：</p>
+<blockquote><p><strong>用 Unity 做第一人称表现，用 NGO 做状态同步，用专用服务器做权威结算，用 UGS 做账号与云档案，用 ASP.NET Core 做大厅/匹配/票据，用 PowerShell 把这一切部署到 Windows Server。</strong></p></blockquote>
+<p>学习顺序也应按这句话倒过来：先表现（单机 FPS），再同步（NGO），再权威（专服/审批），再账号（UGS/REST），最后运维（部署/监控）。</p>
+<p>不要试图一次读完 129 个脚本。按本文的 12 周计划，每周只攻一个链路，每周末做一次“能跑 + 能讲 + 能改”的验收。12 周后，你不需要记住所有代码，但你应该能在 10 分钟内定位任何一个功能，并判断改动会影响哪几条链路——这就是“完全理解并掌握这个项目”的标准。</p>
+    </article>
+    <footer class="doc-footer">
+      单文件离线版 · 内容来自 <code>docs/技术栈学习路线.md</code> · 可直接分享或打印
+    </footer>
+  </main>
+</div>
+
+<button id="topBtn" type="button" aria-label="回到顶部">↑</button>
+<script>
+
+(function(){
+  var progress = document.getElementById('progress');
+  var topBtn = document.getElementById('topBtn');
+  var headings = Array.prototype.slice.call(document.querySelectorAll('.doc h2[id], .doc h3[id]'));
+  var tocLinks = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  var linkById = {};
+  tocLinks.forEach(function(a){
+    var id = a.getAttribute('href').slice(1);
+    linkById[id] = a;
+  });
+  var ticking = false;
+
+  function setActive(id){
+    tocLinks.forEach(function(a){ a.classList.remove('active'); a.removeAttribute('aria-current'); });
+    var link = linkById[id];
+    if(link){ link.classList.add('active'); link.setAttribute('aria-current','true'); }
+  }
+
+  function update(){
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - doc.clientHeight;
+    if(progress){ progress.style.width = (max > 0 ? (doc.scrollTop / max) * 100 : 0) + '%'; }
+    if(topBtn){ topBtn.classList.toggle('show', doc.scrollTop > 600); }
+
+    var current = headings.length ? headings[0] : null;
+    for(var i=0;i<headings.length;i++){
+      if(headings[i].getBoundingClientRect().top <= 140){ current = headings[i]; }
+      else { break; }
+    }
+    if(current && current.id){ setActive(current.id); }
+    ticking = false;
+  }
+
+  function onScroll(){
+    if(!ticking){ ticking = true; window.requestAnimationFrame(update); }
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  window.addEventListener('resize', onScroll);
+  update();
+
+  if(topBtn){
+    topBtn.addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+  }
+  var startBtn = document.getElementById('startBtn');
+  if(startBtn){
+    startBtn.addEventListener('click', function(){
+      var first = document.querySelector('.doc h2');
+      if(first){ first.scrollIntoView({behavior:'smooth', block:'start'}); }
+    });
+  }
+  var printBtn = document.getElementById('printBtn');
+  if(printBtn){ printBtn.addEventListener('click', function(){ window.print(); }); }
+
+  var filter = document.getElementById('tocFilter');
+  if(filter){
+    filter.addEventListener('input', function(){
+      var q = filter.value.trim().toLowerCase();
+      var items = Array.prototype.slice.call(document.querySelectorAll('#toc li'));
+      items.forEach(function(li){ li.classList.remove('match-hidden'); });
+      if(!q){ return; }
+      items.forEach(function(li){
+        var a = li.querySelector(':scope > a');
+        if(!a){ return; }
+        if(a.textContent.toLowerCase().indexOf(q) === -1){ li.classList.add('match-hidden'); }
+      });
+      // 父级 h2 如果有匹配的子项，不能隐藏。
+      Array.prototype.slice.call(document.querySelectorAll('#toc .toc-root > li')).forEach(function(li){
+        var visible = Array.prototype.slice.call(li.querySelectorAll('a')).some(function(a){
+          return !a.closest('li').classList.contains('match-hidden');
+        });
+        if(!visible){ li.classList.add('match-hidden'); }
+      });
+    });
+  }
+
+  // 代码块复制按钮（file:// 下也有兜底）。
+  Array.prototype.slice.call(document.querySelectorAll('.copy-btn')).forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var block = btn.closest('.code-block');
+      var code = block ? block.querySelector('pre') : null;
+      if(!code){ return; }
+      var text = code.innerText;
+      function done(){
+        var old = btn.textContent;
+        btn.textContent = '已复制';
+        window.setTimeout(function(){ btn.textContent = old; }, 1400);
+      }
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(done).catch(function(){ fallback(); });
+      } else { fallback(); }
+      function fallback(){
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch(e) { btn.textContent = '复制失败'; }
+        document.body.removeChild(ta);
+      }
+    });
+  });
+})();
+
+</script>
+</body>
+</html>

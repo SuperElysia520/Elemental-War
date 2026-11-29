@@ -6,14 +6,24 @@ public sealed class PvpWeaponRig : MonoBehaviour
     private readonly PvpWeaponModel[] models = new PvpWeaponModel[2];
     private readonly PvpWeaponDefinition[] definitions = new PvpWeaponDefinition[2];
     private readonly byte[] sightIds = new byte[2];
+    private readonly byte[] muzzleIds = new byte[2];
+    private readonly byte[] underbarrelIds = new byte[2];
     private Transform mount;
     private byte slot;
     private Transform selectedSight;
+    private float inspectTime;
+    private bool inspecting;
+    private const float InspectDuration = 2.4f;
     private Vector3 kickPosition, kickRotation, smoothKickPosition, smoothKickRotation;
+    private Vector3 motionKickPosition, motionKickRotation, smoothMotionKickPosition, smoothMotionKickRotation;
     private Vector3 swayPosition, swayRotation;
     private float ads, elapsed, walkingPhase, springTime, springPositionProgress, springRotationProgress;
-    private float walkingSpeed, walkingAmount, sprintProgress;
+    private float walkingSpeed, walkingAmount, sprintProgress, sprintVelocity, crouchProgress, crouchVelocity;
     private float springPositionVelocity, springRotationVelocity;
+    private float sprintSpringTime, sprintSpringPosProgress, sprintSpringRotProgress, sprintSpringPosVel, sprintSpringRotVel;
+    private float sprintSpringPosFade = 1f, sprintSpringRotFade = 1f;
+    private Vector3 sprintSpringPosTarget, sprintSpringRotTarget;
+    private bool wasSprintPlaying;
     private float reloadTime, reloadLength;
     private bool reloading, visible = true, localAudio;
     private PvpAudioCue[] activeCues;
@@ -32,9 +42,12 @@ public sealed class PvpWeaponRig : MonoBehaviour
     public PvpWeaponDefinition ActiveDefinition => definitions[slot];
     public byte ActiveWeaponId => ActiveDefinition != null ? ActiveDefinition.weaponId : (byte)0;
     public byte ActiveSightId => sightIds[slot];
+    public byte ActiveMuzzleId => muzzleIds[slot];
+    public byte ActiveUnderbarrelId => underbarrelIds[slot];
     public byte ActiveSlot => slot;
     public PvpWeaponModel ActiveModel => models[slot];
-    public Transform Muzzle => ActiveModel != null ? ActiveModel.muzzle : null;
+    public Transform Muzzle => ActiveModel != null ? ActiveModel.EffectiveMuzzle : null;
+    public bool IsInspecting => inspecting;
     public Transform RightGrip => ActiveModel != null ? ActiveModel.rightGrip : null;
     public Transform LeftGrip => ActiveModel != null ? (reloading && ActiveModel.reloadHandTarget != null ? ActiveModel.reloadHandTarget : ActiveModel.leftGrip) : null;
     public Transform ReloadHandTarget => ActiveModel != null ? ActiveModel.reloadHandTarget : null;
@@ -53,6 +66,8 @@ public sealed class PvpWeaponRig : MonoBehaviour
     public float ReloadProgress => reloading ? Mathf.Clamp01(reloadTime / Mathf.Max(0.01f, reloadLength)) : 0f;
     public Vector3 LocalPositionOffset { get; private set; }
     public Quaternion LocalRotationOffset { get; private set; } = Quaternion.identity;
+    public Vector3 CurrentLeanPosition { get; private set; }
+    public float CurrentLeanRoll { get; private set; }
     public float LastAimClearanceDepth { get; private set; } = float.PositiveInfinity;
     public float LastAimClearanceCorrection { get; private set; }
 
@@ -128,12 +143,27 @@ public sealed class PvpWeaponRig : MonoBehaviour
 
     public void Configure(byte primaryWeaponId, byte primarySightId, byte sidearmSightId, Transform weaponMount)
     {
+        Configure(new PvpLoadoutData
+        {
+            primaryWeaponId = primaryWeaponId,
+            primarySightId = primarySightId,
+            sidearmSightId = sidearmSightId
+        }, weaponMount);
+    }
+
+    public void Configure(PvpLoadoutData loadout, Transform weaponMount)
+    {
+        loadout = loadout.Sanitized();
         ClearModels();
         mount = weaponMount != null ? weaponMount : transform;
-        definitions[0] = PvpWeaponCatalog.Get(primaryWeaponId == 2 ? (byte)2 : (byte)0);
+        definitions[0] = PvpWeaponCatalog.Get(loadout.primaryWeaponId == 2 ? (byte)2 : (byte)0);
         definitions[1] = PvpWeaponCatalog.Get(1);
-        sightIds[0] = primarySightId;
-        sightIds[1] = sidearmSightId == 3 ? (byte)3 : (byte)0;
+        sightIds[0] = loadout.primarySightId;
+        sightIds[1] = loadout.sidearmSightId == 3 ? (byte)3 : (byte)0;
+        muzzleIds[0] = WeaponLoadoutRules.PrimaryMuzzle(loadout);
+        muzzleIds[1] = WeaponLoadoutRules.SidearmMuzzle(loadout);
+        underbarrelIds[0] = WeaponLoadoutRules.PrimaryUnderbarrel(loadout);
+        underbarrelIds[1] = WeaponLoadoutRules.SidearmUnderbarrel(loadout);
         for (int i = 0; i < models.Length; i++)
         {
             if (definitions[i] == null || definitions[i].modelPrefab == null) continue;
@@ -141,7 +171,7 @@ public sealed class PvpWeaponRig : MonoBehaviour
             models[i] = instance.GetComponent<PvpWeaponModel>();
             var sight = definitions[i].GetSight(sightIds[i]);
             sightIds[i] = sight != null ? sight.sightId : (byte)0;
-            if (models[i] != null) models[i].SelectSight(sightIds[i]);
+            if (models[i] != null) models[i].SelectAttachments(sightIds[i], muzzleIds[i], underbarrelIds[i]);
         }
         EnsureAudio();
         CreateCasingPool();
@@ -152,15 +182,48 @@ public sealed class PvpWeaponRig : MonoBehaviour
     public void SelectSlot(byte value)
     {
         CancelReload();
+        CancelInspect();
         slot = value == 1 ? (byte)1 : (byte)0;
         kickPosition = kickRotation = smoothKickPosition = smoothKickRotation = Vector3.zero;
+        motionKickPosition = motionKickRotation = smoothMotionKickPosition = smoothMotionKickRotation = Vector3.zero;
         swayPosition = swayRotation = Vector3.zero;
         springPositionProgress = springRotationProgress = 0f;
-        walkingSpeed = walkingAmount = sprintProgress = 0f;
-        for (int i = 0; i < models.Length; i++) if (models[i] != null) models[i].gameObject.SetActive(visible && i == slot);
-        selectedSight = ActiveModel != null ? ActiveModel.SelectSight(sightIds[slot]) : null;
+        springPositionVelocity = springRotationVelocity = 0f;
+        walkingSpeed = walkingAmount = sprintProgress = sprintVelocity = crouchProgress = crouchVelocity = 0f;
+        sprintSpringTime = sprintSpringPosProgress = sprintSpringRotProgress = sprintSpringPosVel = sprintSpringRotVel = 0f;
+        sprintSpringPosTarget = sprintSpringRotTarget = Vector3.zero;
+        wasSprintPlaying = false;
+        CurrentLeanPosition = Vector3.zero;
+        CurrentLeanRoll = 0f;
+        for (int i = 0; i < models.Length; i++)
+        {
+            if (models[i] == null) continue;
+            bool show = visible && i == slot;
+            if (!show) models[i].SetLaserVisible(false);
+            models[i].gameObject.SetActive(show);
+        }
+        selectedSight = ActiveModel != null ? ActiveModel.SelectAttachments(sightIds[slot], muzzleIds[slot], underbarrelIds[slot]) : null;
         if (ActiveModel != null) PlayMechanical(ActiveModel.equipAnimation, ActiveDefinition.equipDuration);
         StartCues(ActiveDefinition != null ? ActiveDefinition.equipCues : null);
+    }
+
+    public void StartInspect()
+    {
+        if (reloading || ActiveModel == null) return;
+        inspecting = true;
+        inspectTime = 0f;
+    }
+
+    public void CancelInspect()
+    {
+        inspecting = false;
+        inspectTime = 0f;
+    }
+
+    public void TickLaser(bool laserEnabled, Transform ownerRoot)
+    {
+        if (ActiveModel == null) return;
+        ActiveModel.UpdateLaserBeam(visible && !reloading && laserEnabled && ads < 0.85f, 45f, ownerRoot);
     }
 
     public void SetVisible(bool value)
@@ -186,9 +249,37 @@ public sealed class PvpWeaponRig : MonoBehaviour
         kickRotation = Vector3.Lerp(kickRotation, Vector3.zero, 35f * dt);
         smoothKickPosition = Vector3.Slerp(smoothKickPosition, kickPosition, k.positionRoughness * dt);
         smoothKickRotation = Vector3.Slerp(smoothKickRotation, kickRotation, k.rotationRoughness * dt);
+        float motionRoughness = Mathf.Max(1f, ActiveDefinition.motion.motionKickRoughness);
+        motionKickPosition = Vector3.Lerp(motionKickPosition, Vector3.zero, 20f * dt);
+        motionKickRotation = Vector3.Lerp(motionKickRotation, Vector3.zero, 20f * dt);
+        smoothMotionKickPosition = Vector3.Slerp(smoothMotionKickPosition, motionKickPosition, motionRoughness * dt);
+        smoothMotionKickRotation = Vector3.Slerp(smoothMotionKickRotation, motionKickRotation, motionRoughness * dt);
     }
 
-    public void TickPresentation(float dt, float aimProgress, Vector2 lookDelta, float moveSpeed, bool sprint, bool grounded)
+    public void PlayJump()
+    {
+        if (ActiveDefinition == null) return;
+        var motion = ActiveDefinition.motion;
+        motionKickPosition += motion.jumpKickPosition;
+        motionKickRotation += motion.jumpKickRotation;
+        float step = Mathf.Max(1f, motion.motionKickRoughness) * Time.fixedDeltaTime;
+        smoothMotionKickPosition = Vector3.Slerp(smoothMotionKickPosition, motionKickPosition, step);
+        smoothMotionKickRotation = Vector3.Slerp(smoothMotionKickRotation, motionKickRotation, step);
+    }
+
+    public void PlayLand(float impact)
+    {
+        if (ActiveDefinition == null) return;
+        float scale = Mathf.Clamp(impact, 0.35f, 1.35f);
+        var motion = ActiveDefinition.motion;
+        motionKickPosition += motion.landKickPosition * scale;
+        motionKickRotation += motion.landKickRotation * scale;
+        float step = Mathf.Max(1f, motion.motionKickRoughness) * Time.fixedDeltaTime;
+        smoothMotionKickPosition = Vector3.Slerp(smoothMotionKickPosition, motionKickPosition, step);
+        smoothMotionKickRotation = Vector3.Slerp(smoothMotionKickRotation, motionKickRotation, step);
+    }
+
+    public void TickPresentation(float dt, float aimProgress, Vector2 lookDelta, float moveSpeed, bool sprint, bool grounded, float lean = 0f, float crouch = 0f)
     {
         if (ActiveModel == null || ActiveDefinition == null || dt <= 0f) return;
         dt = Mathf.Min(dt, 0.1f);
@@ -204,6 +295,26 @@ public sealed class PvpWeaponRig : MonoBehaviour
         springRotationProgress = Mathf.SmoothDamp(springRotationProgress, 0f, ref springRotationVelocity, k.springRotationFade / springSpeed, Mathf.Infinity, dt);
         Vector3 springPos = k.springPosition * (Mathf.Sin(springTime * k.springPositionSpeed) * oldPositionProgress * springPositionProgress);
         Vector3 springRot = k.springRotation * (Mathf.Sin(springTime * k.springRotationSpeed) * oldRotationProgress * springRotationProgress);
+
+        bool sprintPlaying = sprint && !reloading && ads < 0.5f;
+        if (sprintPlaying != wasSprintPlaying)
+        {
+            sprintSpringPosTarget = sprintPlaying ? new Vector3(0f, 0.015f, 0.01f) : new Vector3(0f, 0.01f, 0.005f);
+            sprintSpringRotTarget = sprintPlaying ? new Vector3(0f, 0f, 5f) : new Vector3(0f, 0f, 3f);
+            sprintSpringPosFade = sprintPlaying ? 1f : 0.87f;
+            sprintSpringRotFade = 1f;
+            sprintSpringTime = 0f;
+            sprintSpringPosProgress = sprintSpringRotProgress = 1f;
+            sprintSpringPosVel = sprintSpringRotVel = 0f;
+            wasSprintPlaying = sprintPlaying;
+        }
+        sprintSpringTime += dt;
+        float oldSprintPosProg = sprintSpringPosProgress, oldSprintRotProg = sprintSpringRotProgress;
+        sprintSpringPosProgress = Mathf.SmoothDamp(sprintSpringPosProgress, 0f, ref sprintSpringPosVel, sprintSpringPosFade, Mathf.Infinity, dt);
+        sprintSpringRotProgress = Mathf.SmoothDamp(sprintSpringRotProgress, 0f, ref sprintSpringRotVel, sprintSpringRotFade, Mathf.Infinity, dt);
+        Vector3 sprintSpringPos = sprintSpringPosTarget * (Mathf.Sin(sprintSpringTime * 10f) * oldSprintPosProg * sprintSpringPosProgress);
+        Vector3 sprintSpringRot = sprintSpringRotTarget * (Mathf.Sin(sprintSpringTime * 10f) * oldSprintRotProg * sprintSpringRotProgress);
+
         Vector2 input = lookDelta / Mathf.Max(dt, 0.001f) * 0.5f;
         Vector3 targetSwayPosition = ClampAxes(new Vector3(input.x, input.y, 0f) * motion.swayPositionInput, motion.swayPositionLimit) * motion.swayAmplification;
         Vector3 targetSwayRotation = ClampAxes(new Vector3(-input.y, input.x, 0f) * motion.swayRotationInput, motion.swayRotationLimit) * motion.swayAmplification;
@@ -217,13 +328,59 @@ public sealed class PvpWeaponRig : MonoBehaviour
         walkingPhase += dt * walkingSpeed;
         Vector3 bob = Wave(motion.walkPosition, motion.walkPositionFrequency, walkingPhase) * (walkingAmount * hip);
         Vector3 bobRot = Wave(motion.walkRotation, motion.walkRotationFrequency, walkingPhase) * (walkingAmount * hip);
-        LocalPositionOffset = smoothKickPosition + springPos + swayPosition + breath + bob;
-        LocalRotationOffset = Quaternion.Euler(smoothKickRotation + springRot + swayRotation + breathRot + bobRot);
-        sprintProgress = Mathf.MoveTowards(sprintProgress, sprint && !reloading ? 1f : 0f, dt / Mathf.Max(0.01f, motion.sprintDuration));
-        LocalPositionOffset += motion.sprintPosition * (sprintProgress * hip);
-        LocalRotationOffset *= Quaternion.Euler(motion.sprintRotation * (sprintProgress * hip));
-        ActiveModel.transform.localPosition = ActiveModel.neutralPosition + LocalPositionOffset;
-        ActiveModel.transform.localRotation = Quaternion.Euler(ActiveModel.neutralEuler) * LocalRotationOffset;
+        float clampedLean = Mathf.Clamp(lean, -1f, 1f);
+        CurrentLeanPosition = (clampedLean < 0f ? motion.leanHipPositionLeft * (-clampedLean) : motion.leanHipPositionRight * clampedLean) * hip;
+        CurrentLeanRoll = -clampedLean * Mathf.Lerp(motion.leanHipRoll, motion.leanAimRoll, ads);
+        Vector3 leanRot = new Vector3(0f, 0f, CurrentLeanRoll);
+
+        crouchProgress = Mathf.SmoothDamp(crouchProgress, Mathf.Clamp01(crouch), ref crouchVelocity, Mathf.Max(0.02f, motion.crouchDuration), Mathf.Infinity, dt);
+        sprintProgress = Mathf.SmoothDamp(sprintProgress, sprintPlaying ? 1f : 0f, ref sprintVelocity, Mathf.Max(0.02f, motion.sprintDuration * 0.55f), Mathf.Infinity, dt);
+
+        Vector3 inspectPos = Vector3.zero;
+        Vector3 inspectRot = Vector3.zero;
+        if (inspecting)
+        {
+            if (reloading || sprintPlaying || ads > 0.08f)
+            {
+                CancelInspect();
+            }
+            else
+            {
+                inspectTime += dt;
+                if (inspectTime >= InspectDuration)
+                {
+                    CancelInspect();
+                }
+                else
+                {
+                    float u = inspectTime / InspectDuration;
+                    float envelope = Mathf.Sin(Mathf.Clamp01(u / 0.18f) * Mathf.PI * 0.5f) *
+                                     Mathf.Sin(Mathf.Clamp01((1f - u) / 0.20f) * Mathf.PI * 0.5f);
+                    float sideBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.68f, u));
+                    Vector3 poseAPos = new Vector3(-0.042f, 0.036f, 0.022f);
+                    Vector3 poseARot = new Vector3(7f, -24f, 27f);
+                    Vector3 poseBPos = new Vector3(0.024f, 0.026f, 0.016f);
+                    Vector3 poseBRot = new Vector3(4f, 16f, -15f);
+                    inspectPos = Vector3.Lerp(poseAPos, poseBPos, sideBlend) * (envelope * hip);
+                    inspectRot = Vector3.Lerp(poseARot, poseBRot, sideBlend) * (envelope * hip);
+                }
+            }
+        }
+
+        LocalPositionOffset = smoothKickPosition + smoothMotionKickPosition + springPos + (sprintSpringPos * hip) +
+            swayPosition + breath + bob + CurrentLeanPosition + inspectPos +
+            motion.crouchPosition * (crouchProgress * hip) +
+            motion.sprintPosition * (sprintProgress * hip);
+        Vector3 proceduralEuler = smoothKickRotation + smoothMotionKickRotation + springRot + (sprintSpringRot * hip) +
+            swayRotation + breathRot + bobRot + leanRot + inspectRot +
+            motion.crouchRotation * (crouchProgress * hip) +
+            motion.sprintRotation * (sprintProgress * hip);
+        LocalRotationOffset = Quaternion.Euler(proceduralEuler);
+
+        Vector3 pivot = ActiveModel.proceduralPivot;
+        Quaternion totalRotation = Quaternion.Euler(ActiveModel.neutralEuler + ActiveModel.aimEuler * ads) * LocalRotationOffset;
+        ActiveModel.transform.localPosition = ActiveModel.neutralPosition + LocalPositionOffset + pivot - totalRotation * pivot;
+        ActiveModel.transform.localRotation = totalRotation;
         if (reloading)
         {
             reloadTime += dt;
@@ -237,22 +394,32 @@ public sealed class PvpWeaponRig : MonoBehaviour
     public void PlayShot(bool localOwner)
     {
         if (ActiveModel == null || ActiveDefinition == null) return;
+        CancelInspect();
         SetLocalOwner(localOwner);
         var d = ActiveDefinition;
+        bool suppressed = ActiveMuzzleId == 1;
+        float recoilScale = WeaponLoadoutRules.EffectiveRecoilMultiplier(ActiveMuzzleId);
         var hip = d.hipKick;
         var aim = d.aimKick;
-        kickPosition += Vector3.Lerp(RandomPosition(hip), RandomPosition(aim), ads);
-        kickRotation += Vector3.Lerp(RandomRotation(hip), RandomRotation(aim), ads);
+        kickPosition += Vector3.Lerp(RandomPosition(hip), RandomPosition(aim), ads) * recoilScale;
+        kickRotation += Vector3.Lerp(RandomRotation(hip), RandomRotation(aim), ads) * recoilScale;
+        // Apply an immediate first-frame impulse so fire kick renders on frame 0 without waiting up to 20ms for FixedUpdate.
+        var activeKick = ads > 0.5f ? aim : hip;
+        float impulseDt = Time.fixedDeltaTime;
+        smoothKickPosition = Vector3.Slerp(smoothKickPosition, kickPosition, activeKick.positionRoughness * impulseDt);
+        smoothKickRotation = Vector3.Slerp(smoothKickRotation, kickRotation, activeKick.rotationRoughness * impulseDt);
         springTime = 0f;
         springPositionProgress = springRotationProgress = 1f;
         springPositionVelocity = springRotationVelocity = 0f;
-        if (ActiveModel.muzzleEffects != null) foreach (var effect in ActiveModel.muzzleEffects)
+        var vfx = suppressed ? ActiveModel.suppressedMuzzleEffects : ActiveModel.muzzleEffects;
+        if (vfx != null) foreach (var effect in vfx)
             if (effect != null && effect.gameObject.activeInHierarchy) effect.Play(true);
         if (d.fireClip != null)
         {
-            shotAudio.pitch = Mathf.Max(0.1f, d.firePitch + Random.Range(-d.firePitchRandomness, d.firePitchRandomness));
-            shotAudio.maxDistance = d.audioMaxDistance;
-            shotAudio.PlayOneShot(d.fireClip, d.fireVolume);
+            float basePitch = d.firePitch + Random.Range(-d.firePitchRandomness, d.firePitchRandomness);
+            shotAudio.pitch = Mathf.Max(0.1f, suppressed ? basePitch * 1.18f : basePitch);
+            shotAudio.maxDistance = d.audioMaxDistance * WeaponLoadoutRules.EffectiveAudioDistanceMultiplier(ActiveMuzzleId);
+            shotAudio.PlayOneShot(d.fireClip, suppressed ? d.fireVolume * 0.62f : d.fireVolume);
         }
         PlayMechanical(ActiveModel.fireAnimation, 0f);
         if (d.fireCues != null && d.fireCues.Length > 0)
@@ -261,6 +428,16 @@ public sealed class PvpWeaponRig : MonoBehaviour
             StartCues(d.fireCues);
         }
         EjectCasing();
+    }
+
+    public void PlayToggleCue()
+    {
+        EnsureAudio();
+        if (ActiveDefinition != null && ActiveDefinition.equipCues != null && ActiveDefinition.equipCues.Length > 0 && ActiveDefinition.equipCues[0].clip != null)
+        {
+            actionAudio.pitch = 1.35f;
+            actionAudio.PlayOneShot(ActiveDefinition.equipCues[0].clip, 0.45f);
+        }
     }
 
     public void BeginReload(float duration) => BeginReload(duration, false);

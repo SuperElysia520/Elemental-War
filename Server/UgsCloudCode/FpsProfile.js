@@ -55,10 +55,34 @@ function validAppearance(value) {
     (value.outfitId !== 2 || !value.accessories);
 }
 function validLoadout(value) {
-  return fields(value, ["primaryWeaponId", "primarySightId", "sidearmSightId"]) &&
-    (value.primaryWeaponId === 0 || value.primaryWeaponId === 2) &&
-    integer(value.primarySightId, 5) &&
-    (value.sidearmSightId === 0 || value.sidearmSightId === 3);
+  const legacy = ["primaryWeaponId", "primarySightId", "sidearmSightId"];
+  const extended = fields(value, [...legacy, "weaponMods", "weaponPresets"]);
+  if (!extended && !fields(value, legacy)) return false;
+  if (!(value.primaryWeaponId === 0 || value.primaryWeaponId === 2) ||
+      !integer(value.primarySightId, 5) ||
+      !(value.sidearmSightId === 0 || value.sidearmSightId === 3)) return false;
+  if (!extended) return true;
+  const { weaponMods: mods, weaponPresets: presets } = value;
+  if (!integer(mods, 65599) || !integer(presets, 134217727)) return false;
+  if (mods === 0) return presets === 0;
+  if ((mods >> 16) !== 1 || (mods & 0xFFC0) !== 0) return false;
+  const active = (mods >> 4) & 3;
+  if (active > 2) return false;
+  for (let p = 0; p < 3; p++) {
+    const slotBits = (presets >> (9 * p)) & 0x1FF;
+    if (((slotBits >> 1) & 7) > 5) return false;
+  }
+  const current = (presets >> (9 * active)) & 0x1FF;
+  const expectedPrimary = (current & 1) !== 0 ? 2 : 0;
+  const expectedSight = (current >> 1) & 7;
+  const expectedSideSight = ((current >> 6) & 1) !== 0 ? 3 : 0;
+  return expectedPrimary === value.primaryWeaponId &&
+    expectedSight === value.primarySightId &&
+    expectedSideSight === value.sidearmSightId &&
+    ((current >> 4) & 1) === (mods & 1) &&
+    ((current >> 5) & 1) === ((mods >> 1) & 1) &&
+    ((current >> 7) & 1) === ((mods >> 2) & 1) &&
+    ((current >> 8) & 1) === ((mods >> 3) & 1);
 }
 function copy(value) { return JSON.parse(JSON.stringify(value)); }
 

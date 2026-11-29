@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace FPS.UI
 {
-    public enum LobbyPage { MainMenu, Home, Party, Rooms, CustomRoom, Customization, Profile, Settings, Wardrobe }
+    public enum LobbyPage { MainMenu, Home, Party, Rooms, CustomRoom, Customization, Profile, Settings, Wardrobe, Arsenal }
     public enum LobbyAction
     {
         Back, Multiplayer, Pve, CustomPvp, Character, Clothes, Loadout, Profile,
@@ -56,7 +56,9 @@ namespace FPS.UI
         private CharacterAppearanceData savedAppearance;
         private PvpLoadoutData savedLoadout;
         public CharacterAppearanceData SavedAppearance => savedAppearance;
+        public PvpLoadoutData SavedLoadout => savedLoadout;
         public void Dress(CharacterAppearanceData appearance) => Appearance = WardrobeItems.SameClothing(appearance,savedAppearance) ? savedAppearance : appearance.Sanitized();
+        public void Arm(PvpLoadoutData loadout) => Loadout = loadout.Sanitized();
         public bool IsDirty => !Appearance.Equals(savedAppearance) || !Loadout.Equals(savedLoadout);
         public void Load(PlayerProfileData profile)
         {

@@ -205,10 +205,12 @@ MonoBehaviour:
   respawnDelay: 3
   headHitboxRadius: 0.14
   headHitboxVerticalOffset: 0.06
-  bodyBloodImpactPrefab: {fileID: 1041181722733882, guid: 46cb51842826d77438ecf64a2ff442ae,
+  bodyBloodImpactPrefab: {fileID: 2058035180154977513, guid: 6f37b9a9ea8e0854d8fa7ea01d0b638a,
     type: 3}
-  headBloodImpactPrefab: {fileID: 1855497614338780, guid: 0e62d5b045839404282de40af048cf14,
+  headBloodImpactPrefab: {fileID: 2058035180154977513, guid: 6f37b9a9ea8e0854d8fa7ea01d0b638a,
     type: 3}
+  bodyBloodScale: 1
+  headshotBloodScale: 1.65
   bloodImpactLifetime: 3
   headshotReceivedSound: {fileID: 8300000, guid: 26a2f687958e22e4c99c40ae61695f5a,
     type: 3}

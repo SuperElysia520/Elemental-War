@@ -12,9 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8664050e965c47e7b57cdf583c43086b, type: 3}
   m_Name: AccountServiceSettings
   m_EditorClassIdentifier: 
-  backend: 1
+  backend: 0
   ugsEnvironment: development
   ugsProfileScript: FpsProfile
-  publicBaseUrl: 
+  publicBaseUrl: https://114.66.59.53:8443
+  certificateSha256: 675A5A9CB5898F86BD20148D9E73FE7931E0DF9BEB2309BEBB174973CB2A9F78
   serverBaseUrl: http://127.0.0.1:5080
   timeoutSeconds: 10

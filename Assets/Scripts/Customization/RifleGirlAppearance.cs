@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -37,6 +38,10 @@ public sealed class RifleGirlAppearance : MonoBehaviour
     private ShadowCastingMode[] originalShadowModes;
     private bool localFirstPerson;
     private Mesh[] privateFirstPersonMeshes;
+    private WardrobeGeometry cachedWardrobeGeometry;
+    private Dictionary<Mesh, Mesh> armMeshBySource;
+    private readonly Dictionary<SkinnedMeshRenderer, Mesh> swappedFirstPersonMeshes = new Dictionary<SkinnedMeshRenderer, Mesh>();
+    private readonly Dictionary<Renderer, ShadowCastingMode> swappedFirstPersonShadows = new Dictionary<Renderer, ShadowCastingMode>();
 
     public Animator CharacterAnimator => characterAnimator;
     public CharacterAppearanceData Current => currentAppearance;
@@ -50,6 +55,8 @@ public sealed class RifleGirlAppearance : MonoBehaviour
 
     public void Apply(CharacterAppearanceData data)
     {
+        // Restore third-person meshes/shadows before mutating outfit or wardrobe renderers.
+        RestoreFirstPersonVisuals();
         currentAppearance = data.Sanitized();
         if (usingWardrobe && currentAppearance.wardrobeItems == 0) wardrobe.Restore();
         SetExclusive(outfitRoots, currentAppearance.outfitId);
@@ -80,7 +87,7 @@ public sealed class RifleGirlAppearance : MonoBehaviour
         {
             if (wardrobe == null)
             {
-                var geometry = Resources.Load<WardrobeGeometry>("Customization/WardrobeGeometry");
+                var geometry = EnsureWardrobeGeometry();
                 if (geometry != null) wardrobe = new WardrobeRenderer(transform,outfitRoots,accessoryRoot,geometry);
             }
             wardrobe?.Apply(currentAppearance,clothMaterials,hairMaterials);
@@ -98,6 +105,25 @@ public sealed class RifleGirlAppearance : MonoBehaviour
         ApplyFirstPersonVisibility();
     }
 
+    private WardrobeGeometry EnsureWardrobeGeometry()
+    {
+        if (cachedWardrobeGeometry == null)
+            cachedWardrobeGeometry = Resources.Load<WardrobeGeometry>("Customization/WardrobeGeometry");
+        if (cachedWardrobeGeometry != null && armMeshBySource == null)
+        {
+            armMeshBySource = new Dictionary<Mesh, Mesh>();
+            if (cachedWardrobeGeometry.armMeshes != null)
+            {
+                foreach (var entry in cachedWardrobeGeometry.armMeshes)
+                {
+                    if (entry.source != null && !armMeshBySource.ContainsKey(entry.source))
+                        armMeshBySource.Add(entry.source, entry.arms);
+                }
+            }
+        }
+        return cachedWardrobeGeometry;
+    }
+
     private void CacheShadowModes()
     {
         int count = firstPersonHiddenRenderers != null ? firstPersonHiddenRenderers.Length : 0;
@@ -112,9 +138,28 @@ public sealed class RifleGirlAppearance : MonoBehaviour
         }
     }
 
+    private void RestoreFirstPersonVisuals()
+    {
+        foreach (var pair in swappedFirstPersonMeshes)
+        {
+            if (pair.Key != null)
+                pair.Key.sharedMesh = pair.Value;
+        }
+        swappedFirstPersonMeshes.Clear();
+
+        foreach (var pair in swappedFirstPersonShadows)
+        {
+            if (pair.Key != null)
+                pair.Key.shadowCastingMode = pair.Value;
+        }
+        swappedFirstPersonShadows.Clear();
+    }
+
     private void ApplyFirstPersonVisibility()
     {
         CacheShadowModes();
+        RestoreFirstPersonVisuals();
+
         for (int i = 0; i < originalShadowModes.Length; i++)
         {
             Renderer renderer = firstPersonHiddenRenderers[i];
@@ -126,23 +171,67 @@ public sealed class RifleGirlAppearance : MonoBehaviour
                     : originalShadowModes[i];
             }
         }
+
+        if (!localFirstPerson)
+        {
+            int bodyCount = firstPersonBodyRenderers != null ? firstPersonBodyRenderers.Length : 0;
+            for (int i = 0; i < bodyCount; i++)
+            {
+                SkinnedMeshRenderer body = firstPersonBodyRenderers[i];
+                if (body != null && thirdPersonBodyMeshes != null && i < thirdPersonBodyMeshes.Length &&
+                    privateFirstPersonMeshes != null && i < privateFirstPersonMeshes.Length &&
+                    body.sharedMesh == privateFirstPersonMeshes[i])
+                    body.sharedMesh = thirdPersonBodyMeshes[i];
+            }
+            return;
+        }
+
+        // Prefer arm-only shared meshes from WardrobeGeometry so local 1P keeps the player's
+        // exact sleeves, skin, and gloves on the same skeleton while preventing collar, neck,
+        // shoulder-cap, and chest clipping across all outfits, pitches, crouches, and leans.
+        EnsureWardrobeGeometry();
+        if (armMeshBySource != null && armMeshBySource.Count > 0)
+        {
+            foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer == null || IsWeaponRenderer(renderer.transform)) continue;
+                if (renderer.name == "WardrobeGloves") continue;
+
+                var skin = renderer as SkinnedMeshRenderer;
+                if (skin != null && skin.sharedMesh != null && armMeshBySource.TryGetValue(skin.sharedMesh, out Mesh armsMesh))
+                {
+                    if (armsMesh != null && armsMesh.triangles.Length > 0)
+                    {
+                        swappedFirstPersonMeshes[skin] = skin.sharedMesh;
+                        skin.sharedMesh = armsMesh;
+                    }
+                    else
+                    {
+                        // Sleeveless garment (e.g. Utility Vest): cast shadows only in 1P.
+                        swappedFirstPersonShadows[renderer] = renderer.shadowCastingMode;
+                        renderer.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+                    }
+                }
+                else
+                {
+                    swappedFirstPersonShadows[renderer] = renderer.shadowCastingMode;
+                    renderer.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+                }
+            }
+            return;
+        }
+
+        // Fallback if WardrobeGeometry is unavailable: use pre-baked head-masked body templates.
         int count = firstPersonBodyRenderers != null ? firstPersonBodyRenderers.Length : 0;
         if (privateFirstPersonMeshes == null) privateFirstPersonMeshes = new Mesh[count];
         for (int i = 0; i < count; i++)
         {
             SkinnedMeshRenderer body = firstPersonBodyRenderers[i];
             if (body == null || thirdPersonBodyMeshes == null || i >= thirdPersonBodyMeshes.Length) continue;
-            if (!localFirstPerson)
-            {
-                body.sharedMesh = thirdPersonBodyMeshes[i];
-                continue;
-            }
             if (!body.gameObject.activeInHierarchy) continue;
             if (firstPersonBodyTemplates == null || i >= firstPersonBodyTemplates.Length || firstPersonBodyTemplates[i] == null) continue;
             if (privateFirstPersonMeshes[i] == null)
             {
-                // 模板由编辑器按实际 Head 骨权重生成，避免运行时读取不可读 FBX。
-                // 每位本地玩家只替换同一 Renderer 的私有网格；远端仍用完整源网格。
                 privateFirstPersonMeshes[i] = Instantiate(firstPersonBodyTemplates[i]);
                 privateFirstPersonMeshes[i].name = body.name + "_LocalFirstPerson";
                 privateFirstPersonMeshes[i].hideFlags = HideFlags.DontSave;
@@ -151,7 +240,22 @@ public sealed class RifleGirlAppearance : MonoBehaviour
         }
     }
 
-    private void OnDestroy() => DisposeFirstPersonMeshes();
+    private static bool IsWeaponRenderer(Transform t)
+    {
+        while (t != null)
+        {
+            if (t.name == "FullBodyWeaponMount" || t.GetComponent<PvpWeaponModel>() != null)
+                return true;
+            t = t.parent;
+        }
+        return false;
+    }
+
+    private void OnDestroy()
+    {
+        RestoreFirstPersonVisuals();
+        DisposeFirstPersonMeshes();
+    }
 
     private void DisposeFirstPersonMeshes()
     {

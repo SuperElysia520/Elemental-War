@@ -30,6 +30,7 @@ namespace FPS.UI
         {
             foreach (var page in view.pages) page.ActionRequested += Execute;
             if (view.Wardrobe != null) { view.Wardrobe.Changed += Dress; view.Wardrobe.UndoRequested += UndoDress; }
+            if (view.Arsenal != null) { view.Arsenal.Changed += Arm; view.Arsenal.UndoRequested += UndoArm; }
             view.roomsView.JoinRequested += Join;
             view.customizationView.ChoiceRequested += ChangeChoice;
             foreach (var page in view.pages) if (page is ProfilePanelView profile)
@@ -67,7 +68,7 @@ namespace FPS.UI
                     draft.Load(account.Profile); draftMessage = ""; Model.Navigate(view.Wardrobe != null ? LobbyPage.Wardrobe : LobbyPage.Customization); break;
                 case LobbyAction.Loadout:
                     if (!CanEdit(out string reason)) { Message(reason); break; }
-                    draft.Load(account.Profile); draftMessage = ""; Model.Navigate(LobbyPage.Customization); break;
+                    draft.Load(account.Profile); draftMessage = ""; Model.Navigate(view.Arsenal != null ? LobbyPage.Arsenal : LobbyPage.Customization); break;
                 case LobbyAction.Profile:
                     Model.ShowProfileInformation = false; Model.ShowAvatarPicker = false;
                     Model.Navigate(LobbyPage.Profile);
@@ -131,7 +132,7 @@ namespace FPS.UI
             if (Model.Page == LobbyPage.Party) { LeaveParty(); return; }
             if (Model.Page == LobbyPage.CustomRoom) { custom.Close(); Model.Back(); return; }
             if (Model.Page == LobbyPage.Wardrobe && view.Wardrobe.CloseDetails()) return;
-            if ((Model.Page == LobbyPage.Customization || Model.Page == LobbyPage.Wardrobe) && draft.IsDirty)
+            if ((Model.Page == LobbyPage.Customization || Model.Page == LobbyPage.Wardrobe || Model.Page == LobbyPage.Arsenal) && draft.IsDirty)
             { Ask("尚有未保存的更改，是否放弃并返回？", () => { draft.Load(account.Profile); Model.Back(); }); return; }
             Model.Back();
         }
@@ -194,6 +195,16 @@ namespace FPS.UI
             if (disposed || modal || Busy || Model.Page != LobbyPage.Wardrobe) return;
             draft.Load(account.Profile); draftMessage = ""; Refresh();
         }
+        private void Arm(PvpLoadoutData loadout)
+        {
+            if (disposed || modal || Busy || Model.Page != LobbyPage.Arsenal || !CanEdit(out _)) return;
+            draft.Arm(loadout); draftMessage = ""; Refresh();
+        }
+        private void UndoArm()
+        {
+            if (disposed || modal || Busy || Model.Page != LobbyPage.Arsenal) return;
+            draft.Load(account.Profile); draftMessage = ""; Refresh();
+        }
         private void ChangeChoice(int choice, int direction)
         {
             if (disposed || modal || Busy || Model.Page != LobbyPage.Customization || (view.Wardrobe != null && choice < 6) || !CanEdit(out _)) return;
@@ -203,9 +214,14 @@ namespace FPS.UI
         {
             if (!CanEdit(out string reason)) { Message(reason); return; }
             bool dressing = Model.Page == LobbyPage.Wardrobe;
+            bool arming = Model.Page == LobbyPage.Arsenal;
             if (dressing && !account.Profile.appearance.Equals(draft.SavedAppearance))
             { draftMessage = "穿搭已在其他位置更新，请撤销试穿后重新选择。"; Refresh(); return; }
-            account.SaveProfile(dressing || view.Wardrobe == null ? draft.Appearance : account.Profile.appearance, dressing ? account.Profile.loadout : draft.Loadout, (ok, message) =>
+            if (arming && !account.Profile.loadout.Equals(draft.SavedLoadout))
+            { draftMessage = "武器配装已在其他位置更新，请重置更改后重新选择。"; Refresh(); return; }
+            var saveAppearance = dressing || (view.Wardrobe == null && !arming) ? draft.Appearance : account.Profile.appearance;
+            var saveLoadout = arming || !dressing ? draft.Loadout : account.Profile.loadout;
+            account.SaveProfile(saveAppearance, saveLoadout, (ok, message) =>
             {
                 if (disposed) return;
                 if (ok) draft.Load(account.Profile);
@@ -226,7 +242,7 @@ namespace FPS.UI
         {
             if (disposed) return;
             // Remote/profile notifications must not overwrite a draft the player is still editing.
-            if ((Model.Page != LobbyPage.Customization && Model.Page != LobbyPage.Wardrobe) || !draft.IsDirty) draft.Load(profile);
+            if ((Model.Page != LobbyPage.Customization && Model.Page != LobbyPage.Wardrobe && Model.Page != LobbyPage.Arsenal) || !draft.IsDirty) draft.Load(profile);
             AccountChanged();
         }
         private void AccountChanged()
@@ -282,6 +298,11 @@ namespace FPS.UI
                 bool editable = CanEdit(out string reason);
                 view.Wardrobe.RenderDraft(draft,account.Profile,view.unifiedEnvironment,editable ? draftMessage : reason,editable,Busy || modal);
             }
+            if (Model.Page == LobbyPage.Arsenal && view.Arsenal != null)
+            {
+                bool editable = CanEdit(out string reason);
+                view.Arsenal.RenderDraft(draft, account.Profile, view.unifiedEnvironment, editable ? draftMessage : reason, editable, Busy || modal);
+            }
             if (Model.Page == LobbyPage.Customization)
             {
                 bool editable = CanEdit(out string reason);
@@ -309,6 +330,7 @@ namespace FPS.UI
             disposed = true; confirmed = null;
             foreach (var page in view.pages) page.ActionRequested -= Execute;
             if (view.Wardrobe != null) { view.Wardrobe.Changed -= Dress; view.Wardrobe.UndoRequested -= UndoDress; }
+            if (view.Arsenal != null) { view.Arsenal.Changed -= Arm; view.Arsenal.UndoRequested -= UndoArm; }
             view.roomsView.JoinRequested -= Join; view.customizationView.ChoiceRequested -= ChangeChoice;
             foreach (var page in view.pages) if (page is ProfilePanelView profile)
             { profile.AvatarRequested -= SaveAvatar; profile.PersonalRequested -= SavePersonal; }

@@ -18,12 +18,13 @@ namespace FPS.Settings
         public float master = 78, music = 62, uiSfx = 70;
         public bool mute;
         public float sens = 1, ads = 0.85f;
-        public int aimMode, sprintMode, crouchMode;
+        public int aimMode, sprintMode, crouchMode, leanMode;
         public string kb_forward = "<Keyboard>/w", kb_back = "<Keyboard>/s";
         public string kb_left = "<Keyboard>/a", kb_right = "<Keyboard>/d";
         public string kb_jump = "<Keyboard>/space", kb_crouch = "<Keyboard>/leftCtrl", kb_sprint = "<Keyboard>/leftShift";
+        public string kb_leanLeft = "<Keyboard>/q", kb_leanRight = "<Keyboard>/e";
         public string kb_fire = "<Mouse>/leftButton", kb_aim = "<Mouse>/rightButton";
-        public string kb_reload = "<Keyboard>/r", kb_switch = "<Keyboard>/q";
+        public string kb_reload = "<Keyboard>/r";
         public int x_style = 3, x_color;
         public float x_len = 7, x_gap = 4, x_thick = 2;
         public bool x_dot = true, x_outline = true, x_dynamic = true;
@@ -54,7 +55,7 @@ namespace FPS.Settings
             quality = Mathf.Clamp(quality, 0, Mathf.Max(0, QualitySettings.names.Length - 1));
             master = Clamp(master, 0, 100, 78); music = Clamp(music, 0, 100, 62); uiSfx = Clamp(uiSfx, 0, 100, 70);
             sens = Clamp(sens, 0.1f, 5, 1); ads = Clamp(ads, 0.1f, 2, 0.85f);
-            aimMode = Mathf.Clamp(aimMode, 0, 1); sprintMode = Mathf.Clamp(sprintMode, 0, 1); crouchMode = Mathf.Clamp(crouchMode, 0, 1);
+            aimMode = Mathf.Clamp(aimMode, 0, 1); sprintMode = Mathf.Clamp(sprintMode, 0, 1); crouchMode = Mathf.Clamp(crouchMode, 0, 1); leanMode = Mathf.Clamp(leanMode, 0, 1);
             x_style = Mathf.Clamp(x_style, 0, 3); x_color = Mathf.Clamp(x_color, 0, 4);
             x_len = Clamp(x_len, 2, 20, 7); x_gap = Clamp(x_gap, 0, 16, 4); x_thick = Clamp(x_thick, 1, 6, 2);
             var used = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -126,6 +127,7 @@ namespace FPS.Settings
             new SettingDefinition(2,1,"aimMode","瞄准模式","AIM MODE",SettingKind.Segment,new[]{"按住","切换"}),
             new SettingDefinition(2,1,"sprintMode","疾跑模式","SPRINT MODE",SettingKind.Segment,new[]{"按住","切换"}),
             new SettingDefinition(2,1,"crouchMode","蹲下模式","CROUCH MODE",SettingKind.Segment,new[]{"按住","切换"}),
+            new SettingDefinition(2,1,"leanMode","探头模式","LEAN MODE",SettingKind.Segment,new[]{"按住","切换"}),
             new SettingDefinition(3,0,"kb_forward","前进","FORWARD",SettingKind.Key),
             new SettingDefinition(3,0,"kb_back","后退","BACK",SettingKind.Key),
             new SettingDefinition(3,0,"kb_left","左移","STRAFE LEFT",SettingKind.Key),
@@ -133,10 +135,11 @@ namespace FPS.Settings
             new SettingDefinition(3,0,"kb_jump","跳跃","JUMP",SettingKind.Key),
             new SettingDefinition(3,0,"kb_crouch","蹲下","CROUCH",SettingKind.Key),
             new SettingDefinition(3,0,"kb_sprint","疾跑","SPRINT",SettingKind.Key),
+            new SettingDefinition(3,0,"kb_leanLeft","向左探头","LEAN LEFT",SettingKind.Key),
+            new SettingDefinition(3,0,"kb_leanRight","向右探头","LEAN RIGHT",SettingKind.Key),
             new SettingDefinition(3,1,"kb_fire","开火","FIRE",SettingKind.Key),
             new SettingDefinition(3,1,"kb_aim","瞄准","AIM",SettingKind.Key),
             new SettingDefinition(3,1,"kb_reload","换弹","RELOAD",SettingKind.Key),
-            new SettingDefinition(3,1,"kb_switch","切换武器","SWITCH WEAPON",SettingKind.Key,hint:"PVP 主、副武器切换；数字 1 / 2 与滚轮仍可用。"),
             new SettingDefinition(4,0,"x_style","准心样式","STYLE",SettingKind.Segment,new[]{"十字","点","圆环","十字+点"}),
             new SettingDefinition(4,0,"x_color","准心颜色","COLOR",SettingKind.Select,new[]{"青色","白色","品红","荧光绿","琥珀"}),
             new SettingDefinition(4,0,"x_len","准心长度","LENGTH",SettingKind.Slider,min:2,max:20,unit:"px"),

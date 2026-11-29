@@ -895,10 +895,14 @@ public class PlayerController : SingleMonoBase<PlayerController>
             hitPoint = nearestHeadPoint;
         }
 
-        if (victim == null || victim == shooter || victim.Team == shooter.Team)
+        if (victim == null || victim == shooter ||
+            shooter.Team == LobbyTeam.None || victim.Team == LobbyTeam.None ||
+            victim.Team == shooter.Team || victim.IsDead.Value)
             return;
 
-        victim.ShowPredictedHitFeedback(hitPoint, shotDirection, isHeadshot);
+        float predictedDamage = weapon.damage * (isHeadshot ? weapon.headDamageMultiplier : 1f);
+        if (predictedDamage > 0f)
+            victim.ShowPredictedHitFeedback(hitPoint, shotDirection, isHeadshot, predictedDamage);
     }
 
     private void TryReload()

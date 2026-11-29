@@ -177,7 +177,19 @@ MonoBehaviour:
     walkRotationFrequency: {x: 2, y: 0, z: 1}
     sprintPosition: {x: -0.05, y: -0.08, z: -0.04}
     sprintRotation: {x: 12.4, y: -15.52, z: 41.6}
-    sprintDuration: 0.25
+    sprintDuration: 0.24
+    crouchPosition: {x: 0, y: 0, z: -0.04}
+    crouchRotation: {x: 0, y: 0, z: 11.49}
+    crouchDuration: 0.12
+    leanHipPositionLeft: {x: -0.04, y: -0.02, z: 0.02}
+    leanHipPositionRight: {x: 0.05, y: -0.03, z: 0.03}
+    leanHipRoll: 10
+    leanAimRoll: 6
+    jumpKickPosition: {x: 0, y: -0.025, z: 0}
+    jumpKickRotation: {x: 2.5, y: 0, z: 0}
+    landKickPosition: {x: 0, y: -0.08, z: 0}
+    landKickRotation: {x: 3.8, y: 0, z: 0}
+    motionKickRoughness: 5
   cameraRecoil: 5
   horizontalRecoil: 0.7
   verticalRecoil: 0.1

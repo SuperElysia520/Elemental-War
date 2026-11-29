@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>绑定用户制作的 GamePanel，并补充退出对局入口。</summary>
+/// <summary>绑定用户制作的 GamePanel，补充退出对局入口与蓝白黄双槽战术武器 HUD。</summary>
 [DisallowMultipleComponent]
 public class PvpGameHudUI : MonoBehaviour
 {
@@ -28,10 +28,12 @@ public class PvpGameHudUI : MonoBehaviour
     private Text m_TotalKillCount;
     private Image m_SelfHealthBar;
     private Text m_SelfHealthNumber;
+    private GameObject m_LegacyWeaponPanelRoot;
     private Text m_RemainingBullets;
     private Text m_ScopeDescription;
     private Text m_WeaponName;
     private Image m_WeaponIcon;
+    private PvpTacticalWeaponHudView m_TacticalWeaponHud;
     private PvpPlayerCombat m_LocalPlayer;
     private int m_LastDisplayedBullets = -1;
     private float m_NextRosterRefreshTime;
@@ -40,6 +42,8 @@ public class PvpGameHudUI : MonoBehaviour
     private int m_LastSettlementSeconds = -1;
     private LobbyTeam m_LastSettlementWinner;
     private bool m_LastSettlementUnavailable;
+
+    public PvpTacticalWeaponHudView TacticalWeaponHud => m_TacticalWeaponHud;
 
     public static void AttachTo(GameObject gamePanel)
     {
@@ -64,7 +68,8 @@ public class PvpGameHudUI : MonoBehaviour
         m_RedKillCount = GetText("ScoringPanel/RedProgressBar/KillCount");
         m_SelfHealthBar = GetImage("SelfHealthBarPanel/Health");
         m_SelfHealthNumber = GetText("SelfHealthBarPanel/HealthNumber");
-        // WeaponPanel 是用户自行制作的可选面板；这里只按节点名读取，不创建或改动布局。
+        Transform weaponPanel = transform.Find("WeaponPanel");
+        m_LegacyWeaponPanelRoot = weaponPanel != null ? weaponPanel.gameObject : null;
         m_RemainingBullets = GetText("WeaponPanel/RemainingBullets");
         m_ScopeDescription = GetText("WeaponPanel/ScopeMagnification");
         m_WeaponIcon = GetImage("WeaponPanel/WeaponIcon");
@@ -87,6 +92,34 @@ public class PvpGameHudUI : MonoBehaviour
         HideAllTeammateRows();
         CreateLeaveMatchButton();
         CreateSettlementText();
+        CreateTacticalWeaponHud();
+    }
+
+    private void OnEnable()
+    {
+        if (m_TacticalWeaponHud != null && m_LocalPlayer != null && !m_LocalPlayer.IsDead.Value)
+            m_TacticalWeaponHud.gameObject.SetActive(true);
+    }
+
+    private void OnDisable()
+    {
+        if (m_TacticalWeaponHud != null)
+            m_TacticalWeaponHud.gameObject.SetActive(false);
+    }
+
+    private void OnDestroy()
+    {
+        if (m_TacticalWeaponHud != null)
+            Destroy(m_TacticalWeaponHud.gameObject);
+    }
+
+    private void CreateTacticalWeaponHud()
+    {
+        var prefab = Resources.Load<PvpTacticalWeaponHudView>("UI/PvpTacticalWeaponHud");
+        if (prefab == null) return;
+        m_TacticalWeaponHud = Instantiate(prefab);
+        m_TacticalWeaponHud.name = "PvpTacticalWeaponHud";
+        m_TacticalWeaponHud.gameObject.SetActive(false);
     }
 
     private void Update()
@@ -326,24 +359,46 @@ public class PvpGameHudUI : MonoBehaviour
 
     private void UpdateRemainingBullets()
     {
-        if (m_RemainingBullets == null || m_LocalPlayer == null)
+        if (m_LocalPlayer == null)
+        {
+            if (m_TacticalWeaponHud != null && m_TacticalWeaponHud.gameObject.activeSelf)
+                m_TacticalWeaponHud.gameObject.SetActive(false);
             return;
+        }
 
         var loadout = m_LocalPlayer.GetComponent<PvpLoadoutCombat>();
         if (loadout != null)
         {
-            string text = loadout.IsReloading ? "换弹中" : loadout.CurrentAmmo + " / " + loadout.ReserveAmmo;
-            if (m_RemainingBullets.text != text) m_RemainingBullets.text = text;
             var rig = m_LocalPlayer.GetComponent<PvpWeaponRig>();
+            var body = m_LocalPlayer.GetComponent<PvpFullBodyController>();
+            if (m_TacticalWeaponHud != null)
+            {
+                if (m_LegacyWeaponPanelRoot != null && m_LegacyWeaponPanelRoot.activeSelf)
+                    m_LegacyWeaponPanelRoot.SetActive(false);
+                bool showHud = isActiveAndEnabled && gameObject.activeInHierarchy && !m_LocalPlayer.IsDead.Value;
+                if (m_TacticalWeaponHud.gameObject.activeSelf != showHud)
+                    m_TacticalWeaponHud.gameObject.SetActive(showHud);
+                if (showHud)
+                    m_TacticalWeaponHud.Refresh(loadout, rig, body);
+                return;
+            }
+
+            if (m_RemainingBullets == null) return;
             var definition = loadout.ActiveDefinition;
+            int ammo = loadout.CurrentAmmo;
+            int cap = definition != null ? definition.magazineCapacity : ammo;
+            string ammoText = definition != null && ammo > cap ? cap + "+1" : ammo.ToString();
+            string text = loadout.IsReloading ? "换弹中" : ammoText + " / " + loadout.ReserveAmmo;
+            if (m_RemainingBullets.text != text) m_RemainingBullets.text = text;
             if (m_ScopeDescription != null && definition != null && rig != null)
             {
                 var sight = definition.GetSight(rig.ActiveSightId);
-                m_ScopeDescription.text = sight != null ? sight.displayName : "铁瞄";
+                string desc = sight != null ? sight.displayName : "机瞄";
+                if (definition.selectiveFire) desc += loadout.IsAutomatic ? " · 全自动" : " · 单发";
+                m_ScopeDescription.text = desc;
             }
             if (m_WeaponIcon != null && m_WeaponName == null)
             {
-                // The authored panel has a fixed AK silhouette. Use the actual equipped name in its existing rectangle.
                 m_WeaponIcon.enabled = false;
                 var labelObject = new GameObject("EquippedWeaponName", typeof(RectTransform), typeof(Text));
                 labelObject.transform.SetParent(m_WeaponIcon.transform, false);
@@ -361,6 +416,12 @@ public class PvpGameHudUI : MonoBehaviour
                 m_WeaponName.text = definition.weaponId == 0 ? "突击步枪" : definition.weaponId == 1 ? "手枪" : "狙击枪";
             return;
         }
+
+        if (m_TacticalWeaponHud != null && m_TacticalWeaponHud.gameObject.activeSelf)
+            m_TacticalWeaponHud.gameObject.SetActive(false);
+        if (m_LegacyWeaponPanelRoot != null && !m_LegacyWeaponPanelRoot.activeSelf)
+            m_LegacyWeaponPanelRoot.SetActive(true);
+        if (m_RemainingBullets == null) return;
 
         PlayerNetworkSync networkSync = m_LocalPlayer.GetComponent<PlayerNetworkSync>();
         PlayerWeapon weapon = networkSync != null && networkSync.playerModel != null

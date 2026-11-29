@@ -203,6 +203,33 @@ test("a legacy outfit can save independent garments and item colors", async () =
   }
 });
 
+test("a legacy loadout can save weapon attachments and three presets", async () => {
+  const h = harness();
+  const request = save();
+  const preset0 = 0 | (4 << 1) | (1 << 4) | (1 << 5) | (1 << 6) | (0 << 7) | (1 << 8);
+  const preset1 = 1 | (5 << 1) | (1 << 4) | (0 << 5) | (1 << 6) | (0 << 7) | (0 << 8);
+  const preset2 = 0 | (1 << 1) | (0 << 4) | (1 << 5) | (0 << 6) | (1 << 7) | (0 << 8);
+  request.loadout = {
+    primaryWeaponId: 2,
+    primarySightId: 5,
+    sidearmSightId: 3,
+    weaponMods: 65536 | 1 | (1 << 4),
+    weaponPresets: preset0 | (preset1 << 9) | (preset2 << 18)
+  };
+  assert.equal((await h.run(request)).ok, true);
+  const loaded = await h.run({ operation: "load" });
+  assert.deepEqual(loaded.profile.loadout, request.loadout);
+  for (const invalid of [
+    { weaponMods: 1 },
+    { weaponMods: 0, weaponPresets: 5 },
+    { weaponMods: 65536 | (3 << 4) },
+    { weaponMods: 65536 | 2 }
+  ]) {
+    const rejected = await h.run({ ...request, revision: 1, loadout: { ...request.loadout, ...invalid } });
+    assert.equal(rejected.code, "invalid_profile");
+  }
+});
+
 test("first save creates revision 1 without a fictional writeLock", async () => {
   const h = harness();
   const request = save();

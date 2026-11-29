@@ -2954,6 +2954,8 @@ MonoBehaviour:
     hairColorId: 0
     hat: 1
     accessories: 1
+    wardrobeItems: 0
+    wardrobeColors: 0
 --- !u!1 &2932556506184687677
 GameObject:
   m_ObjectHideFlags: 0

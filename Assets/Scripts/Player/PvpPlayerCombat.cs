@@ -13,20 +13,32 @@ public class PvpPlayerCombat : NetworkBehaviour
 {
     private const float ShotOriginProbeRadius = 0.02f;
     private static readonly Collider[] ShotOriginOverlapBuffer = new Collider[32];
-    private const float PredictedImpactMatchDistance = 0.3f;
-    private const float PredictedImpactLifetime = 0.75f;
+    private const float PredictedImpactLifetime = 3.5f;
+    private const float PendingDamageLifetime = 2.5f;
 
     private struct PredictedImpact
     {
         public ulong TargetNetworkObjectId;
-        public Vector3 HitPoint;
-        public bool IsHeadshot;
         public float ExpiresAt;
     }
 
-    // 仅存在于各客户端进程：射手先显示血花，服务器确认到达后在射手端消除重复特效。
+    private struct PendingPredictedDamage
+    {
+        public float Amount;
+        public float ExpiresAt;
+    }
+
+    // 仅存在于各客户端进程：射手先显示血花与受击，服务器高延迟回包到达后按目标 FIFO 消除重复表现。
     private static readonly List<PredictedImpact> PredictedImpacts =
         new List<PredictedImpact>(16);
+    private static GameObject s_FallbackBloodImpactPrefab;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        PredictedImpacts.Clear();
+        s_FallbackBloodImpactPrefab = null;
+    }
 
     [Tooltip("PVP 最大生命值")]
     public float maxHealth = 100f;
@@ -47,6 +59,14 @@ public class PvpPlayerCombat : NetworkBehaviour
 
     [Tooltip("爆头时在真实命中点生成的较大红色血花")]
     public GameObject headBloodImpactPrefab;
+
+    [Min(0.1f)]
+    [Tooltip("普通身体命中时的血液特效缩放倍率")]
+    public float bodyBloodScale = 1f;
+
+    [Min(0.1f)]
+    [Tooltip("爆头命中时的血液特效缩放倍率")]
+    public float headshotBloodScale = 1.65f;
 
     [Tooltip("血花自动销毁时间")]
     public float bloodImpactLifetime = 3f;
@@ -112,7 +132,24 @@ public class PvpPlayerCombat : NetworkBehaviour
     private bool[] m_ColliderEnabledStates;
     private Coroutine m_RespawnCoroutine;
     private bool m_IsPvpSession;
+    private bool m_LastFallForward;
+    private bool m_PredictedDeadVisual;
+    private readonly List<PendingPredictedDamage> m_PendingDamages = new List<PendingPredictedDamage>(8);
     private AudioSource m_LocalHeadshotAudioSource;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private bool m_ValidationForceClientPrediction;
+    internal void SetValidationForceClientPrediction(bool value) => m_ValidationForceClientPrediction = value;
+    internal void SimulateValidationHitFeedbackRpc(Vector3 hitPoint, Vector3 shotDirection, bool isHeadshot)
+        => ProcessHitFeedbackPresentation(hitPoint, shotDirection, isHeadshot);
+    internal int TotalSpawnedBloodCount { get; private set; }
+    internal float LastSpawnedBloodScale { get; private set; }
+    private bool EffectiveIsVictimOwner => IsOwner && !m_ValidationForceClientPrediction;
+    private bool UseClientDeathPrediction => (!IsServer || m_ValidationForceClientPrediction) && !EffectiveIsVictimOwner;
+#else
+    private bool EffectiveIsVictimOwner => IsOwner;
+    private bool UseClientDeathPrediction => !IsServer && !IsOwner;
+#endif
 
     public LobbyTeam Team => (LobbyTeam)TeamValue.Value;
     public int TeamNumber => TeamNumberValue.Value;
@@ -166,6 +203,7 @@ public class PvpPlayerCombat : NetworkBehaviour
         CaptureVisualAndColliderStates();
 
         IsDead.OnValueChanged += HandleDeadChanged;
+        CurrentHealth.OnValueChanged += HandleHealthChanged;
         if (lobby != null)
             lobby.OnChanged += HandleMatchStateChanged;
 
@@ -173,6 +211,7 @@ public class PvpPlayerCombat : NetworkBehaviour
         {
             CurrentHealth.Value = maxHealth;
             IsDead.Value = false;
+            m_LastFallForward = false;
             RespawnAtServerTime.Value = 0d;
             Kills.Value = 0;
             Deaths.Value = 0;
@@ -187,12 +226,29 @@ public class PvpPlayerCombat : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         IsDead.OnValueChanged -= HandleDeadChanged;
+        CurrentHealth.OnValueChanged -= HandleHealthChanged;
+        m_PendingDamages.Clear();
+        m_PredictedDeadVisual = false;
         LobbyState lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
         if (lobby != null)
             lobby.OnChanged -= HandleMatchStateChanged;
 
         if (m_RespawnCoroutine != null)
             StopCoroutine(m_RespawnCoroutine);
+    }
+
+    private void Update()
+    {
+        if (!m_PredictedDeadVisual || IsDead.Value)
+            return;
+        if (GetTotalPendingDamage() <= 0f)
+        {
+            m_PredictedDeadVisual = false;
+            var fullBody = GetComponent<PvpFullBodyController>();
+            if (fullBody != null) fullBody.SetDeadState(false, false);
+            var weaponRig = GetComponent<PvpWeaponRig>();
+            if (weaponRig != null) weaponRig.SetVisible(true);
+        }
     }
 
     /// <summary>由 PlayerNetworkSync 的 ServerRpc 调用，在服务器上重新判定一发射线。</summary>
@@ -440,6 +496,7 @@ public class PvpPlayerCombat : NetworkBehaviour
         if (CurrentHealth.Value > 0f)
             return;
 
+        m_LastFallForward = shotDirection.sqrMagnitude > 0.0001f && Vector3.Dot(transform.forward, shotDirection) >= 0f;
         IsDead.Value = true;
         RespawnAtServerTime.Value = NetworkManager.Singleton.ServerTime.Time + respawnDelay;
         Deaths.Value++;
@@ -463,11 +520,26 @@ public class PvpPlayerCombat : NetworkBehaviour
     [ClientRpc]
     private void ShowHitFeedbackClientRpc(Vector3 hitPoint, Vector3 shotDirection, bool isHeadshot)
     {
-        if (!ConsumePredictedImpact(hitPoint, isHeadshot))
+        ProcessHitFeedbackPresentation(hitPoint, shotDirection, isHeadshot);
+    }
+
+    private void ProcessHitFeedbackPresentation(Vector3 hitPoint, Vector3 shotDirection, bool isHeadshot)
+    {
+        bool wasPredicted = ConsumePredictedImpact();
+        if (!wasPredicted)
             SpawnBloodImpact(hitPoint, shotDirection, isHeadshot);
 
+        m_LastFallForward = shotDirection.sqrMagnitude > 0.0001f && Vector3.Dot(transform.forward, shotDirection) >= 0f;
+        if (!IsDead.Value && !m_PredictedDeadVisual && (!wasPredicted || EffectiveIsVictimOwner))
+        {
+            bool upperHit = isHeadshot || (hitPoint.y - transform.position.y) >= 0.9f;
+            var fullBody = GetComponent<PvpFullBodyController>();
+            if (fullBody != null)
+                fullBody.PlayHitReaction(upperHit, shotDirection);
+        }
+
         // 被爆头反馈只给受害玩家本人播放；血花仍由此 RPC 在所有客户端生成。
-        if (isHeadshot && IsOwner && headshotReceivedSound != null)
+        if (isHeadshot && EffectiveIsVictimOwner && headshotReceivedSound != null)
         {
             if (m_LocalHeadshotAudioSource == null)
             {
@@ -481,11 +553,15 @@ public class PvpPlayerCombat : NetworkBehaviour
     }
 
     /// <summary>
-    /// 射手客户端即时显示预测血花；不修改任何 NetworkVariable，也不会触发死亡或计分。
+    /// 射手客户端即时显示预测血花、受击硬直与致死击倒表现；不修改任何 NetworkVariable。
     /// </summary>
-    public void ShowPredictedHitFeedback(Vector3 hitPoint, Vector3 shotDirection, bool isHeadshot)
+    public void ShowPredictedHitFeedback(Vector3 hitPoint, Vector3 shotDirection, bool isHeadshot, float predictedDamage = 0f)
     {
-        if (!IsSpawned || !m_IsPvpSession || IsDead.Value)
+        if (!IsSpawned || !m_IsPvpSession || IsDead.Value || m_PredictedDeadVisual || predictedDamage < 0f)
+            return;
+
+        LobbyState lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
+        if (lobby != null && lobby.IsPvpMatchOver)
             return;
 
         CleanupExpiredPredictedImpacts();
@@ -493,50 +569,180 @@ public class PvpPlayerCombat : NetworkBehaviour
         PredictedImpacts.Add(new PredictedImpact
         {
             TargetNetworkObjectId = NetworkObjectId,
-            HitPoint = hitPoint,
-            IsHeadshot = isHeadshot,
             ExpiresAt = Time.unscaledTime + PredictedImpactLifetime,
         });
+
+        m_LastFallForward = shotDirection.sqrMagnitude > 0.0001f && Vector3.Dot(transform.forward, shotDirection) >= 0f;
+        if (UseClientDeathPrediction && predictedDamage > 0f)
+        {
+            m_PendingDamages.Add(new PendingPredictedDamage
+            {
+                Amount = predictedDamage,
+                ExpiresAt = Time.unscaledTime + PendingDamageLifetime,
+            });
+            if (CurrentHealth.Value - GetTotalPendingDamage() <= 0.01f)
+            {
+                m_PredictedDeadVisual = true;
+                var weaponRig = GetComponent<PvpWeaponRig>();
+                if (weaponRig != null) weaponRig.SetVisible(false);
+                var fullBody = GetComponent<PvpFullBodyController>();
+                if (fullBody != null) fullBody.SetDeadState(true, m_LastFallForward);
+                return;
+            }
+        }
+
+        if (!EffectiveIsVictimOwner)
+        {
+            bool upperHit = isHeadshot || (hitPoint.y - transform.position.y) >= 0.9f;
+            var fullBody = GetComponent<PvpFullBodyController>();
+            if (fullBody != null)
+                fullBody.PlayHitReaction(upperHit, shotDirection);
+        }
     }
 
     private void SpawnBloodImpact(Vector3 hitPoint, Vector3 shotDirection, bool isHeadshot)
     {
-        GameObject bloodPrefab = isHeadshot ? headBloodImpactPrefab : bodyBloodImpactPrefab;
+        if (ShouldSuppressLocalFirstPersonBlood())
+            return;
+
+        float scale = isHeadshot ? Mathf.Max(0.1f, headshotBloodScale) : Mathf.Max(0.1f, bodyBloodScale);
+        GameObject bloodPrefab = ResolveBloodImpactPrefab(isHeadshot);
         if (bloodPrefab != null)
         {
             Quaternion rotation = shotDirection.sqrMagnitude > 0.000001f
                 ? Quaternion.LookRotation(-shotDirection.normalized)
                 : Quaternion.identity;
             GameObject bloodImpact = Instantiate(bloodPrefab, hitPoint, rotation);
+            if (!Mathf.Approximately(scale, 1f))
+                bloodImpact.transform.localScale *= scale;
+
+            ParticleSystem[] particleSystems = bloodImpact.GetComponentsInChildren<ParticleSystem>(true);
+            for (int i = 0; i < particleSystems.Length; i++)
+            {
+                ParticleSystem ps = particleSystems[i];
+                if (ps == null)
+                    continue;
+                ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                ps.Play(false);
+            }
+
             Destroy(bloodImpact, Mathf.Max(0.1f, bloodImpactLifetime));
         }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        LastSpawnedBloodScale = scale;
+        TotalSpawnedBloodCount++;
+#endif
     }
 
-    private bool ConsumePredictedImpact(Vector3 hitPoint, bool isHeadshot)
+    private GameObject ResolveBloodImpactPrefab(bool isHeadshot)
+    {
+        GameObject prefab = isHeadshot
+            ? (headBloodImpactPrefab != null ? headBloodImpactPrefab : bodyBloodImpactPrefab)
+            : (bodyBloodImpactPrefab != null ? bodyBloodImpactPrefab : headBloodImpactPrefab);
+        if (prefab != null)
+            return prefab;
+
+        if (s_FallbackBloodImpactPrefab == null)
+            s_FallbackBloodImpactPrefab = Resources.Load<GameObject>("PvpWeapons/Effects/BloodImpact");
+        return s_FallbackBloodImpactPrefab;
+    }
+
+    private bool ShouldSuppressLocalFirstPersonBlood()
+    {
+        if (Application.isBatchMode)
+            return true;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (m_ValidationForceClientPrediction)
+            return false;
+#endif
+
+        var fullBody = GetComponent<PvpFullBodyController>();
+        if (fullBody != null)
+        {
+            if (PvpFullBodyController.LocalPlayer != fullBody)
+                return false;
+            var appearance = GetComponentInChildren<RifleGirlAppearance>(true);
+            return appearance == null || appearance.IsLocalFirstPerson || !IsDead.Value;
+        }
+
+        if (PlayerController.instance != null && PlayerController.instance.enabled && m_NetworkSync != null)
+            return PlayerController.instance.currentPlayerModel == m_NetworkSync.playerModel && !IsDead.Value;
+
+        return EffectiveIsVictimOwner && NetworkObject != null && NetworkObject.IsPlayerObject && !IsDead.Value;
+    }
+
+    private bool ConsumePredictedImpact()
     {
         float now = Time.unscaledTime;
-        float maxSqrDistance = PredictedImpactMatchDistance * PredictedImpactMatchDistance;
+        int oldestIndex = -1;
         for (int i = PredictedImpacts.Count - 1; i >= 0; i--)
         {
             PredictedImpact predicted = PredictedImpacts[i];
             if (predicted.ExpiresAt < now)
             {
                 PredictedImpacts.RemoveAt(i);
+                if (oldestIndex > i) oldestIndex--;
                 continue;
             }
-
-            if (predicted.TargetNetworkObjectId != NetworkObjectId ||
-                predicted.IsHeadshot != isHeadshot ||
-                (predicted.HitPoint - hitPoint).sqrMagnitude > maxSqrDistance)
-            {
-                continue;
-            }
-
-            PredictedImpacts.RemoveAt(i);
+            if (predicted.TargetNetworkObjectId == NetworkObjectId)
+                oldestIndex = i;
+        }
+        if (oldestIndex >= 0 && oldestIndex < PredictedImpacts.Count)
+        {
+            PredictedImpacts.RemoveAt(oldestIndex);
             return true;
         }
-
         return false;
+    }
+
+    private float GetTotalPendingDamage()
+    {
+        float now = Time.unscaledTime;
+        float sum = 0f;
+        for (int i = m_PendingDamages.Count - 1; i >= 0; i--)
+        {
+            if (m_PendingDamages[i].ExpiresAt < now)
+            {
+                m_PendingDamages.RemoveAt(i);
+                continue;
+            }
+            sum += m_PendingDamages[i].Amount;
+        }
+        return sum;
+    }
+
+    private void HandleHealthChanged(float previousValue, float newValue)
+    {
+        if (newValue > previousValue)
+        {
+            m_PendingDamages.Clear();
+            if (m_PredictedDeadVisual && !IsDead.Value)
+            {
+                m_PredictedDeadVisual = false;
+                var fullBody = GetComponent<PvpFullBodyController>();
+                if (fullBody != null) fullBody.SetDeadState(false, false);
+                var weaponRig = GetComponent<PvpWeaponRig>();
+                if (weaponRig != null) weaponRig.SetVisible(true);
+            }
+            return;
+        }
+        float acknowledgedDrop = previousValue - newValue;
+        for (int i = 0; i < m_PendingDamages.Count && acknowledgedDrop > 0.001f;)
+        {
+            var entry = m_PendingDamages[i];
+            if (entry.Amount <= acknowledgedDrop + 0.01f)
+            {
+                acknowledgedDrop -= entry.Amount;
+                m_PendingDamages.RemoveAt(i);
+            }
+            else
+            {
+                entry.Amount -= acknowledgedDrop;
+                m_PendingDamages[i] = entry;
+                break;
+            }
+        }
     }
 
     private static void CleanupExpiredPredictedImpacts()
@@ -631,6 +837,8 @@ public class PvpPlayerCombat : NetworkBehaviour
 
     private void HandleDeadChanged(bool previousValue, bool newValue)
     {
+        m_PendingDamages.Clear();
+        m_PredictedDeadVisual = false;
         ApplyDeadState(newValue);
     }
 
@@ -643,12 +851,15 @@ public class PvpPlayerCombat : NetworkBehaviour
 
     private void ApplyDeadState(bool dead)
     {
+        var fullBody = GetComponent<PvpFullBodyController>();
+        bool keepRenderersForDeathAnimation = fullBody != null;
+
         if (m_Renderers != null)
         {
             for (int i = 0; i < m_Renderers.Length; i++)
             {
                 if (m_Renderers[i] != null)
-                    m_Renderers[i].enabled = !dead && m_RendererEnabledStates[i];
+                    m_Renderers[i].enabled = (keepRenderersForDeathAnimation || !dead) && m_RendererEnabledStates[i];
             }
         }
 
@@ -663,6 +874,8 @@ public class PvpPlayerCombat : NetworkBehaviour
 
         if (dead && m_NetworkSync != null && m_NetworkSync.playerModel != null)
             m_NetworkSync.playerModel.externalMoveVelocity = Vector3.zero;
+        if (fullBody != null)
+            fullBody.SetDeadState(dead, m_LastFallForward);
         HandleMatchStateChanged();
     }
 

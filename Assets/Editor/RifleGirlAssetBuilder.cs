@@ -281,14 +281,30 @@ public static class RifleGirlAssetBuilder
         }
 
         controller.AddParameter("MoveBlend", AnimatorControllerParameterType.Float);
+        controller.AddParameter(new AnimatorControllerParameter
+        {
+            name = "MoveSpeed",
+            type = AnimatorControllerParameterType.Float,
+            defaultFloat = 1f,
+        });
         controller.AddParameter("AimingX", AnimatorControllerParameterType.Float);
         controller.AddParameter("AimingY", AnimatorControllerParameterType.Float);
         controller.AddParameter("Reload", AnimatorControllerParameterType.Trigger);
+        controller.AddParameter("CrouchReload", AnimatorControllerParameterType.Trigger);
         controller.AddParameter("Equip", AnimatorControllerParameterType.Trigger);
         controller.AddParameter("Fire", AnimatorControllerParameterType.Trigger);
+        controller.AddParameter("CrouchFire", AnimatorControllerParameterType.Trigger);
+        controller.AddParameter("HitUpper", AnimatorControllerParameterType.Trigger);
+        controller.AddParameter("HitLow", AnimatorControllerParameterType.Trigger);
         controller.AddParameter(new AnimatorControllerParameter
         {
             name = "ReloadSpeed",
+            type = AnimatorControllerParameterType.Float,
+            defaultFloat = 1f,
+        });
+        controller.AddParameter(new AnimatorControllerParameter
+        {
+            name = "CrouchReloadSpeed",
             type = AnimatorControllerParameterType.Float,
             defaultFloat = 1f,
         });
@@ -301,11 +317,19 @@ public static class RifleGirlAssetBuilder
 
         AnimationClip idle = CopyClip("AimIdle", AnimationRoot + "Aiming/R_AimIdle.fbx", true);
         AnimationClip walk = CopyClip("AimWalkForward", AnimationRoot + "Aiming/R_AimWalk_F.fbx", true);
-        AnimationClip run = CopyClip("Run", AnimationRoot + "Normal/R_Run.fbx", true);
+        AnimationClip run = CopyClip("Run", AnimationRoot + "Aiming/R_AimJog.fbx", true);
         AnimationClip hover = CopyClip("Hover", "Assets/Resource/Animations/Player/@Hover.fbx", true);
+        AnimationClip crouchIdle = CopyClip("CrouchAimIdle", AnimationRoot + "Aiming/R_Crouch_AimIdle.fbx", true);
+        AnimationClip crouchWalk = CopyClip("CrouchAimWalkForward", AnimationRoot + "Aiming/R_Crouch_AimWalk_F.fbx", true);
         AnimationClip reload = CopyClip("Reload", AnimationRoot + "Aiming/R_Reload.fbx", false);
+        AnimationClip crouchReload = CopyClip("CrouchReload", AnimationRoot + "Aiming/R_Crouch_Reload.fbx", false);
         AnimationClip equip = CopyClip("Equip", AnimationRoot + "Normal/R_TakeGun.fbx", false);
         AnimationClip fire = CopyClip("Fire", AnimationRoot + "Aiming/R_Shoot.fbx", false);
+        AnimationClip crouchFire = CopyClip("CrouchFire", AnimationRoot + "Aiming/R_Crouch_Shoot.fbx", false);
+        AnimationClip hitUpper = CopyClip("HitUpper", AnimationRoot + "Normal/R_Hit_Upper.fbx", false);
+        AnimationClip hitLow = CopyClip("HitLow", AnimationRoot + "Normal/R_Hit_Low.fbx", false);
+        AnimationClip dieFront = CopyClip("DieFront", AnimationRoot + "Normal/R_Die_F.fbx", false);
+        AnimationClip dieBack = CopyClip("DieBack", AnimationRoot + "Normal/R_Die_B.fbx", false);
 
         AnimatorStateMachine baseMachine = AddLayer(controller, "Base Layer", null, false);
         AnimatorState idleState = AddState(baseMachine, "Idle", idle, new Vector3(240, 50));
@@ -315,7 +339,9 @@ public static class RifleGirlAssetBuilder
         moveTree.useAutomaticThresholds = false;
         moveTree.AddChild(walk, 0f);
         moveTree.AddChild(run, 1f);
-        AddState(baseMachine, "Move", moveTree, new Vector3(240, 120));
+        AnimatorState moveState = AddState(baseMachine, "Move", moveTree, new Vector3(240, 120));
+        moveState.speedParameter = "MoveSpeed";
+        moveState.speedParameterActive = true;
         AddState(baseMachine, "Hover", hover, new Vector3(240, 190));
 
         BlendTree aimTree = AddBlendTree(controller, "AimedMovement", BlendTreeType.FreeformDirectional2D, "AimingX");
@@ -332,6 +358,20 @@ public static class RifleGirlAssetBuilder
         moveChildren[0].motion = aimTree;
         moveTree.children = moveChildren;
 
+        AddState(baseMachine, "CrouchIdle", crouchIdle, new Vector3(240, 330));
+        BlendTree crouchTree = AddBlendTree(controller, "CrouchAimedMovement", BlendTreeType.FreeformDirectional2D, "AimingX");
+        crouchTree.blendParameterY = "AimingY";
+        crouchTree.AddChild(crouchIdle, Vector2.zero);
+        crouchTree.AddChild(crouchWalk, Vector2.up);
+        AddAimMotion(crouchTree, "CrouchAimWalkForwardLeft", "R_Crouch_AimWalk_FL.fbx", new Vector2(-1, 1));
+        AddAimMotion(crouchTree, "CrouchAimWalkForwardRight", "R_Crouch_AimWalk_FR.fbx", new Vector2(1, 1));
+        AddAimMotion(crouchTree, "CrouchAimWalkBackward", "R_Crouch_AimWalk_B.fbx", Vector2.down);
+        AddAimMotion(crouchTree, "CrouchAimWalkBackwardLeft", "R_Crouch_AimWalk_BL.fbx", new Vector2(-1, -1));
+        AddAimMotion(crouchTree, "CrouchAimWalkBackwardRight", "R_Crouch_AimWalk_BR.fbx", new Vector2(1, -1));
+        AddState(baseMachine, "CrouchMove", crouchTree, new Vector3(240, 400));
+        AddState(baseMachine, "DieFront", dieFront, new Vector3(500, 330));
+        AddState(baseMachine, "DieBack", dieBack, new Vector3(500, 400));
+
         AvatarMask mask = BuildUpperBodyMask();
         AnimatorStateMachine upperMachine = AddLayer(controller, UpperBodyLayer, mask, false);
         AnimatorState empty = AddState(upperMachine, "Empty", null, new Vector3(220, 60));
@@ -339,10 +379,16 @@ public static class RifleGirlAssetBuilder
         AnimatorState reloadState = AddActionState(upperMachine, empty, "Reload", reload, 150);
         reloadState.speedParameter = "ReloadSpeed";
         reloadState.speedParameterActive = true;
-        AnimatorState equipState = AddActionState(upperMachine, empty, "Equip", equip, 230);
+        AnimatorState crouchReloadState = AddActionState(upperMachine, empty, "CrouchReload", crouchReload, 210);
+        crouchReloadState.speedParameter = "CrouchReloadSpeed";
+        crouchReloadState.speedParameterActive = true;
+        AnimatorState equipState = AddActionState(upperMachine, empty, "Equip", equip, 270);
         equipState.speedParameter = "EquipSpeed";
         equipState.speedParameterActive = true;
-        AddActionState(upperMachine, empty, "Fire", fire, 310);
+        AddActionState(upperMachine, empty, "Fire", fire, 330);
+        AddActionState(upperMachine, empty, "CrouchFire", crouchFire, 390);
+        AddActionState(upperMachine, empty, "HitUpper", hitUpper, 450);
+        AddActionState(upperMachine, empty, "HitLow", hitLow, 510);
         // 最后一层仅追加 IK。空 Override 状态会把 Humanoid 根位移覆盖为零，
         // 导致骨盆落到地面下；空 Additive 状态保留下层姿势与根高度。
         AnimatorStateMachine hands = AddLayer(controller, HandsIkLayer, null, true);

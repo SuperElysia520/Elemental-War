@@ -24,31 +24,93 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     private double nextServerShot;
     private double presentationReloadEnd;
     private float hipMagnitude, aimMagnitude;
-    private Vector3 previousPosition;
+    private float localHipMagnitude, localAimMagnitude;
+    private Vector3 previousPosition, localPreviousPosition;
     private float nextLocalShot;
-    private int sequence, serverSequence, burstIndex;
+    private int sequence, serverSequence, burstIndex, localBurstIndex;
     private readonly Queue<int> predictedShots = new Queue<int>();
     private readonly List<Flight> flights = new List<Flight>();
     private readonly RaycastHit[] hits = new RaycastHit[64];
     private readonly Collider[] overlaps = new Collider[32];
     private readonly List<VisualFlight> visuals = new List<VisualFlight>();
     private static Material tracerMaterial;
-    private struct Flight { public Vector3 origin, direction, position; public float age, distance; public PvpWeaponDefinition definition; }
-    private struct VisualFlight { public Vector3 origin, direction; public float age; public PvpWeaponDefinition definition; public LineRenderer line; }
+    private const double ClientStateSafetyMargin = 0.03d;
+    private const double ServerStateTolerance = 0.08d;
+    private struct Flight { public Vector3 origin, direction, position; public float age, distance; public int bornFrame; public byte muzzleId; public PvpWeaponDefinition definition; }
+    private struct VisualFlight
+    {
+        public Vector3 origin, direction, tip;
+        public float age;
+        public int bornFrame;
+        public byte muzzleId;
+        public bool terminalHit, predictImpact;
+        public PvpWeaponDefinition definition;
+        public LineRenderer line;
+    }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private bool validationForceRemote;
+    private bool EffectiveIsOwner => IsOwner && !validationForceRemote;
+    internal void SetValidationForceRemote(bool value) => validationForceRemote = value;
+    internal void SimulateValidationShotRpc(byte weaponId, Vector3 origin, Vector3 direction)
+        => HandleShotPresentation(weaponId, origin, direction);
+    internal void SimulateValidationImpactRpc(Vector3 point, Vector3 normal)
+        => HandleImpactPresentation(point, normal);
+    internal Vector3 LastSpawnedTracerOrigin { get; private set; }
+    internal Vector3 LastSpawnedTracerEnd { get; private set; }
+    internal int RemoteShotPresentationCount { get; private set; }
+    internal int LocalPredictedImpactCount { get; private set; }
+    internal int TotalSpawnedTracerCount { get; private set; }
+    internal int RemoteImpactEffectCount { get; private set; }
+#else
+    private bool EffectiveIsOwner => IsOwner;
+#endif
+
+    public int ActiveVisualTracerCount => visuals.Count;
     public byte ActiveSlot => slot.Value;
     public int CurrentAmmo
     {
         get
         {
             while (predictedShots.Count > 0 && predictedShots.Peek() <= acknowledgedSequence.Value) predictedShots.Dequeue();
-            return Mathf.Max(0, (slot.Value == 0 ? primaryAmmo.Value : secondaryAmmo.Value) - (IsOwner ? predictedShots.Count : 0));
+            return Mathf.Max(0, (slot.Value == 0 ? primaryAmmo.Value : secondaryAmmo.Value) - (EffectiveIsOwner ? predictedShots.Count : 0));
         }
     }
     public int ReserveAmmo => slot.Value == 0 ? primaryReserve.Value : secondaryReserve.Value;
     private double Now => NetworkManager != null ? NetworkManager.ServerTime.Time : Time.timeAsDouble;
     public bool IsReloading => reloadAt.Value > Now;
     public bool IsSwitching => equipAt.Value > Now;
+    private bool IsBusyForLocalFire
+    {
+        get
+        {
+            double skewGuard = EffectiveIsOwner && !IsServer ? ClientStateSafetyMargin : 0d;
+            return (reloadAt.Value > 0d && reloadAt.Value + skewGuard > Now) ||
+                   (equipAt.Value > 0d && equipAt.Value + skewGuard > Now);
+        }
+    }
     public PvpWeaponDefinition ActiveDefinition => PvpWeaponCatalog.Get(slot.Value == 0 ? profile.Loadout.Value.primaryWeaponId : (byte)1);
+    public bool IsAutomatic => ActiveDefinition != null && (ActiveDefinition.selectiveFire ? automatic.Value : ActiveDefinition.automatic);
+    public byte ActiveMuzzleId => profile != null ? WeaponLoadoutRules.MuzzleForSlot(profile.Loadout.Value, slot.Value) : (byte)0;
+    public byte ActiveUnderbarrelId => profile != null ? WeaponLoadoutRules.UnderbarrelForSlot(profile.Loadout.Value, slot.Value) : (byte)0;
+
+    public PvpWeaponDefinition GetSlotDefinition(byte targetSlot) =>
+        PvpWeaponCatalog.Get(targetSlot == 0 ? (profile != null ? profile.Loadout.Value.primaryWeaponId : (byte)0) : (byte)1);
+
+    public int GetSlotAmmo(byte targetSlot) =>
+        targetSlot == slot.Value ? CurrentAmmo : Mathf.Max(0, targetSlot == 0 ? primaryAmmo.Value : secondaryAmmo.Value);
+
+    public int GetSlotReserve(byte targetSlot) =>
+        Mathf.Max(0, targetSlot == 0 ? primaryReserve.Value : secondaryReserve.Value);
+
+    public byte GetSlotSightId(byte targetSlot) =>
+        profile != null ? WeaponLoadoutRules.SightForSlot(profile.Loadout.Value, targetSlot) : (byte)0;
+
+    public byte GetSlotMuzzleId(byte targetSlot) =>
+        profile != null ? WeaponLoadoutRules.MuzzleForSlot(profile.Loadout.Value, targetSlot) : (byte)0;
+
+    public byte GetSlotUnderbarrelId(byte targetSlot) =>
+        profile != null ? WeaponLoadoutRules.UnderbarrelForSlot(profile.Loadout.Value, targetSlot) : (byte)0;
 
     private void Awake()
     {
@@ -61,7 +123,8 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         slot.OnValueChanged += SlotChanged;
         if (health != null) health.IsDead.OnValueChanged += DeadChanged;
         if (IsServer) Refill();
-        previousPosition = transform.position;
+        previousPosition = localPreviousPosition = transform.position;
+        if (ActiveDefinition != null) ResetLocalSpray(ActiveDefinition);
         ApplySlot();
         if (!IsServer && IsReloading)
         {
@@ -87,7 +150,11 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         rig.CancelReload();
         body.CancelActionAnimation();
         if (IsServer) { reloadAt.Value = 0; equipAt.Value = 0; if (!dead) Refill(); }
-        if (!dead) GetComponent<PvpCharacterProfile>().ApplyAppearance();
+        if (!dead)
+        {
+            if (ActiveDefinition != null) ResetLocalSpray(ActiveDefinition);
+            GetComponent<PvpCharacterProfile>().ApplyAppearance();
+        }
     }
     private void Refill()
     {
@@ -99,12 +166,12 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         slot.Value = 0; reloadAt.Value = 0; equipAt.Value = Now + primary.equipDuration;
         automatic.Value = primary.automatic; nextServerShot = Now; ResetSpray(primary);
     }
-    public void CancelLocalInput() { if (IsOwner && IsSpawned) triggerHeld.Value = false; }
+    public void CancelLocalInput() { if (EffectiveIsOwner && IsSpawned) triggerHeld.Value = false; }
     public void SetTrigger(bool held, bool pressed, bool aiming, Vector3 direction)
     {
-        if (IsOwner && IsSpawned) triggerHeld.Value = held && CanFight() && !IsReloading && !IsSwitching;
+        if (EffectiveIsOwner && IsSpawned) triggerHeld.Value = held && CanFight() && !IsBusyForLocalFire;
         var definition = ActiveDefinition;
-        if (!IsOwner || !held || definition == null || IsReloading || IsSwitching || !CanFight()) return;
+        if (!EffectiveIsOwner || !held || definition == null || IsBusyForLocalFire || !CanFight()) return;
         bool auto = definition.selectiveFire ? automatic.Value : definition.automatic;
         if (!auto && !pressed) return;
         if (CurrentAmmo <= 0) { if (ReserveAmmo > 0) RequestReload(); return; }
@@ -112,13 +179,41 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         FinishElapsedReloadPresentation();
         nextLocalShot = Time.time + definition.ShotInterval;
         predictedShots.Enqueue(++sequence);
+
+        Vector3 normalizedDir = direction.sqrMagnitude > 0.0001f ? direction.normalized : transform.forward;
+        Vector3 eyePos = body.EyePosition;
+        Vector3 muzzlePos = rig.Muzzle != null && Vector3.Distance(rig.Muzzle.position, eyePos) <= 1.5f
+            ? rig.Muzzle.position
+            : eyePos + normalizedDir * 0.4f;
+
         rig.PlayShot(true);
+        body.PlayFireAnimation(aiming, definition.ShotInterval);
         body.AddShotRecoil(definition);
-        FireServerRpc(sequence, direction, aiming);
+
+        if (!Application.isBatchMode)
+        {
+            Physics.SyncTransforms();
+            Vector3 baseDirection = ResolveFireDirection(eyePos, muzzlePos, normalizedDir, definition.range);
+            float spreadScale = aiming ? 1f : WeaponLoadoutRules.EffectiveHipSpreadMultiplier(ActiveUnderbarrelId, body == null || body.IsLaserEnabled);
+            Vector3 predictedDirection = ApplySpray(
+                baseDirection,
+                aiming ? definition.aimSpray : definition.hipSpray,
+                (aiming ? localAimMagnitude : localHipMagnitude) * spreadScale,
+                localBurstIndex++);
+            SpawnLocalShotVisualAndPrediction(definition, ActiveMuzzleId, eyePos, muzzlePos, predictedDirection);
+        }
+        FireServerRpc(sequence, normalizedDir, aiming);
     }
-    public void RequestReload() { if (IsOwner && CanFight() && !IsReloading && !IsSwitching) ReloadServerRpc(); }
-    public void RequestSlot(byte value) { if (IsOwner && value <= 1 && value != slot.Value && CanFight()) SwitchServerRpc(value); }
-    public void RequestFireMode() { if (IsOwner && ActiveDefinition != null && ActiveDefinition.selectiveFire) FireModeServerRpc(); }
+    public void RequestReload() { if (EffectiveIsOwner && CanFight() && !IsReloading && !IsSwitching) { rig?.CancelInspect(); ReloadServerRpc(); } }
+    public void RequestSlot(byte value) { if (EffectiveIsOwner && value <= 1 && value != slot.Value && CanFight()) { rig?.CancelInspect(); SwitchServerRpc(value); } }
+    public void RequestFireMode()
+    {
+        if (EffectiveIsOwner && ActiveDefinition != null && ActiveDefinition.selectiveFire && !IsReloading && !IsSwitching)
+        {
+            rig?.PlayToggleCue();
+            FireModeServerRpc();
+        }
+    }
 
     [ServerRpc] private void FireModeServerRpc() { if (CanFight() && !IsReloading && ActiveDefinition.selectiveFire) automatic.Value = !automatic.Value; }
     [ServerRpc] private void SwitchServerRpc(byte value)
@@ -131,8 +226,19 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     }
     private void SlotChanged(byte before, byte after)
     {
-        predictedShots.Clear(); presentationReloadEnd = 0;
-        rig.CancelReload(); body.CancelActionAnimation(); ApplySlot();
+        predictedShots.Clear();
+        presentationReloadEnd = 0;
+        rig.CancelReload(); body.CancelActionAnimation();
+        if (ActiveDefinition != null) ResetLocalSpray(ActiveDefinition);
+        ApplySlot();
+    }
+    private void PlayRemoteFirePresentation(PvpWeaponDefinition definition)
+    {
+        rig.PlayShot(false);
+        body.PlayFireAnimation(body.IsAiming, definition != null ? definition.ShotInterval : 0.12f);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        RemoteShotPresentationCount++;
+#endif
     }
     private void ApplySlot()
     {
@@ -175,34 +281,189 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     [ServerRpc] private void FireServerRpc(int id, Vector3 requestedDirection, bool aimed)
     {
         var definition = ActiveDefinition;
-        int ammo = slot.Value == 0 ? primaryAmmo.Value : secondaryAmmo.Value;
         double now = Now;
+        if (reloadAt.Value > 0 && now + ServerStateTolerance >= reloadAt.Value)
+            CompleteReloadServer();
+        int ammo = slot.Value == 0 ? primaryAmmo.Value : secondaryAmmo.Value;
         double interval = definition != null ? definition.ShotInterval : 1d;
-        // Retain at most one interval of credit so two normal shots batched by transport
-        // can catch up. Accepted shots advance the schedule instead of resetting to arrival
-        // time; the bounded credit cannot increase sustained rounds per minute.
-        double scheduledAt = System.Math.Max(nextServerShot, now - interval);
-        double jitterAllowance = System.Math.Min(0.04d, interval * 0.25d);
-        bool valid = id > serverSequence && definition != null && CanFight() && !IsReloading && !IsSwitching &&
+        // Retain up to two intervals of credit and tolerate 30Hz NGO tick / internet jitter
+        // without ever permitting sustained rounds-per-minute above the weapon definition.
+        double scheduledAt = System.Math.Max(nextServerShot, now - interval * 2d);
+        double jitterAllowance = System.Math.Max(0.065d, interval * 0.5d);
+        bool serverBusy = reloadAt.Value > now + ServerStateTolerance || equipAt.Value > now + ServerStateTolerance;
+        bool valid = id > serverSequence && definition != null && CanFight() && !serverBusy &&
                      now + jitterAllowance >= scheduledAt && ammo > 0 && Finite(requestedDirection) && requestedDirection.sqrMagnitude > 0.5f && requestedDirection.sqrMagnitude < 1.5f;
         serverSequence = Mathf.Max(serverSequence, id);
         acknowledgedSequence.Value = serverSequence;
         if (!valid) return;
         nextServerShot = scheduledAt + interval;
         if (slot.Value == 0) primaryAmmo.Value--; else secondaryAmmo.Value--;
+
+        Physics.SyncTransforms();
+        byte muzzleId = ActiveMuzzleId;
+        float spreadScale = aimed ? 1f : WeaponLoadoutRules.EffectiveHipSpreadMultiplier(ActiveUnderbarrelId, body == null || body.IsLaserEnabled);
         Vector3 origin = rig.Muzzle != null ? rig.Muzzle.position : body.EyePosition;
         Vector3 baseDirection = ResolveFireDirection(body.EyePosition, origin, requestedDirection.normalized, definition.range);
-        Vector3 direction = ApplySpray(baseDirection, aimed ? definition.aimSpray : definition.hipSpray, aimed ? aimMagnitude : hipMagnitude, burstIndex++);
-        var shot = new Flight { origin = origin, direction = direction, position = origin, definition = definition };
-        if (!HitBarrelObstruction(shot) && !HitAtOrigin(shot)) flights.Add(shot);
-        ShotClientRpc(definition.weaponId, origin, direction);
+        Vector3 direction = ApplySpray(baseDirection, aimed ? definition.aimSpray : definition.hipSpray, (aimed ? aimMagnitude : hipMagnitude) * spreadScale, burstIndex++);
+        var shot = new Flight { origin = origin, direction = direction, position = origin, bornFrame = Time.frameCount, muzzleId = muzzleId, definition = definition };
+        ShotClientRpc(definition.weaponId, muzzleId, origin, direction);
+        if (HitBarrelObstruction(shot) || HitAtOrigin(shot)) return;
+
+        // Immediately advance the server flight to account for initial frame + one-way network transit
+        // so close/mid-range hits register on arrival without waiting 20-100ms across FixedUpdate ticks.
+        ulong rttMs = !IsOwner && NetworkManager != null && NetworkManager.NetworkConfig?.NetworkTransport != null
+            ? NetworkManager.NetworkConfig.NetworkTransport.GetCurrentRtt(OwnerClientId)
+            : 0UL;
+        float oneWaySeconds = !IsOwner ? (rttMs > 0 ? rttMs * 0.0005f : 0.035f) : 0f;
+        float catchUp = IsOwner
+            ? Mathf.Clamp(Mathf.Max(Time.deltaTime, 0.03f), 0.02f, 0.05f)
+            : Mathf.Clamp(oneWaySeconds + Mathf.Max(Time.deltaTime, 0.02f), 0.04f, 0.095f);
+
+        if (!AdvanceServerFlightSubsteps(ref shot, catchUp))
+            flights.Add(shot);
     }
-    [ClientRpc] private void ShotClientRpc(byte weaponId, Vector3 origin, Vector3 direction)
+    [ClientRpc] private void ShotClientRpc(byte weaponId, byte muzzleId, Vector3 origin, Vector3 direction)
+    {
+        HandleShotPresentation(weaponId, muzzleId, origin, direction);
+    }
+    private void HandleShotPresentation(byte weaponId, Vector3 origin, Vector3 direction)
+        => HandleShotPresentation(weaponId, ActiveMuzzleId, origin, direction);
+    private void HandleShotPresentation(byte weaponId, byte muzzleId, Vector3 origin, Vector3 direction)
     {
         FinishElapsedReloadPresentation();
-        if (!IsOwner && rig.ActiveWeaponId == weaponId) rig.PlayShot(false);
-        if (Application.isBatchMode) return;
-        var definition = PvpWeaponCatalog.Get(weaponId); if (definition == null) return;
+        // Local owner already spawned its visual tracer and muzzle/audio presentation at t=0ms in SetTrigger;
+        // never spawn a second delayed ghost bullet when the server's ShotClientRpc echoes back over high RTT.
+        if (EffectiveIsOwner) return;
+
+        var definition = PvpWeaponCatalog.Get(weaponId);
+        if (rig.ActiveWeaponId == weaponId)
+            PlayRemoteFirePresentation(definition);
+        if (Application.isBatchMode || definition == null) return;
+        ResolveRemoteTracerRay(origin, direction, definition, out Vector3 visualOrigin, out Vector3 visualDirection);
+        SpawnVisualTracer(definition, muzzleId, visualOrigin, visualDirection, false);
+    }
+    private void SpawnLocalShotVisualAndPrediction(PvpWeaponDefinition definition, byte muzzleId, Vector3 eyePos, Vector3 muzzlePos, Vector3 direction)
+    {
+        Vector3 normDir = direction.sqrMagnitude > 0.0001f ? direction.normalized : transform.forward;
+        // Check barrel obstruction (eye -> muzzle) and point-blank overlap just like the server so close combat hits on frame 0.
+        Vector3 toMuzzle = muzzlePos - eyePos;
+        if (toMuzzle.sqrMagnitude > 0.0001f &&
+            CastCombatSegment(eyePos, muzzlePos, definition.hitRadius, out RaycastHit barrelHit, out PvpPlayerCombat barrelVictim, out bool barrelHead))
+        {
+            TriggerLocalPredictedImpact(definition, barrelVictim, barrelHead, barrelHit.point, barrelHit.normal, normDir, 0f);
+            SpawnVisualTracerClamped(definition, muzzleId, eyePos, normDir, barrelHit.point, true, false);
+            return;
+        }
+        int overlapCount = Physics.OverlapSphereNonAlloc(muzzlePos, Mathf.Max(0.005f, definition.hitRadius), overlaps, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+        if (TryResolvePointBlankOverlap(overlapCount, out PvpPlayerCombat overlapVictim, out bool overlapHead))
+        {
+            TriggerLocalPredictedImpact(definition, overlapVictim, overlapHead, muzzlePos, -normDir, normDir, 0f);
+            return;
+        }
+
+        // Immediately evaluate ballistic trajectory across combat range (up to 0.14s = ~77m AR / ~112m Sniper)
+        // so ground/wall decals and enemy hit/lethal-knockdown feedback trigger at t=0ms with zero lag.
+        float velocity = WeaponLoadoutRules.EffectiveMuzzleVelocity(definition, muzzleId);
+        if (TraceImmediateBallisticHit(muzzlePos, normDir, definition, muzzleId, 0.14f, out RaycastHit instantHit, out PvpPlayerCombat instantVictim, out bool instantHead, out float hitDistance, out float hitTime))
+        {
+            TriggerLocalPredictedImpact(definition, instantVictim, instantHead, instantHit.point, instantHit.normal, normDir, hitDistance);
+            float initialAge = Mathf.Clamp(8f / Mathf.Max(1f, velocity), 0.010f, 0.032f);
+            bool reachedInFirstFrame = hitTime <= initialAge;
+            Vector3 initialEnd = reachedInFirstFrame ? instantHit.point : Position(muzzlePos, normDir, definition, muzzleId, initialAge);
+            SpawnVisualTracerClamped(definition, muzzleId, muzzlePos, normDir, initialEnd, reachedInFirstFrame, false, initialAge);
+            return;
+        }
+
+        SpawnVisualTracer(definition, muzzleId, muzzlePos, normDir, true);
+    }
+    private bool TraceImmediateBallisticHit(
+        Vector3 origin,
+        Vector3 direction,
+        PvpWeaponDefinition definition,
+        byte muzzleId,
+        float maxTime,
+        out RaycastHit hit,
+        out PvpPlayerCombat victim,
+        out bool head,
+        out float hitDistance,
+        out float hitTime)
+    {
+        hit = default;
+        victim = null;
+        head = false;
+        hitDistance = 0f;
+        hitTime = 0f;
+        Vector3 prev = origin;
+        float traveled = 0f;
+        const int steps = 5;
+        float dt = maxTime / steps;
+        for (int s = 1; s <= steps; s++)
+        {
+            float t = dt * s;
+            Vector3 next = Position(origin, direction, definition, muzzleId, t);
+            float segLen = Vector3.Distance(prev, next);
+            if (CastCombatSegment(prev, next, definition.hitRadius, out hit, out victim, out head))
+            {
+                hitDistance = traveled + hit.distance;
+                hitTime = segLen > 0.0001f ? (t - dt) + dt * Mathf.Clamp01(hit.distance / segLen) : t;
+                return true;
+            }
+            traveled += segLen;
+            if (traveled >= definition.range) break;
+            prev = next;
+        }
+        return false;
+    }
+    private void ResolveRemoteTracerRay(Vector3 serverOrigin, Vector3 serverDirection, PvpWeaponDefinition definition, out Vector3 visualOrigin, out Vector3 visualDirection)
+    {
+        visualOrigin = serverOrigin;
+        visualDirection = serverDirection.sqrMagnitude > 0.0001f ? serverDirection.normalized : transform.forward;
+        if (rig == null || rig.Muzzle == null) return;
+        Vector3 muzzlePos = rig.Muzzle.position;
+        // Anchor remote tracer to the observer's current interpolated muzzle so bullets never float behind running characters.
+        if (Vector3.Distance(muzzlePos, serverOrigin) > 4f) return;
+        visualOrigin = muzzlePos;
+        float probeRange = Mathf.Min(definition != null ? definition.range : 60f, 35f);
+        Vector3 targetPoint = serverOrigin + visualDirection * probeRange;
+        int count = Physics.RaycastNonAlloc(serverOrigin, visualDirection, hits, probeRange, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float nearest = float.PositiveInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            var col = hits[i].collider;
+            if (col == null || col.transform == transform || col.transform.IsChildOf(transform) || hits[i].distance >= nearest) continue;
+            nearest = hits[i].distance;
+            targetPoint = hits[i].point;
+        }
+        Vector3 toTarget = targetPoint - visualOrigin;
+        if (toTarget.sqrMagnitude > 0.25f)
+            visualDirection = toTarget.normalized;
+    }
+    private void SpawnVisualTracer(PvpWeaponDefinition definition, byte muzzleId, Vector3 origin, Vector3 direction, bool predictImpact)
+    {
+        Vector3 normDir = direction.sqrMagnitude > 0.0001f ? direction.normalized : transform.forward;
+        // Render an immediate visible streak leaving the barrel on frame 0 so shots never vanish before rendering.
+        float velocity = WeaponLoadoutRules.EffectiveMuzzleVelocity(definition, muzzleId);
+        float initialAge = Mathf.Clamp(8f / Mathf.Max(1f, velocity), 0.010f, 0.032f);
+        Vector3 initialEnd = Position(origin, normDir, definition, muzzleId, initialAge);
+        bool hitOnSpawn = CastCombatSegment(origin, initialEnd, definition.hitRadius, out RaycastHit hit, out PvpPlayerCombat victim, out bool head);
+        if (hitOnSpawn)
+        {
+            initialEnd = hit.point;
+            if (predictImpact)
+                TriggerLocalPredictedImpact(definition, victim, head, hit.point, hit.normal, normDir, hit.distance);
+        }
+        SpawnVisualTracerClamped(definition, muzzleId, origin, normDir, initialEnd, hitOnSpawn, predictImpact && !hitOnSpawn, initialAge);
+    }
+    private void SpawnVisualTracerClamped(
+        PvpWeaponDefinition definition,
+        byte muzzleId,
+        Vector3 origin,
+        Vector3 direction,
+        Vector3 initialTip,
+        bool terminalHit,
+        bool predictFutureImpact,
+        float initialAge = 0.012f)
+    {
         if (tracerMaterial == null)
         {
             Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
@@ -210,21 +471,164 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         }
         var line = new GameObject("PVP projectile trace").AddComponent<LineRenderer>();
         line.sharedMaterial = tracerMaterial; line.positionCount = 2; line.startWidth = 0.012f; line.endWidth = 0.003f;
-        line.SetPosition(0, origin); line.SetPosition(1, origin);
-        visuals.Add(new VisualFlight { origin = origin, direction = direction, definition = definition, line = line });
+        line.SetPosition(0, origin); line.SetPosition(1, initialTip);
+        visuals.Add(new VisualFlight
+        {
+            origin = origin,
+            direction = direction,
+            tip = initialTip,
+            age = initialAge,
+            bornFrame = Time.frameCount,
+            muzzleId = muzzleId,
+            terminalHit = terminalHit,
+            predictImpact = predictFutureImpact,
+            definition = definition,
+            line = line,
+        });
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        LastSpawnedTracerOrigin = origin;
+        LastSpawnedTracerEnd = initialTip;
+        TotalSpawnedTracerCount++;
+#endif
+    }
+    private bool CastCombatSegment(Vector3 from, Vector3 to, float radius, out RaycastHit bestHit, out PvpPlayerCombat victim, out bool head)
+    {
+        bestHit = default;
+        victim = null;
+        head = false;
+        Vector3 step = to - from;
+        float dist = step.magnitude;
+        if (dist <= 0.0001f) return false;
+        int count = Physics.SphereCastNonAlloc(from, Mathf.Max(0.001f, radius), step / dist, hits, dist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+        int nearest = -1;
+        float nearestDistance = float.PositiveInfinity;
+        for (int h = 0; h < count; h++)
+        {
+            var collider = hits[h].collider;
+            if (collider == null || collider.transform == transform || collider.transform.IsChildOf(transform)) continue;
+            if (collider.isTrigger && collider.GetComponent<PvpHeadHitbox>() == null) continue;
+            if (hits[h].distance < nearestDistance) { nearest = h; nearestDistance = hits[h].distance; }
+        }
+        if (nearest < 0) return false;
+        bestHit = hits[nearest];
+        victim = bestHit.collider.GetComponentInParent<PvpPlayerCombat>();
+        head = bestHit.collider.GetComponent<PvpHeadHitbox>() != null;
+        if (victim != null && !head)
+        {
+            for (int h = 0; h < count; h++)
+            {
+                var hb = hits[h].collider != null ? hits[h].collider.GetComponent<PvpHeadHitbox>() : null;
+                if (hb != null && hb.Owner == victim) { head = true; bestHit = hits[h]; break; }
+            }
+        }
+        return true;
+    }
+    private void TriggerLocalPredictedImpact(
+        PvpWeaponDefinition definition,
+        PvpPlayerCombat victim,
+        bool head,
+        Vector3 hitPoint,
+        Vector3 hitNormal,
+        Vector3 direction,
+        float distance)
+    {
+        if (Application.isBatchMode) return;
+        if (victim != null)
+        {
+            if (CanFight() && victim != health && health != null &&
+                health.Team != LobbyTeam.None && victim.Team != LobbyTeam.None &&
+                victim.Team != health.Team && !victim.IsDead.Value)
+            {
+                float falloff = definition != null && definition.damageOverRange != null
+                    ? definition.damageOverRange.Evaluate(Mathf.Clamp01(distance / Mathf.Max(1f, definition.range)))
+                    : 1f;
+                float predictedDamage = definition != null
+                    ? definition.damage * Mathf.Max(0f, falloff) * (head ? definition.headDamageMultiplier : 1f)
+                    : 0f;
+                if (predictedDamage > 0f)
+                {
+                    victim.ShowPredictedHitFeedback(hitPoint, direction, head, predictedDamage);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    LocalPredictedImpactCount++;
+#endif
+                }
+            }
+            return;
+        }
+        PvpImpactEffects.Play(hitPoint, hitNormal, false);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        LocalPredictedImpactCount++;
+#endif
     }
     private bool CanFight()
     {
         var lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
         return health != null && !health.IsDead.Value && lobby != null && !lobby.IsPvpMatchOver;
     }
+    private void CompleteReloadServer()
+    {
+        var definition = ActiveDefinition;
+        if (definition != null)
+        {
+            int ammo = slot.Value == 0 ? primaryAmmo.Value : secondaryAmmo.Value;
+            int capacity = definition.magazineCapacity + (definition.keepChamberedRound && ammo > 0 ? 1 : 0);
+            int count = Mathf.Min(capacity - ammo, ReserveAmmo);
+            if (slot.Value == 0) { primaryAmmo.Value += count; primaryReserve.Value -= count; }
+            else { secondaryAmmo.Value += count; secondaryReserve.Value -= count; }
+        }
+        reloadAt.Value = 0;
+    }
+    private bool AdvanceServerFlightSubsteps(ref Flight shot, float totalDt)
+    {
+        float remaining = Mathf.Max(0f, totalDt);
+        const float maxSubstep = 0.025f;
+        while (remaining > 0.0001f)
+        {
+            float stepDt = Mathf.Min(remaining, maxSubstep);
+            remaining -= stepDt;
+            if (StepServerFlight(ref shot, stepDt))
+                return true;
+        }
+        return false;
+    }
+    private bool StepServerFlight(ref Flight shot, float dt)
+    {
+        shot.age += dt;
+        Vector3 end = Position(shot.origin, shot.direction, shot.definition, shot.muzzleId, shot.age);
+        Vector3 step = end - shot.position;
+        bool impacted = CastCombatSegment(shot.position, end, shot.definition.hitRadius, out RaycastHit hit, out PvpPlayerCombat victim, out bool head);
+        if (impacted)
+        {
+            if (victim != null) Damage(victim, head, hit.point, shot, shot.distance + hit.distance);
+            else ImpactClientRpc(hit.point, hit.normal);
+        }
+        shot.distance += step.magnitude;
+        if (impacted || shot.age >= shot.definition.projectileLifetime || shot.distance >= shot.definition.range)
+            return true;
+        shot.position = end;
+        return false;
+    }
     private void Update()
     {
         if (!IsSpawned) return;
         FinishElapsedReloadPresentation();
+        float dt = Mathf.Max(0.001f, Time.deltaTime);
+        if (EffectiveIsOwner)
+        {
+            float localSpeed = Vector3.Distance(transform.position, localPreviousPosition) / dt;
+            localPreviousPosition = transform.position;
+            var localDef = ActiveDefinition;
+            if (localDef != null)
+            {
+                UpdateSpray(localDef.hipSpray, ref localHipMagnitude, localSpeed);
+                UpdateSpray(localDef.aimSpray, ref localAimMagnitude, localSpeed);
+                if (!triggerHeld.Value && localSpeed <= 0.7f && localDef.hipSpray != null && localDef.hipSpray.passiveMultiplier < 1f)
+                    localBurstIndex = Mathf.RoundToInt(Mathf.InverseLerp(localDef.hipSpray.passiveMultiplier, 1f, localHipMagnitude) * (localDef.hipSpray.points.Length - 1));
+            }
+        }
         if (IsServer)
         {
-            float speed = Vector3.Distance(transform.position, previousPosition) / Mathf.Max(0.001f, Time.deltaTime);
+            float speed = Vector3.Distance(transform.position, previousPosition) / dt;
             previousPosition = transform.position;
             var d = ActiveDefinition;
             if (d != null)
@@ -234,77 +638,92 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
                 if (!triggerHeld.Value && speed <= 0.7f && d.hipSpray != null && d.hipSpray.passiveMultiplier < 1f)
                     burstIndex = Mathf.RoundToInt(Mathf.InverseLerp(d.hipSpray.passiveMultiplier, 1f, hipMagnitude) * (d.hipSpray.points.Length - 1));
             }
-        }
-        if (IsServer && reloadAt.Value > 0 && Now >= reloadAt.Value)
-        {
-            var definition = ActiveDefinition;
-            int ammo = slot.Value == 0 ? primaryAmmo.Value : secondaryAmmo.Value;
-            int capacity = definition.magazineCapacity + (definition.keepChamberedRound && ammo > 0 ? 1 : 0);
-            int count = Mathf.Min(capacity - ammo, ReserveAmmo);
-            if (slot.Value == 0) { primaryAmmo.Value += count; primaryReserve.Value -= count; }
-            else { secondaryAmmo.Value += count; secondaryReserve.Value -= count; }
-            reloadAt.Value = 0;
+            if (reloadAt.Value > 0 && Now >= reloadAt.Value)
+                CompleteReloadServer();
+            if (flights.Count > 0)
+            {
+                Physics.SyncTransforms();
+                for (int i = flights.Count - 1; i >= 0; i--)
+                {
+                    var shot = flights[i];
+                    if (shot.bornFrame == Time.frameCount) continue;
+                    if (AdvanceServerFlightSubsteps(ref shot, Time.deltaTime))
+                        flights.RemoveAt(i);
+                    else
+                        flights[i] = shot;
+                }
+            }
         }
         for (int i = visuals.Count - 1; i >= 0; i--)
         {
-            var visual = visuals[i]; visual.age += Time.deltaTime;
-            Vector3 point = Position(visual.origin, visual.direction, visual.definition, visual.age);
-            Vector3 prior = Position(visual.origin, visual.direction, visual.definition, Mathf.Max(0, visual.age - 0.012f));
-            if (visual.age >= visual.definition.projectileLifetime || Vector3.Distance(visual.origin, point) >= visual.definition.range ||
-                Physics.Linecast(visual.line.GetPosition(1), point, out RaycastHit hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && !hit.transform.IsChildOf(transform))
-            { Destroy(visual.line.gameObject); visuals.RemoveAt(i); continue; }
-            visual.line.SetPosition(0, prior); visual.line.SetPosition(1, point); visuals[i] = visual;
+            var visual = visuals[i];
+            // Keep the initial barrel-exit streak visible for all of frame 0 before advancing/cleaning up.
+            if (visual.bornFrame == Time.frameCount) continue;
+            if (visual.terminalHit)
+            {
+                if (visual.line != null) Destroy(visual.line.gameObject);
+                visuals.RemoveAt(i);
+                continue;
+            }
+            visual.age += Time.deltaTime;
+            Vector3 point = Position(visual.origin, visual.direction, visual.definition, visual.muzzleId, visual.age);
+            Vector3 prior = Position(visual.origin, visual.direction, visual.definition, visual.muzzleId, Mathf.Max(0f, visual.age - 0.014f));
+            if (CastCombatSegment(visual.tip, point, visual.definition.hitRadius, out RaycastHit hit, out PvpPlayerCombat victim, out bool head))
+            {
+                point = hit.point;
+                if (Vector3.Dot(point - visual.origin, point - prior) < 0f) prior = visual.tip;
+                visual.line.SetPosition(0, prior);
+                visual.line.SetPosition(1, point);
+                visual.tip = point;
+                visual.terminalHit = true;
+                if (visual.predictImpact)
+                {
+                    TriggerLocalPredictedImpact(visual.definition, victim, head, hit.point, hit.normal, visual.direction, Vector3.Distance(visual.origin, hit.point));
+                    visual.predictImpact = false;
+                }
+                visuals[i] = visual;
+                continue;
+            }
+            if (visual.age >= visual.definition.projectileLifetime || Vector3.Distance(visual.origin, point) >= visual.definition.range)
+            {
+                if (visual.line != null) Destroy(visual.line.gameObject);
+                visuals.RemoveAt(i);
+                continue;
+            }
+            visual.tip = point;
+            visual.line.SetPosition(0, prior);
+            visual.line.SetPosition(1, point);
+            visuals[i] = visual;
         }
     }
-    private void FixedUpdate()
+    private bool TryResolvePointBlankOverlap(int count, out PvpPlayerCombat victim, out bool head)
     {
-        if (!IsServer || !IsSpawned) return;
-        for (int i = flights.Count - 1; i >= 0; i--)
+        victim = null;
+        head = false;
+        bool hitAnySolid = false;
+        for (int i = 0; i < count; i++)
         {
-            var shot = flights[i]; shot.age += Time.fixedDeltaTime;
-            Vector3 end = Position(shot.origin, shot.direction, shot.definition, shot.age);
-            Vector3 step = end - shot.position;
-            int count = Physics.SphereCastNonAlloc(shot.position, Mathf.Max(0.001f, shot.definition.hitRadius), step.normalized, hits, step.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
-            int nearest = -1; float nearestDistance = float.PositiveInfinity;
-            for (int h = 0; h < count; h++)
+            var collider = overlaps[i];
+            if (collider == null || collider.transform == transform || collider.transform.IsChildOf(transform)) continue;
+            var hb = collider.GetComponent<PvpHeadHitbox>();
+            if (collider.isTrigger)
             {
-                var collider = hits[h].collider;
-                if (collider == null || collider.transform.IsChildOf(transform) || collider.transform == transform) continue;
-                if (collider.isTrigger && collider.GetComponent<PvpHeadHitbox>() == null) continue;
-                if (hits[h].distance < nearestDistance) { nearest = h; nearestDistance = hits[h].distance; }
+                if (hb != null && hb.Owner != null) { victim = hb.Owner; head = true; return true; }
+                continue;
             }
-            bool impacted = nearest >= 0;
-            if (impacted)
-            {
-                var hit = hits[nearest];
-                var victim = hit.collider.GetComponentInParent<PvpPlayerCombat>();
-                bool head = hit.collider.GetComponent<PvpHeadHitbox>() != null;
-                // The capsule encloses the head trigger; allow the same victim's head inside this step, never a target behind cover.
-                if (victim != null && !head)
-                    for (int h = 0; h < count; h++)
-                    {
-                        var hb = hits[h].collider != null ? hits[h].collider.GetComponent<PvpHeadHitbox>() : null;
-                        if (hb != null && hb.Owner == victim) { head = true; hit = hits[h]; break; }
-                    }
-                if (victim != null) Damage(victim, head, hit.point, shot, shot.distance + hit.distance);
-                else ImpactClientRpc(hit.point, hit.normal);
-            }
-            shot.distance += step.magnitude;
-            if (impacted || shot.age >= shot.definition.projectileLifetime || shot.distance >= shot.definition.range) flights.RemoveAt(i);
-            else { shot.position = end; flights[i] = shot; }
+            hitAnySolid = true;
+            if (victim == null)
+                victim = collider.GetComponentInParent<PvpPlayerCombat>();
         }
+        return hitAnySolid || victim != null;
     }
     private bool HitAtOrigin(Flight shot)
     {
-        int count = Physics.OverlapSphereNonAlloc(shot.origin, Mathf.Max(0.005f, shot.definition.hitRadius), overlaps, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < count; i++)
-        {
-            var collider = overlaps[i]; if (collider == null || collider.transform == transform || collider.transform.IsChildOf(transform)) continue;
-            var victim = collider.GetComponentInParent<PvpPlayerCombat>();
-            if (victim != null) Damage(victim, false, shot.origin, shot, 0);
-            return true;
-        }
-        return false;
+        int count = Physics.OverlapSphereNonAlloc(shot.origin, Mathf.Max(0.005f, shot.definition.hitRadius), overlaps, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+        if (!TryResolvePointBlankOverlap(count, out PvpPlayerCombat victim, out bool head))
+            return false;
+        if (victim != null) Damage(victim, head, shot.origin, shot, 0);
+        return true;
     }
     private Vector3 ResolveFireDirection(Vector3 eye, Vector3 muzzle, Vector3 requested, float range)
     {
@@ -324,9 +743,8 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         Vector3 eye = body.EyePosition;
         Vector3 offset = shot.origin - eye;
         if (offset.sqrMagnitude < 0.0001f) return false;
-        if (!PvpBallistics.CastSegment(eye, shot.origin, shot.definition.hitRadius, Physics.DefaultRaycastLayers, transform, hits, out var hit)) return false;
-        var victim = hit.collider.GetComponentInParent<PvpPlayerCombat>();
-        if (victim != null) Damage(victim, false, hit.point, shot, 0);
+        if (!CastCombatSegment(eye, shot.origin, shot.definition.hitRadius, out var hit, out var victim, out bool head)) return false;
+        if (victim != null) Damage(victim, head, hit.point, shot, 0);
         else ImpactClientRpc(hit.point, hit.normal);
         return true;
     }
@@ -337,17 +755,34 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     }
     [ClientRpc] private void ImpactClientRpc(Vector3 point, Vector3 normal)
     {
-        if (!Application.isBatchMode) PvpImpactEffects.Play(point, normal, false);
+        HandleImpactPresentation(point, normal);
     }
-    private static Vector3 Position(Vector3 origin, Vector3 direction, PvpWeaponDefinition definition, float time)
+    private void HandleImpactPresentation(Vector3 point, Vector3 normal)
     {
-        return PvpBallistics.GetPositionAtTime(origin, direction * definition.muzzleVelocity, time, definition.gravity, definition.drag);
+        // Local owner already spawned the exact ground/wall bullet hole at t=0ms;
+        // never spawn a second delayed decal when ImpactClientRpc returns over high RTT.
+        if (Application.isBatchMode || EffectiveIsOwner) return;
+        PvpImpactEffects.Play(point, normal, false);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        RemoteImpactEffectCount++;
+#endif
+    }
+    private static Vector3 Position(Vector3 origin, Vector3 direction, PvpWeaponDefinition definition, byte muzzleId, float time)
+    {
+        float velocity = WeaponLoadoutRules.EffectiveMuzzleVelocity(definition, muzzleId);
+        return PvpBallistics.GetPositionAtTime(origin, direction * velocity, time, definition.gravity, definition.drag);
     }
     private void ResetSpray(PvpWeaponDefinition definition)
     {
         burstIndex = 0;
         hipMagnitude = definition.hipSpray != null ? definition.hipSpray.passiveMultiplier : 0;
         aimMagnitude = definition.aimSpray != null ? definition.aimSpray.passiveMultiplier : 0;
+    }
+    private void ResetLocalSpray(PvpWeaponDefinition definition)
+    {
+        localBurstIndex = 0;
+        localHipMagnitude = definition.hipSpray != null ? definition.hipSpray.passiveMultiplier : 0;
+        localAimMagnitude = definition.aimSpray != null ? definition.aimSpray.passiveMultiplier : 0;
     }
     private void UpdateSpray(PvpSprayDefinition spray, ref float magnitude, float speed)
     {

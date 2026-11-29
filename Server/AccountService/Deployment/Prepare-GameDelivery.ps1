@@ -1,6 +1,8 @@
 #Requires -Version 5.1
 param(
     [string]$PublicIp = '114.66.59.53',
+    [ValidateRange(1, 65535)][int]$HttpsPort = 8443,
+    [string]$CertificateSha256 = '',
     [ValidateRange(1, 24535)][int]$GamePort = 7777
 )
 $ErrorActionPreference = 'Stop'
@@ -12,7 +14,12 @@ $ip = [Net.IPAddress]::Parse($PublicIp)
 if ($ip.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork -or [Net.IPAddress]::IsLoopback($ip)) {
     throw 'Delivery requires the actual public IPv4 address; loopback test endpoints must not be distributed.'
 }
-$accountUrl = 'https://' + $ip.ToString()
+if ($HttpsPort -eq 5080) { throw 'HttpsPort cannot be 5080.' }
+$normalizedPin = ($CertificateSha256 -replace '[:\-\s]', '').ToUpperInvariant()
+if ($normalizedPin.Length -gt 0 -and $normalizedPin -notmatch '^[0-9A-F]{64}$') {
+    throw 'CertificateSha256 must be a 64-character hexadecimal SHA-256 fingerprint.'
+}
+$accountUrl = if ($HttpsPort -eq 443) { 'https://' + $ip.ToString() } else { 'https://' + $ip.ToString() + ':' + $HttpsPort }
 foreach ($executable in @((Join-Path $clientDirectory 'FPS.exe'), (Join-Path $serverDirectory 'FPS_PVP_Server.exe'))) {
     if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw ('Build the matching new client and server first: ' + $executable) }
 }
@@ -24,23 +31,45 @@ $clientScript = @'
 #Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
 $accountUrl = '__ACCOUNT_URL__'
+$expectedPin = '__CERT_PIN__'
 $client = Join-Path $PSScriptRoot 'FPS.exe'
 if (-not (Test-Path -LiteralPath $client)) { throw 'Keep this launcher beside FPS.exe and its complete data directory.' }
+$previousCallback = [Net.ServicePointManager]::ServerCertificateValidationCallback
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    if ($expectedPin.Length -eq 64) {
+        [Net.ServicePointManager]::ServerCertificateValidationCallback = {
+            param($sender, $certificate, $chain, $sslPolicyErrors)
+            if ($null -eq $certificate) { return $false }
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try {
+                $actual = [BitConverter]::ToString($sha.ComputeHash($certificate.GetRawCertData())).Replace('-', '')
+                return [string]::Equals($actual, $expectedPin, [StringComparison]::OrdinalIgnoreCase)
+            }
+            finally { $sha.Dispose() }
+        }
+    }
     $health = Invoke-RestMethod -Uri ($accountUrl + '/health') -Method Get -TimeoutSec 15
     if ($health.status -ne 'ok') { throw 'Unexpected health response.' }
 }
 catch {
-    throw ('The account service is not ready at ' + $accountUrl + '. Ask the server operator to complete HTTPS deployment. No HTTP fallback or certificate bypass is enabled. Details: ' + $_.Exception.Message)
+    throw ('The account service is not ready at ' + $accountUrl + '. Ask the server operator to check TCP port and certificate pin. Details: ' + $_.Exception.Message)
+}
+finally {
+    [Net.ServicePointManager]::ServerCertificateValidationCallback = $previousCallback
 }
 $previousUrl = [Environment]::GetEnvironmentVariable('FPS_ACCOUNT_CLIENT_URL', 'Process')
+$previousPin = [Environment]::GetEnvironmentVariable('FPS_ACCOUNT_CERT_SHA256', 'Process')
 try {
-    # The child game inherits this HTTPS address; no machine/user environment setting is changed.
+    # The child game inherits this HTTPS address and certificate pin; no machine/user environment setting is changed.
     $env:FPS_ACCOUNT_CLIENT_URL = $accountUrl
+    if ($expectedPin.Length -eq 64) { $env:FPS_ACCOUNT_CERT_SHA256 = $expectedPin }
     Start-Process -FilePath $client -WorkingDirectory $PSScriptRoot | Out-Null
 }
-finally { [Environment]::SetEnvironmentVariable('FPS_ACCOUNT_CLIENT_URL', $previousUrl, 'Process') }
+finally {
+    [Environment]::SetEnvironmentVariable('FPS_ACCOUNT_CLIENT_URL', $previousUrl, 'Process')
+    [Environment]::SetEnvironmentVariable('FPS_ACCOUNT_CERT_SHA256', $previousPin, 'Process')
+}
 '@
 $serverScript = @'
 #Requires -Version 5.1
@@ -68,8 +97,10 @@ try {
 catch { throw 'Start the account service on this Windows server first. Its private endpoint must listen on 127.0.0.1:5080.' }
 finally { $tcp.Dispose() }
 $previousUrl = [Environment]::GetEnvironmentVariable('FPS_ACCOUNT_SERVER_URL', 'Process')
+$previousBackend = [Environment]::GetEnvironmentVariable('FPS_ACCOUNT_BACKEND', 'Process')
 try {
     $env:FPS_ACCOUNT_SERVER_URL = 'http://127.0.0.1:5080'
+    $env:FPS_ACCOUNT_BACKEND = 'SelfHosted'
     $logPath = Join-Path $PSScriptRoot ('server_' + $port + '.log')
     $arguments = @('-batchmode', '-nographics', '-port', $port, '-logFile', ('"' + $logPath + '"'))
     $serverProcess = Start-Process -FilePath $server -ArgumentList $arguments -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru
@@ -80,7 +111,10 @@ try {
     Write-Output ('Log: ' + $logPath)
     Write-Output 'Confirm successful listeners and no startup errors in that log before testing external clients.'
 }
-finally { [Environment]::SetEnvironmentVariable('FPS_ACCOUNT_SERVER_URL', $previousUrl, 'Process') }
+finally {
+    [Environment]::SetEnvironmentVariable('FPS_ACCOUNT_SERVER_URL', $previousUrl, 'Process')
+    [Environment]::SetEnvironmentVariable('FPS_ACCOUNT_BACKEND', $previousBackend, 'Process')
+}
 '@
 $stopScript = @'
 #Requires -Version 5.1
@@ -105,7 +139,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0__SCRIPT__"
 if errorlevel 1 pause
 endlocal
 '@
-Write-DeliveryFile $clientDirectory 'Start-FPS.ps1' ($clientScript.Replace('__ACCOUNT_URL__', $accountUrl))
+Write-DeliveryFile $clientDirectory 'Start-FPS.ps1' ($clientScript.Replace('__ACCOUNT_URL__', $accountUrl).Replace('__CERT_PIN__', $normalizedPin))
 Write-DeliveryFile $clientDirectory 'Start-FPS.cmd' ($wrapper.Replace('__SCRIPT__', 'Start-FPS.ps1'))
 Write-DeliveryFile $serverDirectory 'Start-PvpServer.ps1' ($serverScript.Replace('__GAME_PORT__', $GamePort.ToString()))
 Write-DeliveryFile $serverDirectory 'Start-PvpServer.cmd' ($wrapper.Replace('__SCRIPT__', 'Start-PvpServer.ps1'))
@@ -114,5 +148,5 @@ Write-DeliveryFile $serverDirectory 'Stop-PvpServer.cmd' ($wrapper.Replace('__SC
 $readme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'GameDeliveryREADME.zh-CN.md'))
 $readme = $readme.Replace('{{PUBLIC_IP}}', $ip.ToString()).Replace('{{GAME_PORT}}', $GamePort.ToString()).Replace('{{DISCOVERY_PORT}}', ($GamePort + 41000).ToString())
 Write-DeliveryFile $delivery 'README-Deployment.md' $readme
-Write-Output ('Prepared launchers and deployment instructions in ' + $delivery)
+Write-Output ('Prepared launchers and deployment instructions in ' + $delivery + ' (' + $accountUrl + ')')
 Write-Output 'No game/account process was started and no firewall, machine environment, or scheduled task was changed.'
