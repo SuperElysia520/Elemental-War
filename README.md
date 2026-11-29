@@ -1,51 +1,74 @@
-# FPS — Unity 第一人称射击游戏
+# FPS — Unity 多人在线第一人称射击游戏（PVP-Only）
 
-基于 **Unity 2022.3.62f3c1** 开发的第一人称射击 (FPS) 游戏项目。
+基于 **Unity 2022.3.62f3c1（URP）**、**Netcode for GameObjects 1.15.1** 与 **.NET 10 自建账号/匹配后端** 开发的多人在线 PVP 第一人称射击项目。
 
-## 玩法概述
+> 说明：项目已完成瘦身，历史 **Unity Gaming Services（UGS）后端** 与 **局域网合作 PVE 玩法** 均已正式下线，当前仅维护 **自建后端（SelfHosted）+ Windows Dedicated Server PVP** 架构。
 
-- **FPS 射击战斗**：包含多种武器类型的手感调校（后坐力、开镜速度等）
-- **丧尸敌人 AI**：具备 Idle / Move / Attack / Dead 状态机的僵尸敌人
-- **角色控制系统**：基于状态机的玩家控制器，支持 Idle / Move / Aiming / Hover 状态切换
+## 核心玩法与联机架构
+
+- **纯 PVP 对战模式**：
+  - 采用 Windows 无头专用服务器（Dedicated Server），**一进程一房间**，默认端口池为游戏端口 **UDP 7777–7786**、状态查询端口 **UDP 48777–48786**（偏移量 `+41000`），单房间最多支持 **10 人（5v5 团队对抗）**。
+  - 支持大厅 **五人小队组队匹配** 与 **自定义 PVP 房间**（红蓝选边、房主开局、结算后自动返回大厅）。
+- **全身一体化角色与配装**：
+  - 本地第一人称与远端第三人称共用 RifleGirl 全身骨骼，支持大厅衣柜多槽位换装染色、主副武器（突击步枪 / 狙击枪 / 手枪）配装与战术 HUD。
+- **自建账号与大厅服务（`Server/AccountService`）**：
+  - 基于 .NET 10 ASP.NET Core Minimal API，提供公网固定证书指纹 HTTPS（默认 `8443`）与同机回环 HTTP（`127.0.0.1:5080`）。
+  - 负责账号注册登录、9 位数字 UID、角色外观与武器配装云存档、个人主页与生涯战绩统计、好友/私聊/队聊社交、队伍匹配及一次性专服入场票据签发与核验。
+- **正式场景流转**：
+  - 客户端：`Login` → `GameLobby`（统一大厅主页 `UnifiedHome`）→ `GamePVP` → `GameLobby`
+  - 专用服：`GameLobby`（无头待命）→ `GamePVP` → 结算回收回 `GameLobby`
 
 ## 项目结构
 
+```text
+FPS/
+├── Assets/
+│   ├── Scripts/
+│   │   ├── Account/          # 自建后端 HTTP 客户端、证书指纹校验、数字 UID、社交与档案模型
+│   │   ├── Base/             # 单例基类与通用状态机基类
+│   │   ├── Combat/           # 受击部位与伤害基础组件
+│   │   ├── Customization/    # 角色衣柜换装、染色、预览相机与网络外观同步
+│   │   ├── Lobby/            # NGO 房间状态、专服发现（+41000）、组队匹配客户端与专服引导
+│   │   ├── Manager/          # 游戏与 UI 管理器
+│   │   ├── Player/           # 玩家移动/姿态控制、全身 PVP 控制器、第一人称手臂与配装战斗
+│   │   ├── PvpWeapons/       # PVP 武器数值、弹道、后坐力与音效表现
+│   │   ├── UI/               # 登录、统一大厅 MVC（Home/Wardrobe/Arsenal/Profile/Social/CustomRoom）与战术 HUD
+│   │   ├── Enemy/            # 历史遗留单机敌人状态机脚本（未接入正式 PVP 流程）
+│   │   ├── NetTest/          # 网络联调辅助脚本
+│   │   ├── Testing/          # 本地冒烟探测脚本
+│   │   └── Utils/            # 通用工具类
+│   ├── Editor/               # 专服/客户端构建器、场景与大厅离线校验工具
+│   ├── Scenes/               # 正式场景（Login、GameLobby、GamePVP 等）
+│   ├── Prefabs/              # 基础角色与通用预制体
+│   ├── PvpWeapons/           # PVP 武器模型与资源
+│   ├── Resources/            # 运行时动态加载资源（PVP 网络玩家预制体、自定义角色、账号配置等）
+│   ├── Resource/             # UI 预制体、字体、音效、贴图与大厅表现资产
+│   ├── CombatGirlsCharacterPack/ # 角色模型、动作与 Unity Toon Shader (URP)
+│   ├── MMD4Mecanim/          # 模型动画辅助管线
+│   ├── ParrelSync/           # 多编辑器克隆联调插件扩展
+│   ├── Plugins/              # 第三方插件目录（见下表）
+│   └── Settings/             # URP 渲染管线与项目配置资产
+├── Server/
+│   └── AccountService/       # .NET 10 自建账号、社交、组队匹配与生涯结算服务端及部署脚本
+├── Packages/                 # UPM 包清单与锁定文件
+└── docs/                     # 架构说明、雨云部署与开发记录文档
 ```
-Assets/
-├── Scripts/                  # 核心游戏代码
-│   ├── Base/                 # 基础抽象类（MonoBehaviour 单例、状态机、敌人/玩家状态基类）
-│   ├── Player/               # 玩家系统（控制器、武器、状态机、弹道）
-│   ├── Enemy/                # 敌人系统（僵尸 AI、状态行为）
-│   ├── Manager/              # 游戏管理器（GameManager、UIManager、MonoManager）
-│   ├── UI/                   # UI 组件（主菜单、血条、提示菜单、TMP 特效）
-│   └── Utils/                # 工具类（状态机、头部瞄准目标）
-├── Prefabs/                  # 预制体（角色、敌人、UI 组件）
-├── Scenes/                   # 场景（GameStart 主菜单、Game 游戏主场景）
-├── Resource/                 # 资源（动画、特效、材质、模型、贴图、字体）
-├── Plugins/
-│   ├── Low Poly FPS Pack/    # FPS 武器与控制器套件（Low Poly 风格）
-│   ├── MagicaCloth2/         # 物理布料模拟系统
-│   ├── MMD4Mecanim/          # MMD 模型导入 Mecanim 动画管线
-│   ├── EffectCore/           # 粒子特效系统（弹孔、爆炸、溅血等）
-│   └── YSA Toon/             # 卡通渲染着色器
-└── Settings/                 # 项目设置资源
-```
 
-## 依赖插件
+## 主要依赖包与插件
 
-| 插件 | 用途 |
-|------|------|
-| **Low Poly FPS Pack** | FPS 武器系统、第一人称控制器、弹道/弹壳/爆炸系统 |
-| **MagicaCloth2** | 角色布料/头发物理模拟 |
-| **MMD4Mecanim** | MMD (MikuMikuDance) 模型导入与 Mecanim 动画适配 |
-| **EffectCore** | 粒子特效（弹道特效、击中溅射、爆炸效果） |
-| **YSA Toon** | 卡通渲染着色器 |
-| **Cinemachine** | 高级摄像机控制系统 |
-| **TextMesh Pro** | 文字渲染 |
-| **Input System** | Unity 新输入系统 |
+| 组件 / 插件 | 用途 |
+| :--- | :--- |
+| **Universal Render Pipeline (URP 14.0.12)** | 渲染管线与卡通材质支持 |
+| **Netcode for GameObjects (1.15.1) + Unity Transport** | PVP 权威专服网络同步与 UDP 传输 |
+| **Input System + Cinemachine + TextMesh Pro** | 输入控制、相机控制与高清晰度 UI 文本渲染 |
+| **Newtonsoft Json (`com.unity.nuget.newtonsoft-json`)** | 账号与社交协议 JSON 序列化 |
+| **CombatGirlsCharacterPack & Unity Toon Shader** | 核心角色时装资产与卡通着色器 |
+| **Low Poly FPS Pack & EffectCore** | 枪械部件、弹壳/枪口火焰与受击粒子特效 |
+| **MagicaCloth2** | 角色局部物理布料组件库 |
+| **ParrelSync** | 本机多开客户端联机调试 |
 
-## 开发环境
+## 开发与构建环境
 
-- **Unity 版本**：2022.3.62f3c1
-- **目标平台**：PC (Windows)
-- **脚本后端**：Mono / IL2CPP
+- **Unity 版本**：`2022.3.62f3c1`（需安装 Windows Dedicated Server Build Support）
+- **服务端运行时**：`.NET SDK 10.0`（`Server/AccountService/AccountService.csproj`）
+- **目标平台**：Windows x64（客户端与无头 PVP 专服）

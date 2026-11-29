@@ -1,7 +1,0 @@
-{
-  "publicUrl": "https://127.0.0.1:15443",
-  "publicIp": "127.0.0.1",
-  "httpsPort": 15443,
-  "certificateSha256": "57AC68195E94BB0DBC9F1BCBEE39D59E10FB37F7A8F30F23B24A8964B8679D96",
-  "expiresUtc": "2031-11-28T08:56:48.0000000Z"
-}

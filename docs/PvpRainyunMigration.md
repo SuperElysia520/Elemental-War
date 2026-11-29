@@ -5,7 +5,7 @@
 ## 当前实现
 
 - PvP 使用 Unity Netcode for GameObjects + Unity Transport，服务器为 Windows Dedicated Server，每个进程承载一个房间，最多 10 人。
-- 试运行配置已将房间数改为 1。游戏端口为 **UDP 7777**，房间查询端口为 **UDP 48777**（`LanDiscovery.DedicatedDiscoveryPortOffset = 41000`）。PvE 的 UDP 47777 是局域网广播端口，本次云迁移无需开放。
+- 试运行配置已将房间数改为 1。游戏端口为 **UDP 7777**，房间查询端口为 **UDP 48777**（`LanDiscovery.DedicatedDiscoveryPortOffset = 41000`）。
 - `Assets/Scenes/GameStart.unity` 的 `LobbyManager.dedicatedServerAddress` 已改为雨云公网 IPv4 `114.66.59.53`，并已生成新版客户端。旧客户端仍会访问阿里云旧地址，试运行必须使用 `Builds/RainyunTrial/Client/` 中的新版。
 - 项目没有发现阿里云 SDK、数据库或对象存储依赖；房间状态保存在服务器进程内，切换时正在进行的对局会中断。
 
@@ -23,7 +23,7 @@
 ## 从同一份项目重新出包
 
 1. 在 Unity 中核对 `Assets/Scenes/GameStart.unity` 的 `LobbyManager`：**Dedicated Server Address = 114.66.59.53**、**Dedicated Server Port = 7777**、**Dedicated Server Room Count = 1**。如果此场景在修改前已打开，先让 Unity 重新导入磁盘上的版本，再保存场景；不要把旧的未保存场景覆盖到磁盘。
-2. 使用项目的 Unity **2022.3.62f3c1**，执行 **Tools → PVP Dedicated Server → Build Windows Client**。新客户端在 `Builds/RainyunTrial/Client/`，构建器明确包含 `GameStart`、`GamePVP` 和 `GamePVE` 三个场景。
+2. 使用项目的 Unity **2022.3.62f3c1**，执行 **Tools → PVP Dedicated Server → Build Windows Client**。新客户端在 `Builds/RainyunTrial/Client/`，构建器按正式 PVP 流程包含 `Login`、`GameLobby` 与 `GamePVP`。
 3. 执行 **Tools → PVP Dedicated Server → Build Windows Server**。新服务器在 `Builds/RainyunTrial/Server/`，同目录生成 `Start_1_PVP_Server.bat` 和 `Stop_1_PVP_Server.bat`。此试运行目录与旧的五房间构建分开。
 4. 记录客户端和服务器的版本号（当前 `Application.version` 为 `0.1.0`），确认二者来自同一份源码。版本检查只比较这个字符串，不能替代同源构建验证。
 

@@ -106,7 +106,7 @@ InitTestScene*.unity*
 /[Aa]ssets/[Ss]ceneDependencyCache*
 
 # Local PVP migration validation captures and process reports
-/tmp/PvpMigration/
+/[Tt]mp/
 /tmp/riflegirl-validation/
 /tmp/MainMenuFlow/
 /tmp/LobbyRedesign/
