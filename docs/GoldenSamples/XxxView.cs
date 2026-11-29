@@ -1,10 +1,12 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
-/// Golden Sample 表现与输入视图层（View 层：只负责输入采样、非分配射线采样与视听反馈，不承载业务规则）。
+/// Golden Sample 表现与输入视图层（View 层：走 MyInputSystem/InputAction 采样输入并处理视听表现）。
 /// </summary>
 [DisallowMultipleComponent]
+[RequireComponent(typeof(AudioSource))]
 public sealed class XxxView : MonoBehaviour
 {
     private const int MAX_RAYCAST_HITS = 8;
@@ -18,6 +20,8 @@ public sealed class XxxView : MonoBehaviour
 
     private AudioSource _audioSource;
     private XxxLogic _logic;
+    private MyInputSystem _inputSystem;
+    private InputAction _reloadAction;
     private Action<XxxStateSnapshot> _stateChangedHandler;
     private XxxStateSnapshot _latestSnapshot;
     private float _scanTimerSeconds;
@@ -27,22 +31,28 @@ public sealed class XxxView : MonoBehaviour
     public XxxStateSnapshot LatestSnapshot => _latestSnapshot;
 
     /// <summary>
-    /// 注入纯逻辑层实例并同步初始状态；由场景组合根或生成器在实例化后调用。
+    /// 注入纯逻辑层与新输入系统实例并同步初始状态；由场景组合根或生成器在实例化后调用。
     /// </summary>
-    public void BindLogic(XxxLogic logic)
+    public void Bind(XxxLogic logic, MyInputSystem inputSystem, InputAction reloadAction)
     {
         if (logic == null)
             throw new ArgumentNullException(nameof(logic));
+        if (inputSystem == null)
+            throw new ArgumentNullException(nameof(inputSystem));
 
         UnsubscribeLogic();
         _logic = logic;
+        _inputSystem = inputSystem;
+        _reloadAction = reloadAction;
         if (isActiveAndEnabled)
             SubscribeLogic();
     }
 
     private void Awake()
     {
-        TryGetComponent(out _audioSource);
+        if (!TryGetComponent(out _audioSource))
+            Debug.LogError("[XxxView] Missing required AudioSource component.", this);
+
         _stateChangedHandler = HandleStateChanged;
     }
 
@@ -55,27 +65,26 @@ public sealed class XxxView : MonoBehaviour
     private void OnDisable()
     {
         UnsubscribeLogic();
-        _logic?.ClearCache();
         Array.Clear(_hitBuffer, 0, _hitBuffer.Length);
         _scanTimerSeconds = 0f;
     }
 
     private void Update()
     {
-        if (_logic == null || _config == null)
+        if (_logic == null || _config == null || _inputSystem == null)
             return;
 
         float deltaTime = Time.deltaTime;
         _logic.TickCooldown(deltaTime);
         TickLowFrequencyScan(deltaTime);
 
-        if (Input.GetKeyDown(KeyCode.R))
+        if (_reloadAction != null && _reloadAction.WasPressedThisFrame())
         {
             _logic.Reload();
             return;
         }
 
-        if (Input.GetMouseButtonDown(0))
+        if (_inputSystem.Player.Fire.WasPressedThisFrame())
             TryProcessFireInput();
     }
 
@@ -100,6 +109,9 @@ public sealed class XxxView : MonoBehaviour
 
     private void TryProcessFireInput()
     {
+        if (!_logic.CanFire)
+            return;
+
         int targetInstanceId = SampleForwardTargetId();
         if (!_logic.TryConsumeShot(targetInstanceId))
             return;
@@ -145,7 +157,7 @@ public sealed class XxxView : MonoBehaviour
     private void TickLowFrequencyScan(float deltaTime)
     {
         _scanTimerSeconds += deltaTime;
-        if (_scanTimerSeconds < XxxData.DEFAULT_SCAN_INTERVAL_SECONDS)
+        if (_scanTimerSeconds < _config.ScanIntervalSeconds)
             return;
 
         _scanTimerSeconds = 0f;

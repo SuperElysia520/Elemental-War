@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 
 /// <summary>
-/// Golden Sample 纯业务逻辑层（Logic 层：纯 C# 实现，不依赖 MonoBehaviour，可直接进行单元测试）。
+/// Golden Sample 纯业务逻辑层（Logic 层：纯 C# 实现，生命周期归组合根管理，可直接进行单元测试）。
 /// </summary>
 public sealed class XxxLogic
 {
@@ -16,6 +16,7 @@ public sealed class XxxLogic
 
     public event Action<XxxStateSnapshot> StateChanged;
 
+    public bool CanFire => _currentAmmo > 0 && _cooldownRemainingSeconds <= 0f;
     public int RecentHitCount => _recentHitTargetIds.Count;
 
     /// <summary>
@@ -33,8 +34,7 @@ public sealed class XxxLogic
     /// </summary>
     public XxxStateSnapshot GetSnapshot()
     {
-        bool isReady = _currentAmmo > 0 && _cooldownRemainingSeconds <= 0f;
-        return new XxxStateSnapshot(_currentAmmo, _config.MagazineCapacity, isReady);
+        return new XxxStateSnapshot(_currentAmmo, _config.MagazineCapacity, CanFire);
     }
 
     /// <summary>
@@ -54,13 +54,11 @@ public sealed class XxxLogic
     }
 
     /// <summary>
-    /// 校验冷却与余弹并消耗一发弹药；由 XxxView 在采样到开火输入时调用。
+    /// 校验 CanFire 状态并消耗一发弹药；由 XxxView 在采样到开火输入且通过前置检查后调用。
     /// </summary>
     public bool TryConsumeShot(int hitTargetInstanceId)
     {
-        if (_currentAmmo <= 0)
-            return false;
-        if (_cooldownRemainingSeconds > 0f)
+        if (!CanFire)
             return false;
 
         _currentAmmo--;
@@ -71,7 +69,7 @@ public sealed class XxxLogic
     }
 
     /// <summary>
-    /// 补满弹匣并复用清空近期命中列表；由 XxxView 在采样到换弹输入时调用。
+    /// 补满弹匣并复用清空本轮命中列表；由 XxxView 在采样到换弹输入时调用。
     /// </summary>
     public void Reload()
     {
@@ -85,9 +83,9 @@ public sealed class XxxLogic
     }
 
     /// <summary>
-    /// 清空运行期缓存列表；由宿主在停用或对局重置时调用。
+    /// 重置对局期命中缓存；仅由组合根在对局重置或销毁模型时调用。
     /// </summary>
-    public void ClearCache()
+    public void ResetSessionCache()
     {
         _recentHitTargetIds.Clear();
     }
