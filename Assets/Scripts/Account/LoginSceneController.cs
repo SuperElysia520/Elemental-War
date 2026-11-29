@@ -33,7 +33,7 @@ public sealed class LoginSceneController : MonoBehaviour
     public string Username => account != null && account.HasSession ? account.Username : "";
     public bool IsBusy => processing || (account != null && account.IsBusy);
     public float LoadingProgress { get; private set; }
-    private bool RequiresInitialName => account.UsesUgs && account.IsAuthenticated && string.IsNullOrWhiteSpace(account.Profile.personal?.displayName);
+    private bool RequiresInitialName => account.IsAuthenticated && string.IsNullOrWhiteSpace(account.Profile.personal?.displayName);
     public event Action Changed;
     public event Action<float> LoadingProgressChanged;
     private AccountClient account;
@@ -76,19 +76,14 @@ public sealed class LoginSceneController : MonoBehaviour
     {
         if (!CanSubmit()) return;
         username = (username ?? "").Trim();
-        if (!(account.UsesUgs ? UgsCredentialRules.IsValidUsername(username) : ValidateUsername(username)))
-        { SetView(LoginViewState.Login, account.UsesUgs ? UgsCredentialRules.UsernameHelp : "用户名需为 3–24 位字母、数字或下划线。"); return; }
+        if (!ValidateUsername(username))
+        { SetView(LoginViewState.Login, "用户名需为 3–24 位字母、数字或下划线。"); return; }
         if (string.IsNullOrEmpty(password))
         { SetView(LoginViewState.Login, "请输入密码。"); return; }
-        if (password.Length > (account.UsesUgs ? 30 : 128))
-        { SetView(LoginViewState.Login, account.UsesUgs ? "密码不能超过 30 位。" : "密码不能超过 128 位。"); return; }
+        if (password.Length > 128)
+        { SetView(LoginViewState.Login, "密码不能超过 128 位。"); return; }
         SuggestedUsername = username;
         processing = true;
-        if (!account.SupportsRegistrationLookup)
-        {
-            SubmitLogin(username, password);
-            return;
-        }
         SetView(LoginViewState.Login, "正在检查账号注册状态…");
         account.CheckRegistration(username, (ok, registered, error) =>
         {
@@ -123,10 +118,10 @@ public sealed class LoginSceneController : MonoBehaviour
     {
         if (!CanSubmit()) return;
         username = (username ?? "").Trim();
-        if (!(account.UsesUgs ? UgsCredentialRules.IsValidUsername(username) : ValidateUsername(username)))
-        { SetView(LoginViewState.Registration, account.UsesUgs ? UgsCredentialRules.UsernameHelp : "用户名需为 3–24 位字母、数字或下划线。"); return; }
-        if (account.UsesUgs ? !UgsCredentialRules.IsValidPassword(password) : password == null || password.Length < 10 || password.Length > 128)
-        { SetView(LoginViewState.Registration, account.UsesUgs ? UgsCredentialRules.PasswordHelp : "密码需为 10–128 个字符。"); return; }
+        if (!ValidateUsername(username))
+        { SetView(LoginViewState.Registration, "用户名需为 3–24 位字母、数字或下划线。"); return; }
+        if (password == null || password.Length < 10 || password.Length > 128)
+        { SetView(LoginViewState.Registration, "密码需为 10–128 个字符。"); return; }
         if (password != confirmation)
         { SetView(LoginViewState.Registration, "两次输入的密码不一致。"); return; }
         SuggestedUsername = username;

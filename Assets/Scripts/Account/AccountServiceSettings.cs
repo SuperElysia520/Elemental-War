@@ -1,51 +1,62 @@
 using System;
 using UnityEngine;
 
-public enum AccountBackend { SelfHosted, UnityGamingServices }
-
 [CreateAssetMenu(menuName = "FPS/Account Service Settings", fileName = "AccountServiceSettings")]
 public sealed class AccountServiceSettings : ScriptableObject
 {
-    [Header("账号后端")]
-    public AccountBackend backend = AccountBackend.SelfHosted;
-    [Tooltip("与 Unity Cloud 控制台右上角选择的环境名称一致。")]
-    public string ugsEnvironment = "development";
-    [Tooltip("已发布的 Cloud Code JavaScript 脚本名称。")]
-    public string ugsProfileScript = "FpsProfile";
-
-    [Header("自建后端（仅 Self Hosted 模式使用）")]
+    [Header("自建后端配置")]
     [Tooltip("客户端注册、登录与云存档 HTTPS 地址。未部署前留空；本机开发可使用 http://127.0.0.1:5080。")]
     public string publicBaseUrl = "";
+
+    [Tooltip("裸 IP 自签名 HTTPS 证书的 64 位十六进制 SHA-256 指纹；留空则使用系统 CA 验证。")]
+    public string certificateSha256 = "";
 
     [Tooltip("专用服务器访问账号服务的地址。同机部署可使用回环 HTTP，仅兑换入场凭证。")]
     public string serverBaseUrl = "http://127.0.0.1:5080";
 
     [Range(3, 30)] public int timeoutSeconds = 10;
 
-    public static AccountBackend SelectedBackend
+    public static bool TryGetCertificatePin(out string sha256, out string error)
     {
-        get
+        sha256 = "";
+        error = "";
+        string configured = Environment.GetEnvironmentVariable("FPS_ACCOUNT_CERT_SHA256");
+        if (string.IsNullOrWhiteSpace(configured))
         {
-            string configured = Environment.GetEnvironmentVariable("FPS_ACCOUNT_BACKEND");
-            if (configured == "SelfHosted") return AccountBackend.SelfHosted;
-            if (configured == "UnityGamingServices") return AccountBackend.UnityGamingServices;
             var settings = Resources.Load<AccountServiceSettings>("AccountServiceSettings");
-            return settings != null ? settings.backend : AccountBackend.SelfHosted;
+            configured = settings != null ? settings.certificateSha256 : "";
         }
+        string normalized = NormalizeFingerprint(configured);
+        if (string.IsNullOrEmpty(normalized)) return true;
+        if (!IsValidFingerprint(normalized))
+        {
+            error = "账号服务 HTTPS 证书指纹无效，需为 64 位十六进制 SHA-256。";
+            return false;
+        }
+        sha256 = normalized;
+        return true;
     }
 
-    public static bool TryGetUgsConfiguration(out string environment, out string script, out string error)
+    private static string NormalizeFingerprint(string value)
     {
-        var settings = Resources.Load<AccountServiceSettings>("AccountServiceSettings");
-        environment = settings != null ? settings.ugsEnvironment?.Trim() : "";
-        script = settings != null ? settings.ugsProfileScript?.Trim() : "";
-        error = "";
-        if (settings == null) error = "缺少 Resources/AccountServiceSettings 配置。";
-        else if (!Guid.TryParse(Application.cloudProjectId, out _))
-            error = "请先在 Project Settings > Services 关联你的 Unity Cloud 项目。";
-        else if (string.IsNullOrEmpty(environment) || string.IsNullOrEmpty(script))
-            error = "请在 Tools > FPS > UGS Backend > Configure 填写环境名和云存档脚本名。";
-        return error == "";
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        var chars = new char[value.Length];
+        int count = 0;
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (c == ':' || c == '-' || char.IsWhiteSpace(c)) continue;
+            chars[count++] = char.ToUpperInvariant(c);
+        }
+        return count == 0 ? "" : new string(chars, 0, count);
+    }
+
+    private static bool IsValidFingerprint(string normalized)
+    {
+        if (normalized == null || normalized.Length != 64) return false;
+        for (int i = 0; i < normalized.Length; i++)
+            if (!Uri.IsHexDigit(normalized[i])) return false;
+        return true;
     }
 
     public static bool TryGetEndpoint(bool forServer, out string endpoint, out int timeout, out string error)

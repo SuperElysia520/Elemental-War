@@ -149,7 +149,7 @@ namespace FPS.UI
         }
 
         private string Channel => IsOpen && chat ? team ? "@team" : selectedChat : null;
-        private float SyncInterval => IsOpen ? (chat && account.HasDirectLobby ? 1f : 5f) : 18f;
+        private float SyncInterval => IsOpen ? (chat ? 1f : 5f) : 18f;
 
         private IEnumerator Sync()
         {

@@ -5,44 +5,18 @@ using Fps.AccountService;
 using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Configuration.AddJsonFile("lobby-direct.json", optional: true, reloadOnChange: false);
-// Only the path crosses the process boundary; service-account credentials stay
-// in an external ACL-restricted file installed on the Rainyun server.
-string? ugsConfigPath = Environment.GetEnvironmentVariable("FPS_UGS_PVP_CONFIG");
-var ugsOptions = new UgsBridgeOptions();
-if (!string.IsNullOrWhiteSpace(ugsConfigPath))
+var pinnedHttps = builder.Configuration.GetSection("PinnedHttps").Get<PinnedHttpsOptions>() ?? new();
+SelfHostedTls? selfHostedTls = null;
+if (!string.IsNullOrWhiteSpace(pinnedHttps.PublicIp) || pinnedHttps.Port != 0)
 {
-    if (!Path.IsPathFullyQualified(ugsConfigPath)) throw new InvalidOperationException("FPS_UGS_PVP_CONFIG must be an absolute external config path.");
-    string configFile = Path.GetFullPath(ugsConfigPath);
-    string appDirectory = Path.GetFullPath(builder.Environment.ContentRootPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-    if (configFile.StartsWith(appDirectory, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-        throw new InvalidOperationException("UGS bridge credential config must be outside the application directory.");
-    // Read credentials only from this file, never from command-line settings or
-    // UgsPvpBridge__* environment overrides inherited by the server process.
-    var external = new ConfigurationBuilder().AddJsonFile(configFile, optional: false, reloadOnChange: false).Build();
-    ugsOptions = external.GetSection("UgsPvpBridge").Get<UgsBridgeOptions>() ?? new();
-    builder.Configuration.AddConfiguration(external);
-}
-ugsOptions.Validate();
-DirectLobby? directLobby = null;
-if (ugsOptions.Enabled)
-{
-    if (string.IsNullOrWhiteSpace(ugsConfigPath)) throw new InvalidOperationException("UGS bridge credentials require FPS_UGS_PVP_CONFIG external configuration.");
-    int port = builder.Configuration.GetValue<int>("LobbyDirect:Port");
-    if (port == 0) builder.WebHost.UseUrls("http://127.0.0.1:5080");
-    else
+    selfHostedTls = new SelfHostedTls(pinnedHttps, builder.Configuration, builder.Environment, TimeProvider.System);
+    builder.Services.AddSingleton(selfHostedTls);
+    builder.WebHost.ConfigureKestrel(k =>
     {
-        var lobby = new DirectLobby(builder.Configuration["PvpMatchmaking:ServerAddress"] ?? "", port, TimeProvider.System);
-        directLobby = lobby;
-        builder.Services.AddSingleton(lobby);
-        builder.WebHost.ConfigureKestrel(k =>
-        {
-            k.Listen(IPAddress.Loopback, 5080);
-            k.ListenAnyIP(lobby.Port, endpoint => endpoint.UseHttps(lobby.Certificate));
-        });
-    }
+        k.Listen(IPAddress.Loopback, pinnedHttps.LoopbackPort);
+        k.ListenAnyIP(selfHostedTls.Port, endpoint => endpoint.UseHttps(selfHostedTls.Certificate));
+    });
 }
-builder.Services.AddSingleton(ugsOptions);
 // Console capture works under a low-privilege service account without Windows Event Log permissions.
 builder.Logging.ClearProviders();
 builder.Logging.AddSimpleConsole(options => options.SingleLine = true);
@@ -54,26 +28,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<PartyStore>();
 builder.Services.AddSingleton<SocialStore>();
 builder.Services.AddHostedService<PartyMatchmaker>();
-if (ugsOptions.Enabled)
-{
-    builder.Services.AddSingleton(new HttpClient(new HttpClientHandler
-    {
-        AllowAutoRedirect = false,
-        // The observed Rainyun-to-Cloud-Save path resets with default TLS;
-        // its tested TLS 1.2 path retains normal certificate and hostname checks.
-        SslProtocols = System.Security.Authentication.SslProtocols.Tls12
-    }) { Timeout = TimeSpan.FromSeconds(10) });
-    builder.Services.AddSingleton<IUgsCloudStore, UgsCloudStore>();
-    builder.Services.AddSingleton<UgsProfiles>();
-    builder.Services.AddSingleton<UgsTicketStore>();
-    builder.Services.AddSingleton<UgsCareerStore>();
-    builder.Services.AddHostedService<UgsCareerUploader>();
-    builder.Services.AddSingleton<UgsPvpWorker>();
-    builder.Services.AddHostedService(services => services.GetRequiredService<UgsPvpWorker>());
-}
-// UGS local server calls must use the socket's actual peer address; forwarded
-// headers have no purpose in this loopback-only process.
-var trustedProxies = ugsOptions.Enabled ? [] : builder.Configuration.GetSection("TrustedProxyAddresses").Get<string[]>() ?? [];
+
+var trustedProxies = builder.Configuration.GetSection("TrustedProxyAddresses").Get<string[]>() ?? [];
 if (trustedProxies.Length > 0)
 {
     builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -96,7 +52,7 @@ builder.Services.AddRateLimiter(options =>
     };
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         RateLimitPartition.GetFixedWindowLimiter($"{context.Connection.LocalPort}/{context.Connection.RemoteIpAddress}",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = context.Connection.LocalPort == directLobby?.Port ? 1800 : 180, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 180, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("credentials", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -114,27 +70,14 @@ app.Use(async (context, next) =>
     context.Response.Headers.CacheControl = "no-store";
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     bool loopback = context.Connection.RemoteIpAddress != null && IPAddress.IsLoopback(context.Connection.RemoteIpAddress);
-    bool publicListener = directLobby != null && context.Connection.LocalPort == directLobby.Port;
-    if (directLobby != null && !directLobby.Allows(context.Request.Path, context.Connection.LocalPort, context.Request.IsHttps))
-    {
-        context.Response.StatusCode = 404;
-        return;
-    }
-    bool ugsServerEndpoint = context.Request.Path.StartsWithSegments("/api/ugs");
-    if ((ugsServerEndpoint || ugsOptions.Enabled) && !loopback && !publicListener)
-    {
-        context.Response.StatusCode = 403;
-        await context.Response.WriteAsJsonAsync(new ApiError("local_server_only", "此接口仅供同机游戏服务器使用。"));
-        return;
-    }
-    bool serverEndpoint = context.Request.Path.StartsWithSegments("/api/matches/server");
+    bool serverEndpoint = context.Request.Path.StartsWithSegments("/api/matches");
     if (serverEndpoint && !loopback)
     {
         context.Response.StatusCode = 403;
         await context.Response.WriteAsJsonAsync(new ApiError("local_server_only", "此接口仅供同机游戏服务器使用。"));
         return;
     }
-    bool localServerEndpoint = loopback && (context.Request.Path == "/api/game-ticket/redeem" || context.Request.Path == "/api/auth/validate" || serverEndpoint || ugsServerEndpoint);
+    bool localServerEndpoint = loopback && (context.Request.Path == "/api/game-ticket/redeem" || context.Request.Path == "/api/auth/validate" || serverEndpoint);
     bool localHealth = loopback && HttpMethods.IsGet(context.Request.Method) && context.Request.Path == "/health";
     if (!context.Request.IsHttps && !(app.Environment.IsDevelopment() && loopback) && !localServerEndpoint && !localHealth)
     {
@@ -162,13 +105,12 @@ app.Use(async (context, next) =>
     }
 });
 app.UseRateLimiter();
-directLobby?.MapEndpoints(app);
 app.MapAccountHealthEndpoint();
-if (ugsOptions.Enabled) app.MapUgsPvpEndpoints();
 app.MapPost("/api/social", (SocialRequest request, HttpContext context, AccountStore accounts, SocialStore social) =>
 {
     var actor = accounts.GetProfile(ReadToken(context));
-    return social.Execute(actor, actor.AccountId, request);
+    string uid = actor.Uid > 0 ? actor.Uid.ToString("D9") : actor.AccountId;
+    return social.Execute(actor, uid, request);
 });
 app.MapPost("/api/auth/register", (Credentials body, AccountStore store) => store.Register(body)).RequireRateLimiting("credentials");
 app.MapPost("/api/auth/register-account", (Credentials body, AccountStore store) => store.RegisterAccount(body)).RequireRateLimiting("credentials");
@@ -190,6 +132,7 @@ app.MapPost("/api/game-ticket/redeem", (RedeemTicketRequest body, AccountStore s
 app.MapGet("/api/profile", (HttpContext context, AccountStore store) => store.GetProfile(ReadToken(context)));
 app.MapPut("/api/profile", (SaveProfileRequest body, HttpContext context, AccountStore store) => store.SaveProfile(ReadToken(context), body));
 app.MapPut("/api/profile/avatar", (SaveAvatarRequest body, HttpContext context, AccountStore store) => store.SaveAvatar(ReadToken(context), body.AvatarId));
+app.MapPut("/api/profile/personal", (SavePersonalProfileRequest body, HttpContext context, AccountStore store) => store.SavePersonalProfile(ReadToken(context), body));
 app.MapGet("/api/party", (HttpContext context, AccountStore accounts, PartyStore parties) => parties.Current(accounts.GetProfile(ReadToken(context))));
 app.MapGet("/api/party/rooms", (HttpContext context, AccountStore accounts, PartyStore parties) => parties.List(accounts.GetProfile(ReadToken(context))));
 app.MapPost("/api/party/create", (HttpContext context, AccountStore accounts, PartyStore parties) => parties.Create(accounts.GetProfile(ReadToken(context))));
@@ -206,6 +149,7 @@ app.MapPost("/api/party/ticket", (HttpContext context, AccountStore accounts, Pa
 });
 app.MapGet("/api/matches/server/{port:int}", (int port, PartyStore parties) => parties.Reservation(port));
 app.MapPost("/api/matches/server", (MatchServerEvent body, PartyStore parties) => { parties.ServerEvent(body); return Results.NoContent(); });
+app.MapPost("/api/matches/career", (CareerMatchResult body, AccountStore accounts, PartyStore parties) => { accounts.RecordCareerMatch(body, parties); return Results.NoContent(); });
 app.Run();
 
 static string ReadToken(HttpContext context)

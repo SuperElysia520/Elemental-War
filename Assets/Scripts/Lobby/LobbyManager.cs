@@ -223,7 +223,7 @@ public class LobbyManager : MonoBehaviour
     }
     private void QueueCareerResult(LobbyState lobby)
     {
-        if (m_CareerQueued || string.IsNullOrEmpty(m_CareerMatchId) || m_CareerPlayers.Count < 2 || AccountServiceSettings.SelectedBackend != AccountBackend.UnityGamingServices) return;
+        if (m_CareerQueued || string.IsNullOrEmpty(m_CareerMatchId) || m_CareerPlayers.Count < 2) return;
         if (m_CareerReporter == null) { m_CareerReporter = gameObject.AddComponent<PvpCareerReporter>(); m_CareerReporter.Initialize(GetGamePort()); }
         m_CareerReporter.Queue(new CareerMatchResultData { matchId = m_CareerMatchId, serverPort = GetGamePort(), winnerTeam = (byte)lobby.WinnerTeam,
             players = new List<CareerPlayerResultData>(m_CareerPlayers.Values).ToArray() });
@@ -247,7 +247,7 @@ public class LobbyManager : MonoBehaviour
         if (discovery == null)
             discovery = GetComponent<LanDiscovery>();
 
-        if (DedicatedServerBootstrap.IsDedicatedServerProcess && AccountServiceSettings.SelectedBackend == AccountBackend.UnityGamingServices)
+        if (DedicatedServerBootstrap.IsDedicatedServerProcess)
         { m_CareerReporter = gameObject.AddComponent<PvpCareerReporter>(); m_CareerReporter.Initialize(GetGamePort()); }
         EnsureNetworkCallbacks();
         SceneManager.sceneLoaded += OnLocalSceneLoaded;

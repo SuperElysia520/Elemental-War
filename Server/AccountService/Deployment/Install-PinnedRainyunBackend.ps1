@@ -110,14 +110,9 @@ if (-not [Net.IPAddress]::TryParse($PublicIp, [ref]$ip) -or $ip.AddressFamily -n
     throw '请输入有效的公网 IPv4 地址。'
 }
 
-foreach ($legacyTaskName in @('FPS-AccountService', 'FPS-UgsPvpBridge')) {
-    $t = Get-ScheduledTask -TaskName $legacyTaskName -ErrorAction SilentlyContinue
-    if ($null -ne $t) {
-        Stop-ScheduledTask -TaskName $legacyTaskName -ErrorAction SilentlyContinue
-        if ($legacyTaskName -eq 'FPS-UgsPvpBridge') {
-            Disable-ScheduledTask -TaskName $legacyTaskName -ErrorAction SilentlyContinue | Out-Null
-        }
-    }
+$existingTask = Get-ScheduledTask -TaskName 'FPS-AccountService' -ErrorAction SilentlyContinue
+if ($null -ne $existingTask) {
+    Stop-ScheduledTask -TaskName 'FPS-AccountService' -ErrorAction SilentlyContinue
 }
 Get-Process -Name 'AccountService' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
@@ -155,7 +150,6 @@ $utf8NoBom = New-Object Text.UTF8Encoding($false)
 $runnerScript = @"
 `$ErrorActionPreference = 'Stop'
 `$env:ASPNETCORE_ENVIRONMENT = 'Production'
-Remove-Item Env:FPS_UGS_PVP_CONFIG -ErrorAction SilentlyContinue
 `$exe = '$($exePath.Replace("'", "''"))'
 `$dll = '$($dllPath.Replace("'", "''"))'
 `$argsList = @(

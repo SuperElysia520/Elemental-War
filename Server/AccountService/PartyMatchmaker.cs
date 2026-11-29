@@ -6,8 +6,7 @@ using System.Text.Json;
 namespace Fps.AccountService;
 
 /// <summary>Probes the existing discovery ports on the same host before allocating an actual gameplay process.</summary>
-public sealed class PartyMatchmaker(PartyStore parties, AccountStore accounts, ILogger<PartyMatchmaker> logger,
-    UgsBridgeOptions options, IServiceProvider services) : BackgroundService
+public sealed class PartyMatchmaker(PartyStore parties, AccountStore accounts, ILogger<PartyMatchmaker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -18,8 +17,7 @@ public sealed class PartyMatchmaker(PartyStore parties, AccountStore accounts, I
             {
                 var probes = Enumerable.Range(parties.StartPort, parties.ServerCount).Select(p => Probe(p, stoppingToken));
                 int[] idle = (await Task.WhenAll(probes)).Where(p => p != 0).ToArray();
-                Func<string, Profile> readProfile = options.Enabled ? services.GetRequiredService<UgsProfiles>().GetCached : accounts.GetStoredProfile;
-                parties.RefreshProfiles(readProfile, skipUnavailable: options.Enabled);
+                parties.RefreshProfiles(accounts.GetStoredProfile, skipUnavailable: false);
                 parties.MatchQueued(idle);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }

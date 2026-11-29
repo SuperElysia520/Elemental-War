@@ -13,8 +13,6 @@ MonoBehaviour:
   m_Name: AccountServiceSettings
   m_EditorClassIdentifier: 
   backend: 0
-  ugsEnvironment: development
-  ugsProfileScript: FpsProfile
   publicBaseUrl: https://114.66.59.53:8443
   certificateSha256: 675A5A9CB5898F86BD20148D9E73FE7931E0DF9BEB2309BEBB174973CB2A9F78
   serverBaseUrl: http://127.0.0.1:5080

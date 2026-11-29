@@ -124,7 +124,7 @@ public sealed class PartyLobbyClient : MonoBehaviour
             { success = false; Status = "创建队伍未成功，请重试。"; }
         });
         requesting = false; IsBusy = false;
-        if (success && route == "/api/party/queue" && Account.HasDirectLobby) refreshRequested = true;
+        if (success && route == "/api/party/queue") refreshRequested = true;
         if (success && Party == null) Status = "";
         Changed?.Invoke();
         completed?.Invoke(success);
@@ -147,7 +147,7 @@ public sealed class PartyLobbyClient : MonoBehaviour
                 if (BrowseRooms && !IsBusy) yield return ReadRooms();
                 FollowMatch();
             }
-            float next = Time.realtimeSinceStartup + (Account.HasDirectLobby && Party?.state == "Matching" ? 1f : 10f);
+            float next = Time.realtimeSinceStartup + (Party?.state == "Matching" ? 1f : 10f);
             yield return new WaitUntil(() => Time.realtimeSinceStartup >= next ||
                 (refreshRequested && Account.IsAuthenticated && !requesting && !IsBusy));
         }

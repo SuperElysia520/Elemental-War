@@ -42,8 +42,6 @@ public static class LoginFlowValidation
             throw new InvalidOperationException("请先保存并打开唯一的 Login 场景。");
         GameFlowBuildScenes.Get(false);
         SessionState.SetBool(Prefix + "hadEnvironment", Environment.GetEnvironmentVariable(EnvironmentKey) != null);
-        SessionState.SetString(Prefix + "backend", Environment.GetEnvironmentVariable("FPS_ACCOUNT_BACKEND") ?? "");
-        SessionState.SetBool(Prefix + "hadBackend", Environment.GetEnvironmentVariable("FPS_ACCOUNT_BACKEND") != null);
         SessionState.SetString(Prefix + "environment", Environment.GetEnvironmentVariable(EnvironmentKey) ?? "");
         SessionState.SetInt(Prefix + "http", (int)PlayerSettings.insecureHttpOption);
         SessionState.SetString(Prefix + "start", DateTime.UtcNow.Ticks.ToString());
@@ -52,7 +50,6 @@ public static class LoginFlowValidation
         Stage = "starting";
         SessionState.SetBool(Prefix + "running", true);
         Environment.SetEnvironmentVariable(EnvironmentKey, Endpoint);
-        Environment.SetEnvironmentVariable("FPS_ACCOUNT_BACKEND", "SelfHosted");
         PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed;
         EditorApplication.isPlaying = true;
     }
@@ -235,7 +232,6 @@ public static class LoginFlowValidation
     }
     private static void Restore()
     {
-        Environment.SetEnvironmentVariable("FPS_ACCOUNT_BACKEND", SessionState.GetBool(Prefix + "hadBackend", false) ? SessionState.GetString(Prefix + "backend", "") : null);
         Environment.SetEnvironmentVariable(EnvironmentKey, SessionState.GetBool(Prefix + "hadEnvironment", false) ? SessionState.GetString(Prefix + "environment", "") : null);
         PlayerSettings.insecureHttpOption = (InsecureHttpOption)SessionState.GetInt(Prefix + "http", 0);
         AssetDatabase.SaveAssets();

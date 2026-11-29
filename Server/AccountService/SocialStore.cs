@@ -307,7 +307,7 @@ public sealed class SocialStore
 
     public static void Validate(SocialRequest request)
     {
-        bool target = request.Target != null && UgsProfiles.IsPlayerId(request.Target);
+        bool target = request.Target != null && IsPlayerId(request.Target);
         bool nonce = request.Nonce != null && Guid.TryParseExact(request.Nonce, "N", out _);
         bool text = request.Text is { Length: > 0 and <= 200 } value && !string.IsNullOrWhiteSpace(value) &&
             !value.Any(c => char.IsControl(c) && c != '\n' && c != '\r');
@@ -322,6 +322,9 @@ public sealed class SocialStore
         };
         if (!valid) throw new ApiException(400, "invalid_request", "社交请求参数不正确。");
     }
+
+    private static bool IsPlayerId(string value) =>
+        System.Text.RegularExpressions.Regex.IsMatch(value, "^[A-Za-z0-9_-]{1,64}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static ApiException Reject(string code, string message) => new(409, code, message);
 }

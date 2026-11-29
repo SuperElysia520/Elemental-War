@@ -79,6 +79,9 @@ public sealed record CareerSummary(int Matches = 0, int Wins = 0, int Kills = 0,
     [JsonIgnore] public bool IsValid => Matches >= 0 && Wins >= 0 && Wins <= Matches && Kills >= 0 && Deaths >= 0 && HeadshotKills >= 0 && HeadshotKills <= Kills;
 }
 
+public sealed record CareerPlayerResult(string AccountId, byte Team, int Kills, int Deaths, int HeadshotKills);
+public sealed record CareerMatchResult(string MatchId, int ServerPort, byte WinnerTeam, CareerPlayerResult[] Players);
+
 public sealed record Profile(string AccountId, string Username, int Revision, Appearance Appearance, Loadout Loadout)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Uid { get; init; }

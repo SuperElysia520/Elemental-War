@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 /// <summary>Creates separate Windows release artifacts for the initial-name and profile update.</summary>
 public static class InitialNameReleaseBuild
 {
-    private const string Output = "Builds/UgsPvp/InitialName-20261112";
+    private const string Output = "Builds/InitialName-20261112";
     private const string Evidence = "tmp/BuildInitialName20261112";
     [Serializable] private sealed class Result
     {

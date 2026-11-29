@@ -97,10 +97,8 @@ try {
 catch { throw 'Start the account service on this Windows server first. Its private endpoint must listen on 127.0.0.1:5080.' }
 finally { $tcp.Dispose() }
 $previousUrl = [Environment]::GetEnvironmentVariable('FPS_ACCOUNT_SERVER_URL', 'Process')
-$previousBackend = [Environment]::GetEnvironmentVariable('FPS_ACCOUNT_BACKEND', 'Process')
 try {
     $env:FPS_ACCOUNT_SERVER_URL = 'http://127.0.0.1:5080'
-    $env:FPS_ACCOUNT_BACKEND = 'SelfHosted'
     $logPath = Join-Path $PSScriptRoot ('server_' + $port + '.log')
     $arguments = @('-batchmode', '-nographics', '-port', $port, '-logFile', ('"' + $logPath + '"'))
     $serverProcess = Start-Process -FilePath $server -ArgumentList $arguments -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru
@@ -113,7 +111,6 @@ try {
 }
 finally {
     [Environment]::SetEnvironmentVariable('FPS_ACCOUNT_SERVER_URL', $previousUrl, 'Process')
-    [Environment]::SetEnvironmentVariable('FPS_ACCOUNT_BACKEND', $previousBackend, 'Process')
 }
 '@
 $stopScript = @'

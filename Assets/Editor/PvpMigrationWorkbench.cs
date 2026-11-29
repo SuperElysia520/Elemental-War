@@ -53,7 +53,6 @@ public static class PvpMigrationWorkbench
                 case "status": break;
                 case "build-initial-name-client": Invoke("InitialNameReleaseBuild", "BuildClient"); break;
                 case "build-direct-lobby-client": Invoke("InitialNameReleaseBuild", "BuildDirectLobbyClient"); break;
-                case "validate-direct-lobby-tls": DirectLobbyTransportValidation.Run(); break;
                 case "build-initial-name-server": Invoke("InitialNameReleaseBuild", "BuildServer"); break;
                 case "setup-initial-name": Invoke("InitialNameSetup", "Apply"); break;
                 case "setup-profile-panel": Invoke("ProfilePanelSetup", "Apply"); break;
@@ -99,8 +98,6 @@ public static class PvpMigrationWorkbench
                 case "build-server": Invoke("PvpMigrationBuildValidation", "BuildServer"); break;
                 case "build-lobby-client": Invoke("PvpMigrationBuildValidation", "BuildLobbyClient"); break;
                 case "build-lobby-server": Invoke("PvpMigrationBuildValidation", "BuildLobbyServer"); break;
-                case "build-ugs-pvp-client": Invoke("PvpMigrationBuildValidation", "BuildUgsClient"); break;
-                case "build-ugs-pvp-server": Invoke("PvpMigrationBuildValidation", "BuildUgsServer"); break;
                 case "setup-main-menu-character": Invoke("MainMenuCharacterSetup", "Apply"); break;
                 case "capture-main-menu": Invoke("MainMenuCharacterSetup", "CapturePreview"); break;
                 case "save-main-menu":
@@ -114,10 +111,6 @@ public static class PvpMigrationWorkbench
                 case "bind-login-loading": Invoke("LoginSceneSetup", "BindLoadingProgress"); break;
                 case "bind-login-profile-loading": Invoke("LoginSceneSetup", "IntegrateProfileLoading"); break;
                 case "open-backend-setup": Invoke("HostedBackendSetupWindow", "Open"); break;
-                case "install-ugs-packages": Invoke("UgsPackageInstaller", "Install"); break;
-                case "open-ugs-setup": Invoke("UgsBackendSetupWindow", "Open"); break;
-                case "validate-ugs-config": Invoke("UgsBackendSetupWindow", "WriteConfigurationReport"); break;
-                case "validate-ugs-runtime": Invoke("UgsFlowValidation", "Run"); break;
                 case "audit-login-inputs": Invoke("LoginInputValidationAudit", "Run"); break;
                 case "validate-login-runtime": Invoke("LoginFlowValidation", "Run"); break;
                 case "validate-login-startup": Invoke("LoginStartupValidation", "Run"); break;

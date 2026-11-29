@@ -17,17 +17,17 @@ public static class LobbyMvcValidation
 {
     private const string Prefix = "FPS.LobbyMvcValidation.";
     private const string Output = "tmp/LobbyMvc/runtime-validation.json";
-    private static readonly FieldInfo Factory = typeof(AccountClient).GetField("UgsGatewayFactory", BindingFlags.Static | BindingFlags.NonPublic);
+    private static readonly FieldInfo HandlerField = typeof(AccountClient).GetField("OfflineRequestHandler", BindingFlags.Static | BindingFlags.NonPublic);
     [Serializable] private sealed class Report
     {
         public bool success, restored;
-        public string scope = "Actual Login/GameLobby scenes, prefab references, button actions, layout and lifecycle; fake UGS boundary; no online services.";
+        public string scope = "Actual Login/GameLobby scenes, prefab references, button actions, layout and lifecycle; offline self-hosted boundary; no online services.";
         public List<string> checks = new List<string>(), errors = new List<string>(), baselineErrors = new List<string>();
     }
     [Serializable] private sealed class Layout { public List<string> ui; }
     private static Report report;
-    private static FakeGateway fake;
-    private static object originalFactory;
+    private static OfflineBackend fake;
+    private static object originalHandler;
     private static readonly Stack<IEnumerator> steps = new Stack<IEnumerator>();
     private static bool Running => SessionState.GetBool(Prefix + "running", false);
     private static string Stage { get => SessionState.GetString(Prefix + "stage", ""); set => SessionState.SetString(Prefix + "stage", value); }
@@ -58,12 +58,9 @@ public static class LobbyMvcValidation
         }
         else ValidateAssets(false);
         Store();
-        SessionState.SetString(Prefix + "environment", Environment.GetEnvironmentVariable("FPS_ACCOUNT_BACKEND") ?? "");
-        SessionState.SetBool(Prefix + "hadEnvironment", Environment.GetEnvironmentVariable("FPS_ACCOUNT_BACKEND") != null);
         SessionState.SetBool(Prefix + "background", Application.runInBackground);
         SessionState.SetString(Prefix + "started", DateTime.UtcNow.Ticks.ToString());
         SessionState.SetBool(Prefix + "running", true); Stage = "starting";
-        Environment.SetEnvironmentVariable("FPS_ACCOUNT_BACKEND", "UnityGamingServices");
         SessionState.SetString(Prefix + "previousPlayStart", AssetDatabase.GetAssetPath(EditorSceneManager.playModeStartScene));
         SessionState.SetBool(Prefix + "originalDirty", scene.isDirty);
         EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>("Assets/Scenes/Login.unity");
@@ -160,8 +157,8 @@ public static class LobbyMvcValidation
         { Finish("Runtime verification timed out."); return; }
         if (Stage == "entered" && EditorApplication.isPlaying && !EditorApplication.isCompiling)
         {
-            Stage = "testing"; originalFactory = Factory.GetValue(null); fake = new FakeGateway();
-            Factory.SetValue(null, (Func<IUgsAccountGateway>)(() => fake));
+            Stage = "testing"; originalHandler = HandlerField.GetValue(null); fake = new OfflineBackend();
+            HandlerField.SetValue(null, (Func<string, string, string, string, Task<(long, string, string)>>)fake.HandleAsync);
             Application.runInBackground = true;
             foreach (var window in Resources.FindObjectsOfTypeAll<EditorWindow>()) if (window.GetType().Name == "GameView") { window.Focus(); break; }
             steps.Clear(); steps.Push(Probe());
@@ -210,13 +207,13 @@ public static class LobbyMvcValidation
         yield return null; yield return null;
         Check(fake.LoadCalls == 1 && flow.IsBusy && flow.ViewState == LoginViewState.Loading, "Pending profile request blocks duplicate entry and account switching");
         yield return Capture("login-profile-loading");
-        failedGate.SetException(new UgsAccountException("测试网络不可用，请重试。"));
+        failedGate.SetResult((503L, "", "测试网络不可用，请重试。"));
         yield return Wait(() => !flow.IsBusy, "Recoverable profile failure");
         Check(SceneManager.GetActiveScene().name == "Login" && flow.ViewState == LoginViewState.Ready && account.HasSession && !account.IsAuthenticated && !ui.loadingPanel.activeSelf && flow.Message.Contains("测试网络不可用"), "Profile failure stays in Login with a retryable session and reason");
-        var retryGate = new TaskCompletionSource<PlayerProfileData>(); fake.LoadGate = retryGate;
+        var retryGate = new TaskCompletionSource<(long, string, string)>(); fake.LoadGate = retryGate;
         flow.EnterGame();
         yield return Wait(() => fake.LoadCalls == 2, "Retry reads the profile again");
-        retryGate.SetResult(Clone(fake.Profile));
+        retryGate.SetResult((200L, JsonUtility.ToJson(Clone(fake.Profile)), ""));
         yield return Wait(() => flow.ViewState == LoginViewState.InitialName && !flow.IsBusy, "Initial name prompt after first profile load");
         Check(SceneManager.GetActiveScene().name == "Login" && ui.initialNamePanel != null && ui.initialNamePanel.gameObject.activeInHierarchy && !ui.loadingPanel.activeSelf && account.Profile.personal == null,
             "First authenticated entry without a cloud display name opens the authored InitialNamePanel before loading GameLobby");
@@ -369,12 +366,12 @@ public static class LobbyMvcValidation
         Check(profile.overview.activeSelf && !profile.information.activeSelf && !profile.avatarPicker.activeSelf && profile.firstPageButton.image.color == profile.selectedTabColor && fake.LoadCalls == 4, "Reopening via avatar resets Home selection and refreshes cloud career without duplicate listeners");
         controller.Back();
 
-        var delayedCreate = fake.CreateGate = new TaskCompletionSource<UgsPvpReply>();
+        var delayedCreate = fake.CreateGate = new TaskCompletionSource<(long, string, string)>();
         Click(root, LobbyPage.Home, LobbyAction.CreateParty);
         Check(PartyLobbyClient.Instance.IsBusy && controller.Model.Page == LobbyPage.Home && !root.partyView.gameObject.activeSelf, "Pending party creation keeps HomePanel visible");
         Click(root, LobbyPage.Home, LobbyAction.CreateParty);
         Check(fake.CreateCalls == 1, "Repeated start clicks submit one party request");
-        delayedCreate.SetResult(Reply("{\"code\":\"test_failure\",\"message\":\"离线验证建队失败\"}", 503));
+        delayedCreate.SetResult((503L, "{\"code\":\"test_failure\",\"message\":\"离线验证建队失败\"}", "离线验证建队失败"));
         yield return Wait(() => !PartyLobbyClient.Instance.IsBusy, "Failed party creation");
         Check(controller.Model.Page == LobbyPage.Home && !string.IsNullOrEmpty(Page(root, LobbyPage.Home).status.text), "Failed creation remains on HomePanel with an error");
         Click(root, LobbyPage.Home, LobbyAction.CreateParty);
@@ -439,11 +436,11 @@ public static class LobbyMvcValidation
         yield return Wait(() => SceneManager.GetActiveScene().name == "Login" && UnityEngine.Object.FindObjectOfType<LoginSceneController>() != null, "Login for expired session verification");
         yield return null;
         flow = UnityEngine.Object.FindObjectOfType<LoginSceneController>(); flow.enterGameAfterLogin = false;
-        var deniedGate = new TaskCompletionSource<PlayerProfileData>(); fake.LoadGate = deniedGate;
+        var deniedGate = new TaskCompletionSource<(long, string, string)>(); fake.LoadGate = deniedGate;
         loads = fake.LoadCalls;
         flow.EnterGame();
         yield return Wait(() => fake.LoadCalls == loads + 1, "Login refreshes its profile on reentry");
-        deniedGate.SetException(new UgsAccountException("登录已失效，请重新登录。", true));
+        deniedGate.SetResult((401L, "", "登录已失效，请重新登录。"));
         yield return Wait(() => !flow.IsBusy, "Expired session response");
         Check(SceneManager.GetActiveScene().name == "Login" && flow.ViewState == LoginViewState.Login && !account.HasSession && account.Profile == null && flow.Message.Contains("失效"), "Expired profile session stays in Login and clears old account data");
         flow.Login("mvc_validation", "Validation9!Pass");
@@ -477,14 +474,13 @@ public static class LobbyMvcValidation
     {
         if (!Running || Stage == "stopping") return;
         if (error != null) Read().errors.Add(error);
-        Factory.SetValue(null, originalFactory); steps.Clear(); Stage = "stopping"; Store();
+        HandlerField.SetValue(null, originalHandler); steps.Clear(); Stage = "stopping"; Store();
         EditorApplication.isPlaying = false;
     }
     private static void Restore()
     {
         try
         {
-            Environment.SetEnvironmentVariable("FPS_ACCOUNT_BACKEND", SessionState.GetBool(Prefix + "hadEnvironment", false) ? SessionState.GetString(Prefix + "environment", "") : null);
             Application.runInBackground = SessionState.GetBool(Prefix + "background", false);
             string playStart = SessionState.GetString(Prefix + "previousPlayStart", "");
             EditorSceneManager.playModeStartScene = string.IsNullOrEmpty(playStart) ? null : AssetDatabase.LoadAssetAtPath<SceneAsset>(playStart);
@@ -515,65 +511,86 @@ public static class LobbyMvcValidation
         personal = data.personal == null ? null : new PersonalProfileData { displayName = data.personal.displayName, gender = data.personal.gender, signature = data.personal.signature },
         career = data.career == null ? null : new PlayerCareerRecord { matches = data.career.matches, wins = data.career.wins, kills = data.career.kills, deaths = data.career.deaths, headshotKills = data.career.headshotKills }
     };
-    private static UgsPvpReply Reply(string body, int status = 200) => new UgsPvpReply { ok = true, state = "done", status = status, body = body };
+    [Serializable] private sealed class OfflineAuthResponse { public string accessToken; public long expiresAtUnixSeconds; public PlayerProfileData profile; }
+    [Serializable] private sealed class OfflineSaveRequest { public int revision; public CharacterAppearanceData appearance; public PvpLoadoutData loadout; }
+    [Serializable] private sealed class OfflineSavePersonalRequest { public int revision; public PersonalProfileData personal; }
+    [Serializable] private sealed class OfflineAvatarRequest { public byte avatarId; }
+    [Serializable] private sealed class OfflineReadyRequest { public bool ready; }
 
-    private sealed class FakeGateway : IUgsAccountGateway, IUgsPvpGateway, IUgsPersonalProfileGateway
+    private sealed class OfflineBackend
     {
-        public bool IsSignedIn { get; private set; }
-        public string PlayerId => IsSignedIn ? "mvc-offline-player" : "";
-        public int PublicUid => IsSignedIn ? Profile.uid : 0;
-        public bool HasLegacyUid => false;
-        public string AccessToken => IsSignedIn ? "offline-validation" : "";
-        public event Action SessionExpired;
+        public string PlayerId => Profile.accountId;
+        public int PublicUid => Profile.uid;
         public PlayerProfileData Profile = new PlayerProfileData { accountId = "mvc-offline-player", uid = AccountUid.First, username = "mvc_validation", avatarId = 0 };
-        public TaskCompletionSource<PlayerProfileData> LoadGate = new TaskCompletionSource<PlayerProfileData>();
+        public TaskCompletionSource<(long, string, string)> LoadGate = new TaskCompletionSource<(long, string, string)>();
         public TaskCompletionSource<bool> SaveGate, PersonalGate;
         public bool FailPersonal;
         public int PersonalCalls;
-        public TaskCompletionSource<UgsPvpReply> CreateGate;
+        public TaskCompletionSource<(long, string, string)> CreateGate;
         public int LoadCalls, SaveCalls, AvatarCalls, CreateCalls;
         public string LastLoadScene;
         private PartyData party;
-        public Task InitializeAsync() => Task.CompletedTask;
-        public Task SignUpAsync(string username, string password) { IsSignedIn = true; return Task.CompletedTask; }
-        public Task SignInAsync(string username, string password) { IsSignedIn = true; return Task.CompletedTask; }
-        public void SignOut() { IsSignedIn = false; }
-        public Task<PlayerProfileData> LoadProfileAsync(string username)
+
+        public async Task<(long, string, string)> HandleAsync(string method, string route, string body, string token)
         {
-            LoadCalls++; LastLoadScene = SceneManager.GetActiveScene().name;
-            if (LoadGate == null) return Task.FromResult(Clone(Profile));
-            var gate = LoadGate; LoadGate = null; return gate.Task;
-        }
-        public async Task<PlayerProfileData> SaveProfileAsync(string username, int revision, CharacterAppearanceData appearance, PvpLoadoutData loadout)
-        { SaveCalls++; if (SaveGate != null) await SaveGate.Task; Profile.appearance = appearance; Profile.loadout = loadout; Profile.revision++; return Clone(Profile); }
-        public Task<PlayerProfileData> SaveAvatarAsync(string username, int revision, byte avatarId)
-        { AvatarCalls++; Profile.avatarId = avatarId; Profile.revision++; return Task.FromResult(Clone(Profile)); }
-        public async Task<PlayerProfileData> SavePersonalProfileAsync(string username, int revision, PersonalProfileData personal)
-        {
-            PersonalCalls++;
-            if (PersonalGate != null) { var gate = PersonalGate; PersonalGate = null; await gate.Task; }
-            if (FailPersonal) { FailPersonal = false; throw new UgsAccountException("测试资料保存失败"); }
-            Profile.personal = JsonUtility.FromJson<PersonalProfileData>(JsonUtility.ToJson(personal)); Profile.personalRevision++;
-            return Clone(Profile);
-        }
-        public Task<UgsPvpReply> ExecutePvpAsync(string operation, string username, Dictionary<string, object> args)
-        {
-            if (operation == "create")
+            if (route == "/api/auth/check-registration") return (200L, "{\"registered\":true}", "");
+            if (route == "/api/auth/login" || route == "/api/auth/register")
+            {
+                var auth = new OfflineAuthResponse { accessToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", expiresAtUnixSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600, profile = Clone(Profile) };
+                return (200L, JsonUtility.ToJson(auth), "");
+            }
+            if (route == "/api/auth/logout") return (204L, "", "");
+            if (method == "GET" && route == "/api/profile")
+            {
+                LoadCalls++; LastLoadScene = SceneManager.GetActiveScene().name;
+                if (LoadGate == null) return (200L, JsonUtility.ToJson(Clone(Profile)), "");
+                var gate = LoadGate; LoadGate = null; return await gate.Task;
+            }
+            if (method == "PUT" && route == "/api/profile")
+            {
+                SaveCalls++;
+                if (SaveGate != null) await SaveGate.Task;
+                var req = JsonUtility.FromJson<OfflineSaveRequest>(body);
+                Profile.appearance = req.appearance; Profile.loadout = req.loadout; Profile.revision++;
+                return (200L, JsonUtility.ToJson(Clone(Profile)), "");
+            }
+            if (method == "PUT" && route == "/api/profile/avatar")
+            {
+                AvatarCalls++;
+                var req = JsonUtility.FromJson<OfflineAvatarRequest>(body);
+                Profile.avatarId = req.avatarId; Profile.revision++;
+                return (200L, JsonUtility.ToJson(Clone(Profile)), "");
+            }
+            if (method == "PUT" && route == "/api/profile/personal")
+            {
+                PersonalCalls++;
+                if (PersonalGate != null) { var gate = PersonalGate; PersonalGate = null; await gate.Task; }
+                if (FailPersonal) { FailPersonal = false; return (503L, "", "测试资料保存失败"); }
+                var req = JsonUtility.FromJson<OfflineSavePersonalRequest>(body);
+                Profile.personal = JsonUtility.FromJson<PersonalProfileData>(JsonUtility.ToJson(req.personal)); Profile.personalRevision++;
+                return (200L, JsonUtility.ToJson(Clone(Profile)), "");
+            }
+            if (route == "/api/party/create")
             {
                 CreateCalls++;
-                if (CreateGate != null) { var gate = CreateGate; CreateGate = null; return gate.Task; }
+                if (CreateGate != null) { var gate = CreateGate; CreateGate = null; return await gate.Task; }
                 party = Party(true);
             }
-            if (operation == "rooms") return Task.FromResult(Reply(JsonUtility.ToJson(new PartyRoomListData { rooms = new[] { Party(false) } })));
-            if (operation == "join") party = Party(false);
-            if (operation == "ready" && party != null) foreach (var member in party.members) if (member.profile.accountId == PlayerId) member.ready = !member.ready;
-            if (operation == "queue" && party != null) party.state = "Matching";
-            if (operation == "cancel" && party != null) party.state = "Waiting";
-            if (operation == "leave") party = null;
-            return Task.FromResult(Reply(party != null ? JsonUtility.ToJson(new PartyStateData { party = party }) : "{\"party\":null,\"message\":\"\"}"));
+            else if (route == "/api/party/rooms")
+                return (200L, JsonUtility.ToJson(new PartyRoomListData { rooms = new[] { Party(false) } }), "");
+            else if (route == "/api/party/join") party = Party(false);
+            else if (route == "/api/party/ready" && party != null)
+            {
+                var req = JsonUtility.FromJson<OfflineReadyRequest>(body);
+                foreach (var member in party.members) if (member.profile.accountId == PlayerId) member.ready = req.ready;
+            }
+            else if (route == "/api/party/queue" && party != null) party.state = "Matching";
+            else if (route == "/api/party/cancel" && party != null) party.state = "Waiting";
+            else if (route == "/api/party/leave") party = null;
+            return (200L, party != null ? JsonUtility.ToJson(new PartyStateData { party = party }) : "{\"party\":null,\"message\":\"\"}", "");
         }
+
         private PartyData Party(bool owner) => new PartyData { id = "mvc-party", name = "团队对抗", mapName = "测试地图1", state = "Waiting", ownerAccountId = owner ? PlayerId : "offline-owner",
             members = new[] { new PartyMemberData { profile = Clone(Profile), ready = owner } } };
-        public void Dispose() { IsSignedIn = false; SessionExpired = null; }
     }
 }

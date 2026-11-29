@@ -17,10 +17,10 @@ using UnityEngine.SceneManagement;
 public static class UnifiedLobbyValidation
 {
     private const string Prefix="FPS.UnifiedLobbyValidation.";
-    private static readonly FieldInfo Factory=typeof(AccountClient).GetField("UgsGatewayFactory",BindingFlags.Static|BindingFlags.NonPublic);
+    private static readonly FieldInfo HandlerField=typeof(AccountClient).GetField("OfflineRequestHandler",BindingFlags.Static|BindingFlags.NonPublic);
     private static readonly Stack<IEnumerator> steps=new Stack<IEnumerator>();
     private static Gateway fake;
-    private static object previousFactory;
+    private static object previousHandler;
     private static Report report;
     private static bool Running=>SessionState.GetBool(Prefix+"running",false);
     private static string Stage{get=>SessionState.GetString(Prefix+"stage","");set=>SessionState.SetString(Prefix+"stage",value);}
@@ -47,12 +47,9 @@ public static class UnifiedLobbyValidation
         report=new Report();Store();
         SessionState.SetString(Prefix+"scene",scene.path);
         SessionState.SetString(Prefix+"playStart",AssetDatabase.GetAssetPath(EditorSceneManager.playModeStartScene));
-        SessionState.SetString(Prefix+"environment",Environment.GetEnvironmentVariable("FPS_ACCOUNT_BACKEND")??"");
-        SessionState.SetBool(Prefix+"hadEnvironment",Environment.GetEnvironmentVariable("FPS_ACCOUNT_BACKEND")!=null);
         SessionState.SetBool(Prefix+"background",Application.runInBackground);
         SessionState.SetString(Prefix+"started",DateTime.UtcNow.Ticks.ToString());
         SessionState.SetBool(Prefix+"running",true);Stage="starting";
-        Environment.SetEnvironmentVariable("FPS_ACCOUNT_BACKEND","UnityGamingServices");
         EditorSceneManager.playModeStartScene=AssetDatabase.LoadAssetAtPath<SceneAsset>("Assets/Scenes/Login.unity");
         EditorApplication.isPaused=false;EditorApplication.isPlaying=true;
     }
@@ -64,7 +61,7 @@ public static class UnifiedLobbyValidation
         if(long.TryParse(SessionState.GetString(Prefix+"started","0"),out long started)&&DateTime.UtcNow.Ticks-started>TimeSpan.FromSeconds(150).Ticks){Finish("Verification timed out.");return;}
         if(Stage=="entered")
         {
-            Stage="testing";previousFactory=Factory.GetValue(null);fake=new Gateway();Factory.SetValue(null,(Func<IUgsAccountGateway>)(()=>fake));
+            Stage="testing";previousHandler=HandlerField.GetValue(null);fake=new Gateway();HandlerField.SetValue(null,(Func<string,string,string,string,Task<(long,string,string)>>)fake.HandleAsync);
             Application.runInBackground=true;
             foreach(var window in Resources.FindObjectsOfTypeAll<EditorWindow>())if(window.GetType().Name=="GameView"){window.Focus();break;}
             steps.Clear();steps.Push(Probe());
@@ -155,9 +152,9 @@ public static class UnifiedLobbyValidation
         Click(view,LobbyAction.LeaveParty);yield return Wait(()=>!party.IsBusy&&party.Party==null,"Dissolve the manually created squad");
         Check(!view.squadCard.activeInHierarchy&&view.matchCard.activeInHierarchy&&view.createPartyButton.IsInteractable()&&MatchCardAtTop(view),"Dissolving a squad moves the match card back to the top and restores creation");
         int createsBeforeMatching=fake.Creates,queuesBeforeMatching=fake.Queues;
-        var gate=fake.CreateGate=new TaskCompletionSource<UgsPvpReply>();Click(view,LobbyAction.Primary);Click(view,LobbyAction.Primary);
+        var gate=fake.CreateGate=new TaskCompletionSource<(long,string,string)>();Click(view,LobbyAction.Primary);Click(view,LobbyAction.Primary);
         Check(fake.Creates==createsBeforeMatching+1&&party.IsBusy&&controller.Model.Page==LobbyPage.Home&&!view.squadCard.activeInHierarchy&&MatchCardAtTop(view),"Pending creation keeps the match card at the top and repeated clicks submit one request");
-        gate.SetResult(Reply("{\"code\":\"validation_failure\",\"message\":\"离线验证建队失败\"}",503));
+        gate.SetResult((503L,"{\"code\":\"validation_failure\",\"message\":\"离线验证建队失败\"}","离线验证建队失败"));
         yield return Wait(()=>!party.IsBusy,"Rejected party creation");
         Check(party.Party==null&&view.status.text.Contains("失败")&&view.primaryButton.interactable&&!view.squadCard.activeInHierarchy&&MatchCardAtTop(view),"Failed creation retains the match card at the top with retry enabled");
         Click(view,LobbyAction.Primary);yield return Wait(()=>!party.IsBusy&&party.Party?.state=="Matching","One-click matchmaking");
@@ -462,11 +459,10 @@ public static class UnifiedLobbyValidation
     private static void Finish(string error)
     {
         if(!Running||Stage=="stopping")return;if(error!=null)Read().errors.Add(error);
-        Factory.SetValue(null,previousFactory);steps.Clear();Stage="stopping";Store();EditorApplication.isPlaying=false;
+        HandlerField.SetValue(null,previousHandler);steps.Clear();Stage="stopping";Store();EditorApplication.isPlaying=false;
     }
     private static void Restore()
     {
-        Environment.SetEnvironmentVariable("FPS_ACCOUNT_BACKEND",SessionState.GetBool(Prefix+"hadEnvironment",false)?SessionState.GetString(Prefix+"environment",""):null);
         Application.runInBackground=SessionState.GetBool(Prefix+"background",false);
         string play=SessionState.GetString(Prefix+"playStart","");EditorSceneManager.playModeStartScene=string.IsNullOrEmpty(play)?null:AssetDatabase.LoadAssetAtPath<SceneAsset>(play);
         Read().restored=SceneManager.GetActiveScene().path==SessionState.GetString(Prefix+"scene","");
@@ -496,7 +492,11 @@ public static class UnifiedLobbyValidation
     }
     private static Report Read()=>report??(report=JsonUtility.FromJson<Report>(SessionState.GetString(Prefix+"report","{}")));
     private static void Store()=>SessionState.SetString(Prefix+"report",JsonUtility.ToJson(Read()));
-    private static UgsPvpReply Reply(string body,int status=200)=>new UgsPvpReply{ok=true,state="done",body=body,status=status};
+    [Serializable]private sealed class OfflineAuth{public string accessToken;public long expiresAtUnixSeconds;public PlayerProfileData profile;}
+    [Serializable]private sealed class OfflineSave{public int revision;public CharacterAppearanceData appearance;public PvpLoadoutData loadout;}
+    [Serializable]private sealed class OfflineSavePersonal{public int revision;public PersonalProfileData personal;}
+    [Serializable]private sealed class OfflineAvatar{public byte avatarId;}
+    [Serializable]private sealed class OfflineReady{public bool ready;}
     // JsonUtility materializes null nested classes, including the admission ticket.
     private static PlayerProfileData Clone(PlayerProfileData profile)=>new PlayerProfileData
     {
@@ -506,41 +506,37 @@ public static class UnifiedLobbyValidation
             kills=profile.career.kills,deaths=profile.career.deaths,headshotKills=profile.career.headshotKills},
         personal=profile.personal==null?null:new PersonalProfileData{displayName=profile.personal.displayName,signature=profile.personal.signature,gender=profile.personal.gender}
     };
-    private sealed class Gateway:IUgsAccountGateway,IUgsPvpGateway,IUgsPersonalProfileGateway
+    private sealed class Gateway
     {
-        public bool IsSignedIn{get;private set;}
-        public string PlayerId=>IsSignedIn?"unified-offline-player":"";
-        public int PublicUid=>Profile.uid;
-        public bool HasLegacyUid=>false;
-        public string AccessToken=>"offline-validation";
-        public event Action SessionExpired;
+        public string PlayerId=>"unified-offline-player";
         public int Loads,Creates,Queues;
         public string SocialText,SocialTeamText,SocialChannel;
         public bool InviteAccepted;
-        public TaskCompletionSource<UgsPvpReply>CreateGate;
+        public TaskCompletionSource<(long,string,string)>CreateGate;
         public PlayerProfileData Profile=new PlayerProfileData{accountId="unified-offline-player",uid=AccountUid.First,username="ui_validation",avatarId=0,appearance=CharacterAppearanceData.Default,loadout=PvpLoadoutData.Default,
             personal=new PersonalProfileData{displayName="初始旅行者",gender=2,signature="今天也要赢！"},
             career=new PlayerCareerRecord{matches=64,wins=39,kills=320,deaths=160,headshotKills=80}};
         private PartyData party;
-        public Task InitializeAsync()=>Task.CompletedTask;
-        public Task SignUpAsync(string username,string password){IsSignedIn=true;return Task.CompletedTask;}
-        public Task SignInAsync(string username,string password){IsSignedIn=true;return Task.CompletedTask;}
-        public void SignOut(){IsSignedIn=false;}
-        public Task<PlayerProfileData>LoadProfileAsync(string username){Loads++;return Task.FromResult(Clone(Profile));}
-        public Task<PlayerProfileData>SaveProfileAsync(string username,int revision,CharacterAppearanceData appearance,PvpLoadoutData loadout){Profile.appearance=appearance;Profile.loadout=loadout;Profile.revision++;return Task.FromResult(Clone(Profile));}
-        public Task<PlayerProfileData>SaveAvatarAsync(string username,int revision,byte avatarId){Profile.avatarId=avatarId;Profile.revision++;return Task.FromResult(Clone(Profile));}
-        public Task<PlayerProfileData>SavePersonalProfileAsync(string username,int revision,PersonalProfileData personal){Profile.personal=personal;Profile.personalRevision++;return Task.FromResult(Clone(Profile));}
-        public Task<UgsPvpReply>ExecutePvpAsync(string operation,string username,Dictionary<string,object>args)
+        public async Task<(long,string,string)>HandleAsync(string method,string route,string body,string token)
         {
-            if(operation=="social")
+            if(route=="/api/auth/check-registration")return (200L,"{\"registered\":true}","");
+            if(route=="/api/auth/login"||route=="/api/auth/register")
+                return (200L,JsonUtility.ToJson(new OfflineAuth{accessToken="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",expiresAtUnixSeconds=DateTimeOffset.UtcNow.ToUnixTimeSeconds()+3600,profile=Clone(Profile)}),"");
+            if(route=="/api/auth/logout")return (204L,"","");
+            if(method=="GET"&&route=="/api/profile"){Loads++;return (200L,JsonUtility.ToJson(Clone(Profile)),"");}
+            if(method=="PUT"&&route=="/api/profile"){var req=JsonUtility.FromJson<OfflineSave>(body);Profile.appearance=req.appearance;Profile.loadout=req.loadout;Profile.revision++;return (200L,JsonUtility.ToJson(Clone(Profile)),"");}
+            if(method=="PUT"&&route=="/api/profile/avatar"){var req=JsonUtility.FromJson<OfflineAvatar>(body);Profile.avatarId=req.avatarId;Profile.revision++;return (200L,JsonUtility.ToJson(Clone(Profile)),"");}
+            if(method=="PUT"&&route=="/api/profile/personal"){var req=JsonUtility.FromJson<OfflineSavePersonal>(body);Profile.personal=req.personal;Profile.personalRevision++;return (200L,JsonUtility.ToJson(Clone(Profile)),"");}
+            if(route=="/api/social")
             {
+                var args=Newtonsoft.Json.Linq.JObject.Parse(body);
                 string command=(string)args["command"];
                 if(command=="send")SocialText=(string)args["text"];
                 if(command=="team-send"&&(string)args["target"]==party?.id)SocialTeamText=(string)args["text"];
                 if(command=="accept-invite"&&(string)args["nonce"]=="12de0000000000000000000000000000")
                 { InviteAccepted=true;party=Party(false); }
-                if(command!="sync")return Task.FromResult(Reply("{\"ok\":true}"));
-                SocialChannel=args.TryGetValue("target",out object target)?(string)target:null;
+                if(command!="sync")return (200L,"{\"ok\":true}","");
+                SocialChannel=args.TryGetValue("target",out var target)&&target.Type!=Newtonsoft.Json.Linq.JTokenType.Null?(string)target:null;
                 var contacts=new[]
                 {
                     new {player=new {id="friend-1",uid="111100028",name="星野",avatar=23,signature="今天也一起并肩作战！"},relation="friend",presence="online",unread=0,preview="邀请你加入队伍",activity=1795000000004L},
@@ -554,18 +550,17 @@ public static class UnifiedLobbyValidation
                     new {id="12de0000000000000000000000000000",sender="friend-1",name="星野",avatar=23,text="邀请你加入队伍",time=1795000000004L,
                         invite=new {mapName="测试地图1",members=2,state=InviteAccepted?"accepted":"pending"}}
                 }:Array.Empty<object>();
-                return Task.FromResult(Reply(Newtonsoft.Json.JsonConvert.SerializeObject(new {contacts,messages,partyId=party?.id??""})));
+                return (200L,Newtonsoft.Json.JsonConvert.SerializeObject(new {contacts,messages,partyId=party?.id??""}),"");
             }
-            if(operation=="create"){Creates++;if(CreateGate!=null){var gate=CreateGate;CreateGate=null;return gate.Task;}party=Party(true);}
-            if(operation=="rooms")return Task.FromResult(Reply(JsonUtility.ToJson(new PartyRoomListData{rooms=new[]{Party(false)}})));
-            if(operation=="join")party=Party(false);
-            if(operation=="ready"&&party!=null)foreach(var member in party.members)if(member.profile.accountId==PlayerId)member.ready=!member.ready;
-            if(operation=="queue"&&party!=null){Queues++;party.state="Matching";}
-            if(operation=="cancel"&&party!=null)party.state="Waiting";
-            if(operation=="leave")party=null;
-            return Task.FromResult(Reply(JsonUtility.ToJson(new PartyStateData{party=party})));
+            if(route=="/api/party/create"){Creates++;if(CreateGate!=null){var gate=CreateGate;CreateGate=null;return await gate.Task;}party=Party(true);}
+            if(route=="/api/party/rooms")return (200L,JsonUtility.ToJson(new PartyRoomListData{rooms=new[]{Party(false)}}),"");
+            if(route=="/api/party/join")party=Party(false);
+            if(route=="/api/party/ready"&&party!=null){var req=JsonUtility.FromJson<OfflineReady>(body);foreach(var member in party.members)if(member.profile.accountId==PlayerId)member.ready=req.ready;}
+            if(route=="/api/party/queue"&&party!=null){Queues++;party.state="Matching";}
+            if(route=="/api/party/cancel"&&party!=null)party.state="Waiting";
+            if(route=="/api/party/leave")party=null;
+            return (200L,JsonUtility.ToJson(new PartyStateData{party=party}),"");
         }
         private PartyData Party(bool owner)=>new PartyData{id="unified-offline-party",name="团队对抗",mapName="测试地图1",state="Waiting",ownerAccountId=owner?PlayerId:"offline-owner",members=new[]{new PartyMemberData{profile=Clone(Profile),ready=owner}}};
-        public void Dispose(){IsSignedIn=false;SessionExpired=null;}
     }
 }
