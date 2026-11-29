@@ -7,11 +7,11 @@ using Unity.Netcode;
 /// <summary>大厅对应的玩法模式。</summary>
 public enum LobbyGameMode : byte
 {
-    PVE = 0,
+    // 序号 0（旧合作模式）已下线，仅保留 PVP = 1 维持网络字节协议兼容
     PVP = 1,
 }
 
-/// <summary>PVP 队伍。PVE 玩家和尚未选队的 PVP 玩家使用 None。</summary>
+/// <summary>PVP 队伍。尚未选队的玩家使用 None。</summary>
 public enum LobbyTeam : byte
 {
     None = 0,
@@ -72,9 +72,6 @@ public class LobbyState : NetworkBehaviour
     public const int PvpKillTarget = 40;
     public const ulong NoRoomOwner = ulong.MaxValue;
 
-    /// <summary>PVE 原有成员列表（按加入顺序，索引 0 = 房主）。</summary>
-    public NetworkList<FixedString64Bytes> PlayerNames = new NetworkList<FixedString64Bytes>();
-
     /// <summary>是否已开局（开局后拒绝加入和换队）。</summary>
     public NetworkVariable<bool> IsStarted = new NetworkVariable<bool>(false);
 
@@ -82,9 +79,9 @@ public class LobbyState : NetworkBehaviour
     public NetworkVariable<FixedString64Bytes> RoomName = new NetworkVariable<FixedString64Bytes>();
 
     /// <summary>玩法模式，使用 byte 保持网络序列化简单稳定。</summary>
-    public NetworkVariable<byte> GameModeValue = new NetworkVariable<byte>((byte)LobbyGameMode.PVE);
+    public NetworkVariable<byte> GameModeValue = new NetworkVariable<byte>((byte)LobbyGameMode.PVP);
 
-    /// <summary>PVP 专用成员及分队数据，不参与 PVE 房间逻辑。</summary>
+    /// <summary>PVP 专用成员及分队数据。</summary>
     public NetworkList<LobbyPlayerData> PvpPlayers = new NetworkList<LobbyPlayerData>();
 
     /// <summary>
@@ -92,7 +89,7 @@ public class LobbyState : NetworkBehaviour
     /// </summary>
     public NetworkVariable<ulong> RoomOwnerClientId = new NetworkVariable<ulong>(NoRoomOwner);
 
-    /// <summary>PVP 团队击杀比分及胜者，不参与 PVE。</summary>
+    /// <summary>PVP 团队击杀比分及胜者。</summary>
     public NetworkVariable<int> RedKills = new NetworkVariable<int>(0);
     public NetworkVariable<int> BlueKills = new NetworkVariable<int>(0);
     public NetworkVariable<byte> WinnerTeamValue = new NetworkVariable<byte>((byte)LobbyTeam.None);
@@ -106,7 +103,7 @@ public class LobbyState : NetworkBehaviour
     /// <summary>本地 UI 刷新回调（成员、队伍、房间名或状态变化时触发）。</summary>
     public event Action OnChanged;
 
-    public int PlayerCount => GameMode == LobbyGameMode.PVP ? PvpPlayers.Count : PlayerNames.Count;
+    public int PlayerCount => PvpPlayers.Count;
     public LobbyGameMode GameMode => (LobbyGameMode)GameModeValue.Value;
     public LobbyTeam WinnerTeam => (LobbyTeam)WinnerTeamValue.Value;
     public bool IsPvpMatchOver => WinnerTeam != LobbyTeam.None;
@@ -115,7 +112,6 @@ public class LobbyState : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
-        PlayerNames.OnListChanged += HandlePlayerNamesChanged;
         PvpPlayers.OnListChanged += HandlePvpPlayersChanged;
         IsStarted.OnValueChanged += HandleBoolChanged;
         RoomName.OnValueChanged += HandleStringChanged;
@@ -136,7 +132,6 @@ public class LobbyState : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
-        PlayerNames.OnListChanged -= HandlePlayerNamesChanged;
         PvpPlayers.OnListChanged -= HandlePvpPlayersChanged;
         IsStarted.OnValueChanged -= HandleBoolChanged;
         RoomName.OnValueChanged -= HandleStringChanged;
@@ -150,7 +145,6 @@ public class LobbyState : NetworkBehaviour
         MatchedSessionId.OnValueChanged -= HandleStringChanged;
     }
 
-    private void HandlePlayerNamesChanged(NetworkListEvent<FixedString64Bytes> changeEvent) => OnChanged?.Invoke();
     private void HandlePvpPlayersChanged(NetworkListEvent<LobbyPlayerData> changeEvent) => OnChanged?.Invoke();
     private void HandleBoolChanged(bool previousValue, bool newValue) => OnChanged?.Invoke();
     private void HandleStringChanged(FixedString64Bytes previousValue, FixedString64Bytes newValue) => OnChanged?.Invoke();
@@ -161,7 +155,7 @@ public class LobbyState : NetworkBehaviour
 
     // ---- 服务器端操作 ----
 
-    public void Initialize(string roomName, LobbyGameMode gameMode)
+    public void Initialize(string roomName, LobbyGameMode gameMode = LobbyGameMode.PVP)
     {
         if (!IsServer)
             return;
@@ -170,14 +164,11 @@ public class LobbyState : NetworkBehaviour
         GameModeValue.Value = (byte)gameMode;
         IsStarted.Value = false;
         RoomOwnerClientId.Value = NoRoomOwner;
-        if (gameMode == LobbyGameMode.PVP)
-        {
-            RedKills.Value = 0;
-            BlueKills.Value = 0;
-            WinnerTeamValue.Value = (byte)LobbyTeam.None;
-            PvpReturnToLobbyAtServerTime.Value = 0d;
-            PvpIsPreparingMatch.Value = false;
-        }
+        RedKills.Value = 0;
+        BlueKills.Value = 0;
+        WinnerTeamValue.Value = (byte)LobbyTeam.None;
+        PvpReturnToLobbyAtServerTime.Value = 0d;
+        PvpIsPreparingMatch.Value = false;
     }
 
     public void BeginPvpSettlement(double returnAtServerTime)
@@ -211,29 +202,6 @@ public class LobbyState : NetworkBehaviour
         if (!HasPvpSettlementCountdown || NetworkManager == null)
             return 0;
         return Math.Max(0, (int)Math.Ceiling(PvpReturnToLobbyAtServerTime.Value - NetworkManager.ServerTime.Time));
-    }
-
-    /// <summary>PVE 原有房间名设置接口。</summary>
-    public void SetRoomName(string roomName)
-    {
-        if (IsServer)
-            RoomName.Value = new FixedString64Bytes(SanitizeFixedStringText(roomName, "我的房间"));
-    }
-
-    /// <summary>PVE 原有添加成员接口。</summary>
-    public void AddPlayer(string playerName)
-    {
-        if (!IsServer)
-            return;
-        PlayerNames.Add(new FixedString64Bytes(SanitizePlayerName(playerName)));
-    }
-
-    /// <summary>PVE 原有移除成员接口。</summary>
-    public void RemovePlayer(string playerName)
-    {
-        if (!IsServer)
-            return;
-        PlayerNames.Remove(new FixedString64Bytes(SanitizePlayerName(playerName)));
     }
 
     /// <summary>PVP 专用添加成员接口。</summary>
@@ -454,18 +422,10 @@ public class LobbyState : NetworkBehaviour
 
     public List<string> GetPlayerNames()
     {
-        if (GameMode == LobbyGameMode.PVP)
-        {
-            var pvpNames = new List<string>(PvpPlayers.Count);
-            foreach (var player in PvpPlayers)
-                pvpNames.Add(player.PlayerName.ToString());
-            return pvpNames;
-        }
-
-        var names = new List<string>(PlayerNames.Count);
-        foreach (var playerName in PlayerNames)
-            names.Add(playerName.ToString());
-        return names;
+        var pvpNames = new List<string>(PvpPlayers.Count);
+        foreach (var player in PvpPlayers)
+            pvpNames.Add(player.PlayerName.ToString());
+        return pvpNames;
     }
 
     public List<LobbyPlayerData> GetTeamPlayers(LobbyTeam team)

@@ -25,13 +25,13 @@ namespace FPS.UI
         private readonly List<GameObject> rows = new List<GameObject>();
         public event Action<LanDiscovery.RoomEntry> RoomSelected;
         public event Action<LanDiscovery.RoomEntry> JoinRequested;
-        public void RenderRooms(IReadOnlyList<LanDiscovery.RoomEntry> rooms, LanDiscovery.RoomEntry selected, LobbyGameMode mode, bool busy)
+        public void RenderRooms(IReadOnlyList<LanDiscovery.RoomEntry> rooms, LanDiscovery.RoomEntry selected, bool busy)
         {
             foreach (var row in rows) Destroy(row);
             rows.Clear();
             foreach (var room in rooms)
             {
-                if (room.gameMode != mode || mode == LobbyGameMode.PVP && (!room.isDedicatedPvp || !room.hasRoom)) continue;
+                if (room.gameMode != LobbyGameMode.PVP || !room.isDedicatedPvp || !room.hasRoom) continue;
                 var row = Instantiate(rowPrefab, content); rows.Add(row);
                 string text = room.roomName + "  [" + (room.isStarted ? "对局中" : room.currentPlayers + "/" + room.maxPlayers + "人") + "]";
                 var label = row.GetComponentInChildren<TMP_Text>();
@@ -49,11 +49,11 @@ namespace FPS.UI
             if (empty != null) { empty.gameObject.SetActive(rows.Count == 0); empty.text = "（暂无已创建的房间）"; }
             if (joinButton != null) joinButton.interactable = !busy && selected != null && !selected.isStarted && selected.currentPlayers < selected.maxPlayers;
         }
-        public void RenderRoom(bool inRoom, bool pvp, string title, string message, IList<LobbyPlayerData> red, IList<LobbyPlayerData> blue,
-            IList<string> pveNames, ulong localId, ulong ownerId, bool canStart, bool locked)
+        public void RenderRoom(bool inRoom, string title, string message, IList<LobbyPlayerData> red, IList<LobbyPlayerData> blue,
+            ulong localId, ulong ownerId, bool canStart, bool locked)
         {
-            browsePanel.SetActive(!inRoom); roomPanel.SetActive(inRoom); teamPanel.SetActive(inRoom && pvp);
-            if (memberList != null) { memberList.gameObject.SetActive(!pvp); memberList.text = pveNames != null ? string.Join("\n", pveNames) : ""; }
+            browsePanel.SetActive(!inRoom); roomPanel.SetActive(inRoom); teamPanel.SetActive(inRoom);
+            if (memberList != null) { memberList.gameObject.SetActive(false); memberList.text = ""; }
             if (roomTitle != null) roomTitle.text = title;
             if (roomStatus != null) roomStatus.text = message;
             if (hint != null) hint.text = message;

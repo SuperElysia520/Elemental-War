@@ -47,7 +47,7 @@ public static class LobbyMvcSceneSetup
 
         var mainView = Page<LobbyPageView>(main.gameObject, LobbyPage.MainMenu);
         mainView.buttons = Bindings(
-            Bind(main.btnEnterLobby, LobbyAction.Multiplayer), Bind(main.btnSinglePlayer, LobbyAction.Pve),
+            Bind(main.btnEnterLobby, LobbyAction.Multiplayer),
             Bind(main.btnTrainingRange, LobbyAction.Placeholder), Bind(main.btnCustomRoom, LobbyAction.CustomPvp),
             Bind(main.btnCharacter, LobbyAction.Character), Bind(main.btnClothes, LobbyAction.Clothes),
             Bind(main.btnSettings, LobbyAction.Placeholder), Bind(main.btnAchievements, LobbyAction.Placeholder),

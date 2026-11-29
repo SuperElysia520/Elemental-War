@@ -44,7 +44,7 @@ namespace FPS.UI
             custom.Initialize();
             draft.Load(account.Profile); observedParty = party.Party != null;
             if (lobby.IsInLobby && (lobby.CurrentLobby == null || !lobby.CurrentLobby.IsMatchmaking))
-                custom.Open(lobby.CurrentLobby != null ? lobby.CurrentLobby.GameMode : LobbyGameMode.PVP);
+                custom.Open();
             Model.Reset(lobby.IsInLobby && (lobby.CurrentLobby == null || !lobby.CurrentLobby.IsMatchmaking) ? LobbyPage.CustomRoom : LobbyPage.Home);
         }
         public void Execute(LobbyAction action)
@@ -61,7 +61,7 @@ namespace FPS.UI
                 // Pve retains its serialized ordinal but is no longer a menu feature.
                 case LobbyAction.Pve: break;
                 case LobbyAction.Training: Message("训练靶场尚未开放。"); break;
-                case LobbyAction.CustomPvp: OpenCustom(LobbyGameMode.PVP); break;
+                case LobbyAction.CustomPvp: OpenCustom(); break;
                 case LobbyAction.Character: break;
                 case LobbyAction.Clothes:
                     if (!CanEdit(out string dressReason)) { Message(dressReason); break; }
@@ -168,12 +168,10 @@ namespace FPS.UI
             if (party.Party == null) { Model.Reset(LobbyPage.Home); return; }
             party.Leave(ok => { if (disposed) return; if (ok) Model.Reset(LobbyPage.Home); else { Model.Status = party.Status; Refresh(); } });
         }
-        private void OpenCustom(LobbyGameMode mode)
+        private void OpenCustom()
         {
             if (party.Party != null) { Message("请先离开匹配队伍，再进入自定义房间。"); return; }
-            if (mode == LobbyGameMode.PVE && !Application.CanStreamedLevelBeLoaded("GamePVE"))
-            { Message("PVE 场景尚未加入 Build Settings，暂时无法开始 PVE 对局。"); return; }
-            custom.Open(mode); Model.Navigate(LobbyPage.CustomRoom);
+            custom.Open(); Model.Navigate(LobbyPage.CustomRoom);
         }
         private bool CanEdit(out string message)
         {
@@ -267,7 +265,7 @@ namespace FPS.UI
         {
             if (disposed) return;
             if ((Model.Page == LobbyPage.MainMenu || Model.Page == LobbyPage.Home) && lobby.IsInLobby && lobby.CurrentLobby != null && !lobby.CurrentLobby.IsMatchmaking)
-            { custom.Open(lobby.CurrentLobby.GameMode); Model.Reset(LobbyPage.CustomRoom); return; }
+            { custom.Open(); Model.Reset(LobbyPage.CustomRoom); return; }
             Refresh();
         }
         private void NavigationChanged()

@@ -51,7 +51,7 @@ public static class ViewmodelPrefabBuilder
             Object.DestroyImmediate(canvas.gameObject);
 
         // 该示例子树同时包含刀和多种瞄具。保留 PVP 固定使用的 Scope 02 全息瞄具，
-        // 移除其余附件；运行时由 FirstPersonViewmodel 决定 PVE 铁瞄/PVP 全息的可见性。
+        // 移除其余附件；运行时由 FirstPersonViewmodel 驱动全息瞄具可见性。
         foreach (var renderer in copy.GetComponentsInChildren<Renderer>(true))
         {
             if (renderer == null)

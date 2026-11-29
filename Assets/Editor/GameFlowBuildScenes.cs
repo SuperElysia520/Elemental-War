@@ -15,8 +15,6 @@ public static class GameFlowBuildScenes
             GameFlowScenes.MultiplayerLobby,
             GameFlowScenes.PvpMatch,
         };
-        // PVE is optional while only the Login/Lobby/PVP flow is enabled by the author.
-        if (!server && enabled.Any(scene => Path.GetFileNameWithoutExtension(scene.path) == "GamePVE")) required.Add("GamePVE");
         var result = new List<string>();
         if (!server) required.Insert(0, GameFlowScenes.Login);
         foreach (string name in required)

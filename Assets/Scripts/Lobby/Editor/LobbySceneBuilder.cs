@@ -58,7 +58,6 @@ public static class LobbySceneBuilder
         LobbyManager lobbyManager = networkGo.AddComponent<LobbyManager>();
         lobbyManager.transport = transport;
         lobbyManager.lobbyStatePrefab = lobbyPrefab;
-        lobbyManager.maxPlayers = 3;
 
         LanDiscovery discovery = networkGo.AddComponent<LanDiscovery>();
         lobbyManager.discovery = discovery;

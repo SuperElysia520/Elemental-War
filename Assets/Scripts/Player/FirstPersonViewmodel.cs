@@ -88,9 +88,7 @@ public class FirstPersonViewmodel : MonoBehaviour
     private int walkHash;
     private int runHash;
     private bool aiming;
-    private bool pvpHolographicSightEnabled;
     private Renderer[] viewmodelRenderers;
-    private bool[] initialRendererStates;
     private Transform[] viewmodelTransforms;
     private Transform holographicAimPoint;
     private AudioSource aimAudioSource;
@@ -126,16 +124,14 @@ public class FirstPersonViewmodel : MonoBehaviour
             canvas.gameObject.SetActive(false);
 
         viewmodelRenderers = GetComponentsInChildren<Renderer>(true);
-        initialRendererStates = new bool[viewmodelRenderers.Length];
         for (int i = 0; i < viewmodelRenderers.Length; i++)
         {
             Renderer renderer = viewmodelRenderers[i];
-            initialRendererStates[i] = renderer != null && renderer.enabled;
             if (renderer == null)
                 continue;
 
             string objectName = renderer.gameObject.name.ToLowerInvariant();
-            if (objectName.Contains("knife") || objectName.StartsWith("scope") || objectName == "silencer")
+            if (objectName.Contains("knife") || objectName.StartsWith("scope") || objectName == "silencer" || objectName.Contains("iron_sights"))
                 renderer.enabled = false;
         }
         viewmodelTransforms = GetComponentsInChildren<Transform>(true);
@@ -166,23 +162,17 @@ public class FirstPersonViewmodel : MonoBehaviour
     }
 
     /// <summary>
-    /// PVP 使用资源包自带的 Scope 02 作为固定全息瞄具；PVE 恢复原来的铁瞄。
+    /// PVP 使用资源包自带的 Scope 02 作为固定全息瞄具。
     /// 该 viewmodel 只存在于本地相机下，因此不会让其他玩家看到瞄具。
     /// </summary>
-    public void ConfigurePvpHolographicSight(bool enabled)
+    public void ConfigurePvpHolographicSight()
     {
-        if (!enabled)
-            ResetPvpWeaponRecoil();
-        pvpHolographicSightEnabled = enabled;
         ApplyAttachmentVisibility();
         SetAiming(aiming);
     }
 
-    public float GetAimFieldOfView(float defaultFieldOfView, float fallbackAimFieldOfView)
+    public float GetAimFieldOfView(float defaultFieldOfView)
     {
-        if (!pvpHolographicSightEnabled)
-            return fallbackAimFieldOfView;
-
         float halfFovRadians = defaultFieldOfView * Mathf.Deg2Rad * 0.5f;
         return 2f * Mathf.Atan(Mathf.Tan(halfFovRadians) / PvpHolographicMagnification) * Mathf.Rad2Deg;
     }
@@ -190,8 +180,7 @@ public class FirstPersonViewmodel : MonoBehaviour
     /// <summary>
     /// 当前 viewmodel 是否可以执行 PVP 全息瞄具的动画后对齐。
     /// </summary>
-    public bool CanAlignPvpHolographicSight =>
-        pvpHolographicSightEnabled && holographicAimPoint != null;
+    public bool CanAlignPvpHolographicSight => holographicAimPoint != null;
 
     /// <summary>
     /// 记录本帧最终渲染出来的红点方向。开火发生在下一次 Update，使用这条方向能保证
@@ -279,9 +268,6 @@ public class FirstPersonViewmodel : MonoBehaviour
         float horizontalAmount,
         int shotIndex)
     {
-        if (!pvpHolographicSightEnabled)
-            return;
-
         pvpWeaponRecoilAiming = isAiming;
         PvpShotFeel feel = isAiming ? pvpAdsFireFeel : pvpHipFireFeel;
         float side = Mathf.Abs(horizontalDirection) > 0.001f
@@ -348,7 +334,7 @@ public class FirstPersonViewmodel : MonoBehaviour
     /// </summary>
     public void ApplyPvpWeaponRecoilPose(bool shouldApply, bool shouldAim)
     {
-        if (!shouldApply || !pvpHolographicSightEnabled ||
+        if (!shouldApply ||
             (pvpWeaponRecoilCurrent.sqrMagnitude <= 0.000001f &&
              pvpWeaponPositionCurrent.sqrMagnitude <= 0.00000001f))
         {
@@ -471,11 +457,7 @@ public class FirstPersonViewmodel : MonoBehaviour
                     continue;
                 string objectName = child.gameObject.name.ToLowerInvariant();
                 if (objectName.StartsWith("scope") && objectName.Contains("render mesh"))
-                {
-                    bool selectedScope = pvpHolographicSightEnabled &&
-                        IsHolographicSightRendererName(objectName);
-                    child.gameObject.SetActive(selectedScope);
-                }
+                    child.gameObject.SetActive(IsHolographicSightRendererName(objectName));
             }
         }
 
@@ -489,7 +471,7 @@ public class FirstPersonViewmodel : MonoBehaviour
                 continue;
 
             string objectName = renderer.gameObject.name.ToLowerInvariant();
-            if (objectName.Contains("knife") || objectName == "silencer")
+            if (objectName.Contains("knife") || objectName == "silencer" || objectName.Contains("iron_sights"))
             {
                 renderer.enabled = false;
                 continue;
@@ -497,8 +479,7 @@ public class FirstPersonViewmodel : MonoBehaviour
 
             if (objectName.StartsWith("scope"))
             {
-                bool selectedScope = pvpHolographicSightEnabled &&
-                    IsHolographicSightRendererName(objectName);
+                bool selectedScope = IsHolographicSightRendererName(objectName);
                 bool isReticle = objectName == "scope 2 sight texture";
                 renderer.enabled = selectedScope && (!isReticle || aiming);
                 if (selectedScope && isReticle)
@@ -507,27 +488,13 @@ public class FirstPersonViewmodel : MonoBehaviour
                         spriteRenderer.sprite = pvpHolographicReticle;
                     renderer.transform.localScale = Vector3.one * 0.01f;
                 }
-                continue;
             }
-
-            if (objectName.Contains("iron_sights"))
-                renderer.enabled = !pvpHolographicSightEnabled && initialRendererStates[i];
         }
     }
 
-    /// <summary>开火动画 + 枪口火花（开镜时播放 Aim Fire，否则播放腰射 Fire）</summary>
+    /// <summary>枪口火花与抛壳（腰射与开镜均由程序化后坐冲击驱动）</summary>
     public void Fire()
     {
-        if (animator != null)
-        {
-            // PVP 腰射与开镜都由同一套程序化冲击驱动，避免旧 Fire/Aim Fire 动画
-            // 在两种姿势间出现节奏和位移断层。PVE 继续复用资源包原始动画。
-            if (!pvpHolographicSightEnabled)
-            {
-                string stateName = aiming ? "Aim Fire" : "Fire";
-                animator.Play(stateName, 0, 0f);
-            }
-        }
         if (muzzleFlash != null)
             muzzleFlash.Emit(1);
         if (sparkParticles != null)
@@ -568,13 +535,13 @@ public class FirstPersonViewmodel : MonoBehaviour
     public void SetAiming(bool aiming)
     {
         bool aimingChanged = this.aiming != aiming;
-        if (aimingChanged && pvpHolographicSightEnabled)
+        if (aimingChanged)
             ResetPvpWeaponRecoil();
         this.aiming = aiming;
         if (animator != null)
         {
-            animator.SetBool(aimHash, aiming && !pvpHolographicSightEnabled);
-            animator.SetBool(aimScope2Hash, aiming && pvpHolographicSightEnabled);
+            animator.SetBool(aimHash, false);
+            animator.SetBool(aimScope2Hash, aiming);
         }
         if (aimingChanged)
             ApplyAttachmentVisibility();
@@ -585,7 +552,7 @@ public class FirstPersonViewmodel : MonoBehaviour
     /// </summary>
     public void PlayAimInSound()
     {
-        if (!pvpHolographicSightEnabled || aimInSound == null || aimAudioSource == null)
+        if (aimInSound == null || aimAudioSource == null)
             return;
 
         // 快速重复按键时用新声音替换旧声音，不允许多个尖锐瞬态叠加。

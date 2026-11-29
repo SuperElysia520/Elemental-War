@@ -182,7 +182,7 @@ public static class PvpTacticalHudValidation
 
     private static void SetupHostAndHud(out LobbyState lobby, out PvpGameHudUI gameHud)
     {
-        // Silence any legacy PVE NavMeshAgents and static Tab scoreboard panel when opening GamePVP standalone.
+        // Silence any legacy scene NavMeshAgents and static Tab scoreboard panel when opening GamePVP standalone.
         foreach (var nav in Object.FindObjectsOfType<UnityEngine.AI.NavMeshAgent>(true))
             nav.enabled = false;
         foreach (var monster in Object.FindObjectsOfType<MonoBehaviour>(true))

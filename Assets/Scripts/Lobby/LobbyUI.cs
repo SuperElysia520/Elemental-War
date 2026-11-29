@@ -83,52 +83,49 @@ public class LobbyUI : MonoBehaviour
     {
         string roomName = inputRoomName != null && !string.IsNullOrEmpty(inputRoomName.text)
             ? inputRoomName.text.Trim()
-            : "我的房间";
+            : "PVP房间";
+
+        if (Lobby == null)
+            return;
 
         ApplyPlayerName();
-        Lobby.CreateRoom(roomName);
-        ShowInRoomView();
-        SetStatus("已创建房间，等待玩家加入...");
+        if (Lobby.TryCreateDedicatedPvpRoom(roomName, out string msg))
+        {
+            ShowInRoomView();
+            SetStatus(msg);
+        }
+        else
+        {
+            SetStatus(msg);
+        }
     }
 
     private void OnRefreshClicked()
     {
-        if (Discovery != null)
+        if (Lobby != null)
         {
-            Discovery.ClearRooms();
-            Discovery.StartListening();
+            Lobby.StartDedicatedPvpRoomDiscovery(out string msg);
+            Lobby.RefreshDedicatedPvpRoomDiscovery();
+            RefreshRoomListView();
+            SetStatus(msg);
         }
-        RefreshRoomListView();
-        SetStatus("正在刷新...");
     }
 
     private void OnJoinRoomClicked()
     {
-        if (Discovery == null)
+        if (Lobby == null)
             return;
-
-        Discovery.RefreshRoomList();
-        // 加入第一个「未满且未开局」的房间（验证场景简化，正式大厅浏览器再做点选）
-        LanDiscovery.RoomEntry target = null;
-        foreach (var room in Discovery.Rooms)
-        {
-            if (!room.isStarted && room.currentPlayers < room.maxPlayers)
-            {
-                target = room;
-                break;
-            }
-        }
-
-        if (target == null)
-        {
-            SetStatus("没有可加入的房间");
-            return;
-        }
 
         ApplyPlayerName();
-        Lobby.JoinRoom(target);
-        ShowInRoomView();
-        SetStatus("正在连接...");
+        if (Lobby.TryJoinDedicatedPvpRoom(out string msg))
+        {
+            ShowInRoomView();
+            SetStatus(msg);
+        }
+        else
+        {
+            SetStatus(msg);
+        }
     }
 
     private void OnStartGameClicked()

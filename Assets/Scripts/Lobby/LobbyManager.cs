@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// 联机大厅总控：PVE 保留 LAN Host；PVP 使用固定端口池中的一房间一进程 Dedicated Server，
+/// 联机大厅总控：PVP 使用固定端口池中的一房间一进程 Dedicated Server，
 /// 并负责审批、分队、切场景与玩家生成。
 /// LobbyState 保存并同步服务器权威的房间数据。
 /// </summary>
@@ -22,9 +22,6 @@ public class LobbyManager : MonoBehaviour
 
     [Tooltip("大厅状态预制体（含 LobbyState + NetworkObject），建房后 Spawn")]
     public GameObject lobbyStatePrefab;
-
-    [Tooltip("PVE 最大玩家数（含房主）")]
-    public int maxPlayers = 3;
 
     [Tooltip("PVP 最大玩家数；红蓝两队各 5 人")]
     public int pvpMaxPlayers = 10;
@@ -48,28 +45,12 @@ public class LobbyManager : MonoBehaviour
     public string playerName = "";
 
     [Header("联机角色生成")]
-    [Tooltip("PVE 网络玩家预制体，保持原来的按加入顺序分配方式。")]
-    public string[] playerPrefabResourcePaths = new string[]
-    {
-        "Players/Lumine_Net",
-        "Players/Furina_Net",
-        "Players/Aether_Net",
-    };
-
-    [Tooltip("PVP 专用网络玩家预制体；与 PVE 预制体分离。")]
+    [Tooltip("PVP 专用网络玩家预制体。")]
     public string[] pvpPlayerPrefabResourcePaths = new string[]
     {
         "Players/PVP/Lumine_PVP_Net",
         "Players/PVP/Furina_PVP_Net",
         "Players/PVP/Aether_PVP_Net",
-    };
-
-    [Tooltip("PVE 玩家生成点（按加入顺序）")]
-    public Vector3[] playerSpawnPoints = new Vector3[]
-    {
-        new Vector3(2.934f, 0.121f, -21.072f),
-        new Vector3(0.493f, 0.124f, -20.643f),
-        new Vector3(-1.82f, 0.096f, -20.691f),
     };
 
     [Header("PVP 出生")]
@@ -102,7 +83,6 @@ public class LobbyManager : MonoBehaviour
     }
 
     public LobbyState CurrentLobby { get; private set; }
-    public LobbyGameMode BrowsingGameMode { get; private set; } = LobbyGameMode.PVE;
     public bool IsHost => NetworkManager.Singleton != null && NetworkManager.Singleton.IsHost;
     public bool IsInLobby => m_IsInLobby;
     public bool IsConnecting => m_IsConnecting;
@@ -175,7 +155,7 @@ public class LobbyManager : MonoBehaviour
 
     private enum ConnectionOperation : byte
     {
-        LanJoin = 0,
+        LanJoin = 0, // 保留旧局域网操作序号占位，避免后续枚举值位移
         CreateDedicatedPvp = 1,
         JoinDedicatedPvp = 2,
         JoinMatchedPvp = 3,
@@ -194,9 +174,6 @@ public class LobbyManager : MonoBehaviour
     private bool m_IsClientPvpSceneLoading;
     private bool m_PvpDisconnectedDuringLoad;
     private ulong m_PendingDedicatedCreatorClientId = LobbyState.NoRoomOwner;
-    private string m_PendingRoomName;
-    private LobbyGameMode m_PendingRoomMode = LobbyGameMode.PVE;
-    private LobbyGameMode m_ActiveGameMode = LobbyGameMode.PVE;
     private MatchAdmissionData m_MatchedAdmission;
     private Coroutine m_MatchedStartRoutine;
     private bool m_AbortingMatchedSession;
@@ -263,7 +240,6 @@ public class LobbyManager : MonoBehaviour
 
         if (NetworkManager.Singleton != null)
         {
-            NetworkManager.Singleton.OnServerStarted -= OnHostServerStarted;
             NetworkManager.Singleton.OnServerStarted -= OnDedicatedServerStarted;
             if (NetworkManager.Singleton.SceneManager != null)
                 NetworkManager.Singleton.SceneManager.OnLoadEventCompleted -= OnLoadEventCompleted;
@@ -301,58 +277,7 @@ public class LobbyManager : MonoBehaviour
         }
     }
 
-    public void SetBrowsingGameMode(LobbyGameMode gameMode)
-    {
-        if (m_IsInLobby || m_IsConnecting)
-            return;
-        BrowsingGameMode = gameMode;
-        OnLobbyChanged?.Invoke();
-    }
-
     // ---- 建房 / 加入 ----
-
-    public void CreateRoom(string roomName)
-    {
-        CreateRoom(roomName, BrowsingGameMode);
-    }
-
-    public void CreateRoom(string roomName, LobbyGameMode gameMode)
-    {
-        if (gameMode == LobbyGameMode.PVP)
-        {
-            if (!TryCreateDedicatedPvpRoom(roomName, out string message))
-                Debug.LogWarning("[Dedicated PVP] " + message);
-            return;
-        }
-
-        NetworkManager networkManager = NetworkManager.Singleton;
-        if (networkManager == null || networkManager.IsListening || m_IsConnecting)
-            return;
-
-        EnsureNetworkCallbacks();
-        ResetSessionCollections();
-        ConfigurePendingRoom(roomName, gameMode);
-        m_IsDedicatedPvpServer = false;
-        m_IsDedicatedPvpSession = false;
-
-        int port = GetGamePort();
-        if (transport != null)
-            transport.SetConnectionData("0.0.0.0", (ushort)port, "0.0.0.0");
-
-        networkManager.NetworkConfig.ConnectionApproval = true;
-        networkManager.NetworkConfig.EnableSceneManagement = true;
-        networkManager.OnServerStarted -= OnHostServerStarted;
-        networkManager.OnServerStarted += OnHostServerStarted;
-
-        if (!networkManager.StartHost())
-        {
-            networkManager.OnServerStarted -= OnHostServerStarted;
-            Debug.LogError("[Lobby] 创建房间失败：StartHost 返回 false");
-            return;
-        }
-
-        m_IsInLobby = true;
-    }
 
     /// <summary>由 DedicatedServerBootstrap 调用；服务器启动后保持空闲，直到首位玩家请求创建 PVP 房间。</summary>
     public bool StartDedicatedPvpServer(int portOverride = 0)
@@ -386,16 +311,9 @@ public class LobbyManager : MonoBehaviour
         m_IsInLobby = false;
         m_IsDedicatedRoomResetting = false;
         m_PendingDedicatedCreatorClientId = LobbyState.NoRoomOwner;
-        BrowsingGameMode = LobbyGameMode.PVP;
-        m_PendingRoomMode = LobbyGameMode.PVP;
-        m_ActiveGameMode = LobbyGameMode.PVP;
 
         if (discovery != null)
-        {
-            discovery.StopBroadcast();
-            discovery.StopListening();
             discovery.StopDedicatedPvpDiscovery();
-        }
 
         transport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
         ConfigureNetworkForLobby(networkManager, usesAccountApproval: true);
@@ -425,35 +343,11 @@ public class LobbyManager : MonoBehaviour
         SubscribeSceneLoadCompleted(networkManager);
         if (discovery != null)
         {
-            discovery.StartDedicatedPvpResponder(GetGamePort(), GetMaxPlayers(LobbyGameMode.PVP));
+            discovery.StartDedicatedPvpResponder(GetGamePort(), Mathf.Max(2, pvpMaxPlayers));
             RefreshDedicatedPvpServerStatus();
         }
         Debug.Log("[Dedicated PVP] 服务器已启动，版本 " + Application.version +
                   "，监听 0.0.0.0:" + GetGamePort() + "，等待玩家创建房间");
-    }
-
-    private void OnHostServerStarted()
-    {
-        NetworkManager networkManager = NetworkManager.Singleton;
-        networkManager.OnServerStarted -= OnHostServerStarted;
-
-        SubscribeSceneLoadCompleted(networkManager);
-
-        LobbyState lobby = SpawnLobbyState();
-        if (lobby == null)
-            return;
-        // PVE 保持原有 LobbyState 数据和建房流程；PVP 不会进入 Host 分支。
-        lobby.SetRoomName(m_PendingRoomName);
-        lobby.AddPlayer(PlayerName);
-
-        m_JoinOrder.Add(NetworkManager.ServerClientId);
-        m_ClientNames[NetworkManager.ServerClientId] = PlayerName;
-
-        int capacity = GetMaxPlayers(m_PendingRoomMode);
-        if (discovery != null)
-            discovery.StartBroadcast(m_PendingRoomName, 1, capacity, false, GetGamePort(), m_PendingRoomMode);
-
-        OnLobbyChanged?.Invoke();
     }
 
     private void SubscribeSceneLoadCompleted(NetworkManager networkManager)
@@ -483,9 +377,8 @@ public class LobbyManager : MonoBehaviour
             return null;
         }
 
-        // Spawn serializes the initial NetworkVariables immediately. The creator must not receive the prefab's PVE default.
-        if (m_IsDedicatedPvpServer)
-            lobby.GameModeValue.Reset((byte)LobbyGameMode.PVP);
+        // Spawn serializes the initial NetworkVariables immediately.
+        lobby.GameModeValue.Reset((byte)LobbyGameMode.PVP);
         if (m_MatchedAdmission != null)
             lobby.MatchedSessionId.Reset(new Unity.Collections.FixedString64Bytes(m_MatchedAdmission.matchId));
         networkObject.Spawn();
@@ -504,43 +397,11 @@ public class LobbyManager : MonoBehaviour
         string roomName = string.IsNullOrWhiteSpace(payload.roomName)
             ? "PVP公开房间"
             : payload.roomName.Trim();
-        ConfigurePendingRoom(roomName, LobbyGameMode.PVP);
         lobby.Initialize(roomName, LobbyGameMode.PVP);
         lobby.SetRoomOwner(creatorClientId);
         RefreshDedicatedPvpServerStatus();
         Debug.Log("[Dedicated PVP] 房间已创建：" + roomName + "，owner=" + creatorClientId);
         return true;
-    }
-
-    public void JoinRoom(LanDiscovery.RoomEntry room)
-    {
-        NetworkManager networkManager = NetworkManager.Singleton;
-        if (networkManager == null || networkManager.IsListening || m_IsConnecting || room == null)
-            return;
-        if (room.gameMode != BrowsingGameMode)
-        {
-            Debug.LogWarning("[Lobby] 房间模式与当前入口不一致，已拒绝加入");
-            return;
-        }
-
-        EnsureNetworkCallbacks();
-        ResetSessionCollections();
-        m_ActiveGameMode = room.gameMode;
-
-        if (transport == null)
-        {
-            Debug.LogError("[Lobby] 未找到 UnityTransport");
-            return;
-        }
-
-        transport.SetConnectionData(room.hostEndPoint.Address.ToString(), (ushort)room.gamePort);
-        ConfigureClientPayload(networkManager, room.gameMode);
-        ConfigureNetworkForLobby(networkManager);
-
-        if (networkManager.StartClient())
-            m_IsInLobby = true;
-        else
-            Debug.LogError("[Lobby] 加入房间失败：StartClient 返回 false");
     }
 
     public bool TryCreateDedicatedPvpRoom(string roomName, out string message)
@@ -690,8 +551,6 @@ public class LobbyManager : MonoBehaviour
 
         EnsureNetworkCallbacks();
         ResetSessionCollections();
-        BrowsingGameMode = LobbyGameMode.PVP;
-        m_ActiveGameMode = LobbyGameMode.PVP;
         m_IsDedicatedPvpServer = false;
         m_IsDedicatedPvpSession = true;
         m_LocalPvpAccountId = account.Profile.accountId;
@@ -806,9 +665,6 @@ public class LobbyManager : MonoBehaviour
             Debug.LogWarning("[Dedicated PVP] 服务器进程不能通过玩家离开流程关闭");
             return;
         }
-
-        if (discovery != null)
-            discovery.StopBroadcast();
 
         ReturnPvpClientToLobbyIfNeeded("leave-request");
         ResetLocalConnectionState("");
@@ -1039,18 +895,11 @@ public class LobbyManager : MonoBehaviour
             return false;
         }
 
-        LobbyGameMode gameMode = CurrentLobby.GameMode;
-        m_ActiveGameMode = gameMode;
-        string sceneName = GetGameSceneName(gameMode);
+        string sceneName = GameFlowScenes.PvpMatch;
         if (!GameFlowScenes.TryValidateSceneAvailable(sceneName, out message))
             return false;
 
-        // PVE 保持原有顺序：先锁定房间，再请求进入 GamePVE。
-        if (gameMode == LobbyGameMode.PVE)
-            CurrentLobby.SetStarted(true);
-
-        if (gameMode == LobbyGameMode.PVP)
-            m_IsPvpMatchLoading = true;
+        m_IsPvpMatchLoading = true;
         SceneEventProgressStatus status = networkManager.SceneManager.LoadScene(sceneName, LoadSceneMode.Single);
         if (status != SceneEventProgressStatus.Started)
         {
@@ -1059,10 +908,7 @@ public class LobbyManager : MonoBehaviour
             return false;
         }
 
-        if (gameMode == LobbyGameMode.PVP)
-            CurrentLobby.SetStarted(true);
-        if (IsHost && discovery != null)
-            discovery.UpdateBroadcastInfo(CurrentLobby.PlayerCount, true);
+        CurrentLobby.SetStarted(true);
 
         message = "正在进入 " + sceneName + "...";
         Debug.Log("[Lobby] 房主开始游戏，场景切换请求状态: " + status);
@@ -1119,16 +965,15 @@ public class LobbyManager : MonoBehaviour
         }
 
         LobbyGameMode requestedMode = (LobbyGameMode)payload.gameMode;
-        LobbyGameMode roomMode = CurrentLobby != null ? CurrentLobby.GameMode : m_PendingRoomMode;
         int currentPlayers = NetworkManager.Singleton.ConnectedClientsIds.Count;
 
-        if (requestedMode != roomMode)
+        if (requestedMode != LobbyGameMode.PVP)
         {
             response.Approved = false;
             response.Reason = "房间模式不匹配";
             return;
         }
-        if (currentPlayers >= GetMaxPlayers(roomMode))
+        if (currentPlayers >= Mathf.Max(2, pvpMaxPlayers))
         {
             response.Approved = false;
             response.Reason = "房间已满";
@@ -1203,7 +1048,7 @@ public class LobbyManager : MonoBehaviour
                 return;
             }
             // Approval is asynchronous; reserve capacity for accepted clients whose connection event has not run yet.
-            if (CurrentLobby.PlayerCount + m_PendingConnections.Count >= GetMaxPlayers(LobbyGameMode.PVP))
+            if (CurrentLobby.PlayerCount + m_PendingConnections.Count >= Mathf.Max(2, pvpMaxPlayers))
             {
                 RejectConnection(response, "房间已满");
                 return;
@@ -1334,10 +1179,7 @@ public class LobbyManager : MonoBehaviour
 
             string name = string.IsNullOrWhiteSpace(payload.playerName) ? "玩家" : payload.playerName;
             m_ClientNames[clientId] = name;
-            if (CurrentLobby.GameMode == LobbyGameMode.PVP)
-                CurrentLobby.AddPvpPlayer(clientId, name, m_ClientProfiles.TryGetValue(clientId, out var profile) ? profile : null);
-            else
-                CurrentLobby.AddPlayer(name);
+            CurrentLobby.AddPvpPlayer(clientId, name, m_ClientProfiles.TryGetValue(clientId, out var profile) ? profile : null);
 
             if (!m_JoinOrder.Contains(clientId))
                 m_JoinOrder.Add(clientId);
@@ -1353,8 +1195,6 @@ public class LobbyManager : MonoBehaviour
                 if (m_MatchedStartRoutine == null) m_MatchedStartRoutine = StartCoroutine(StartMatchedSession());
             }
 
-            if (IsHost && discovery != null)
-                discovery.UpdateBroadcastInfo(CurrentLobby.PlayerCount, CurrentLobby.IsStarted.Value);
             if (m_IsDedicatedPvpServer)
                 RefreshDedicatedPvpServerStatus();
         }
@@ -1381,13 +1221,9 @@ public class LobbyManager : MonoBehaviour
             if (CurrentLobby.PvpIsPreparingMatch.Value && m_PvpStartParticipants.Contains(clientId))
                 m_PvpStartPreparationError = "有玩家离开房间，开局已取消。请确认成员和队伍后重新开始。";
             bool wasRoomOwner = CurrentLobby.IsRoomOwner(clientId);
-            m_ClientNames.TryGetValue(clientId, out string disconnectedName);
             m_ClientNames.Remove(clientId);
             m_JoinOrder.Remove(clientId);
-            if (CurrentLobby.GameMode == LobbyGameMode.PVP)
-                CurrentLobby.RemovePvpPlayer(clientId);
-            else if (!string.IsNullOrEmpty(disconnectedName))
-                CurrentLobby.RemovePlayer(disconnectedName);
+            CurrentLobby.RemovePvpPlayer(clientId);
 
             if (m_IsDedicatedPvpServer && CurrentLobby.GameMode == LobbyGameMode.PVP)
             {
@@ -1408,10 +1244,6 @@ public class LobbyManager : MonoBehaviour
                     // 已审批但尚未完成连接的玩家到达后，会自动接管这个暂时无主的房间。
                     CurrentLobby.SetRoomOwner(LobbyState.NoRoomOwner);
                 }
-            }
-            else if (IsHost && discovery != null)
-            {
-                discovery.UpdateBroadcastInfo(CurrentLobby.PlayerCount, CurrentLobby.IsStarted.Value);
             }
         }
 
@@ -1510,7 +1342,7 @@ public class LobbyManager : MonoBehaviour
 
     private void ReturnPvpClientToLobbyIfNeeded(string source)
     {
-        // Only a PVP client's local scene may be unloaded here. Dedicated-server and PVE scene flows stay network-controlled.
+        // Only a PVP client's local scene may be unloaded here. Dedicated-server scene flows stay network-controlled.
         // Use the actual scene rather than a cached mode: an early lobby spawn can precede its GameModeValue update.
         if (SceneManager.GetActiveScene().name == GameFlowScenes.PvpMatch && !m_IsApplicationQuitting)
             LogPvpReturnState(source);
@@ -1565,7 +1397,7 @@ public class LobbyManager : MonoBehaviour
     {
         NetworkManager networkManager = NetworkManager.Singleton;
         Debug.Log("[PVP Exit] " + stage + " scene=" + SceneManager.GetActiveScene().name +
-                  " cachedMode=" + m_ActiveGameMode + " dedicated=" + m_IsDedicatedPvpServer +
+                  " dedicated=" + m_IsDedicatedPvpServer +
                   " session=" + m_IsDedicatedPvpSession + " returning=" + m_IsReturningToLobby +
                   " active=" + isActiveAndEnabled +
                   " listening=" + (networkManager != null && networkManager.IsListening) +
@@ -1864,9 +1696,6 @@ public class LobbyManager : MonoBehaviour
         m_MatchedAdmission = null;
         m_PendingDedicatedCreatorClientId = LobbyState.NoRoomOwner;
         m_IsInLobby = false;
-        m_PendingRoomName = string.Empty;
-        m_PendingRoomMode = LobbyGameMode.PVP;
-        m_ActiveGameMode = LobbyGameMode.PVP;
 
         // The last player may leave while GamePVP or GameLobby is still loading.
         // Reuse the pending return rather than issuing a competing NGO scene operation.
@@ -1995,18 +1824,6 @@ public class LobbyManager : MonoBehaviour
             return;
         }
 
-        // PVE 仍按加入顺序生成，不把 PVP 基地规则带进去。
-        if (m_ActiveGameMode == LobbyGameMode.PVE)
-        {
-            if (sceneName != "GamePVE")
-                return;
-
-            foreach (ulong clientId in m_JoinOrder)
-                SpawnPlayerFor(clientId, LobbyGameMode.PVE);
-            Debug.Log("[Lobby] 全员进入 GamePVE 场景，已按加入顺序生成 PVE 玩家角色");
-            return;
-        }
-
         if (sceneName != GameFlowScenes.PvpMatch)
             return;
         m_IsPvpMatchLoading = false;
@@ -2023,7 +1840,7 @@ public class LobbyManager : MonoBehaviour
         foreach (ulong clientId in m_JoinOrder)
         {
             if (NetworkManager.Singleton.ConnectedClients.ContainsKey(clientId))
-                SpawnPlayerFor(clientId, m_ActiveGameMode);
+                SpawnPlayerFor(clientId);
         }
 
         Debug.Log("[Lobby] 全员进入 " + sceneName + "，已按房间分队生成玩家角色");
@@ -2042,7 +1859,7 @@ public class LobbyManager : MonoBehaviour
         }
     }
 
-    private void SpawnPlayerFor(ulong clientId, LobbyGameMode gameMode)
+    private void SpawnPlayerFor(ulong clientId)
     {
         NetworkManager networkManager = NetworkManager.Singleton;
         if (networkManager == null || !networkManager.IsServer ||
@@ -2050,22 +1867,17 @@ public class LobbyManager : MonoBehaviour
             (client.PlayerObject != null && client.PlayerObject.IsSpawned))
             return;
         int joinIndex = m_JoinOrder.IndexOf(clientId);
-        string[] prefabPaths = gameMode == LobbyGameMode.PVP
-            ? pvpPlayerPrefabResourcePaths
-            : playerPrefabResourcePaths;
-        if (joinIndex < 0 || prefabPaths == null || prefabPaths.Length == 0)
+        if (joinIndex < 0 || pvpPlayerPrefabResourcePaths == null || pvpPlayerPrefabResourcePaths.Length == 0)
             return;
 
-        int prefabIndex = gameMode == LobbyGameMode.PVP && CurrentLobby != null
-            ? CurrentLobby.GetPlayerCharacterIndex(clientId)
-            : joinIndex;
-        if (prefabIndex < 0 || prefabIndex >= prefabPaths.Length)
+        int prefabIndex = CurrentLobby != null ? CurrentLobby.GetPlayerCharacterIndex(clientId) : -1;
+        if (prefabIndex < 0 || prefabIndex >= pvpPlayerPrefabResourcePaths.Length)
         {
-            Debug.LogWarning("[Lobby] " + gameMode + " 玩家 " + clientId + " 没有可分配的角色（index=" + prefabIndex + "）");
+            Debug.LogWarning("[Lobby] PVP 玩家 " + clientId + " 没有可分配的角色（index=" + prefabIndex + "）");
             return;
         }
 
-        string prefabPath = gameMode == LobbyGameMode.PVP ? "Players/PVP/RifleGirl_PVP_Net" : prefabPaths[prefabIndex];
+        const string prefabPath = "Players/PVP/RifleGirl_PVP_Net";
         GameObject prefab = Resources.Load<GameObject>(prefabPath);
         if (prefab == null)
         {
@@ -2073,26 +1885,14 @@ public class LobbyManager : MonoBehaviour
             return;
         }
 
-        Vector3 position;
-        Quaternion rotation;
-        LobbyTeam assignedTeam = LobbyTeam.None;
-        int assignedTeamSlot = -1;
-        if (gameMode == LobbyGameMode.PVP)
+        LobbyTeam assignedTeam = CurrentLobby != null
+            ? CurrentLobby.GetPlayerTeam(clientId)
+            : LobbyTeam.None;
+        int assignedTeamSlot = GetTeamSlotIndex(clientId, assignedTeam);
+        if (!TryGetPvpSpawnForClient(clientId, assignedTeam, out Vector3 position, out Quaternion rotation))
         {
-            assignedTeam = CurrentLobby != null
-                ? CurrentLobby.GetPlayerTeam(clientId)
-                : LobbyTeam.None;
-            assignedTeamSlot = GetTeamSlotIndex(clientId, assignedTeam);
-            if (!TryGetPvpSpawnForClient(clientId, assignedTeam, out position, out rotation))
-            {
-                Debug.LogError("[PVP] 无法解析玩家队伍或基地出生点: client=" + clientId + ", team=" + assignedTeam);
-                return;
-            }
-        }
-        else
-        {
-            position = joinIndex < playerSpawnPoints.Length ? playerSpawnPoints[joinIndex] : Vector3.zero;
-            rotation = Quaternion.identity;
+            Debug.LogError("[PVP] 无法解析玩家队伍或基地出生点: client=" + clientId + ", team=" + assignedTeam);
+            return;
         }
 
         GameObject instance = Instantiate(prefab, position, rotation);
@@ -2104,32 +1904,25 @@ public class LobbyManager : MonoBehaviour
             return;
         }
 
-        PvpPlayerCombat pvpCombat = null;
-        if (gameMode == LobbyGameMode.PVP)
+        PvpPlayerCombat pvpCombat = instance.GetComponent<PvpPlayerCombat>();
+        if (pvpCombat == null)
         {
-            pvpCombat = instance.GetComponent<PvpPlayerCombat>();
-            if (pvpCombat == null)
-            {
-                Debug.LogError("[PVP] 专用玩家预制体缺少 PvpPlayerCombat: " + prefab.name);
-                Destroy(instance);
-                return;
-            }
-            string displayName = m_ClientNames.TryGetValue(clientId, out string knownName)
-                ? knownName
-                : "玩家";
-            pvpCombat.ConfigureBeforeSpawn(assignedTeam, assignedTeamSlot + 1, displayName);
-            var characterProfile = instance.GetComponent<PvpCharacterProfile>();
-            if (characterProfile != null && m_ClientProfiles.TryGetValue(clientId, out var savedProfile))
-                characterProfile.ConfigureBeforeSpawn(savedProfile);
+            Debug.LogError("[PVP] 专用玩家预制体缺少 PvpPlayerCombat: " + prefab.name);
+            Destroy(instance);
+            return;
         }
+        string displayName = m_ClientNames.TryGetValue(clientId, out string knownName)
+            ? knownName
+            : "玩家";
+        pvpCombat.ConfigureBeforeSpawn(assignedTeam, assignedTeamSlot + 1, displayName);
+        var characterProfile = instance.GetComponent<PvpCharacterProfile>();
+        if (characterProfile != null && m_ClientProfiles.TryGetValue(clientId, out var savedProfile))
+            characterProfile.ConfigureBeforeSpawn(savedProfile);
 
         networkObject.SpawnAsPlayerObject(clientId);
-        if (pvpCombat != null)
-        {
-            pvpCombat.PlaceAtSpawnServer(position, rotation);
-            Debug.Log("[PVP] 玩家生成完成 client=" + clientId + ", team=" + assignedTeam +
-                      ", character=" + prefabIndex + ", position=" + position);
-        }
+        pvpCombat.PlaceAtSpawnServer(position, rotation);
+        Debug.Log("[PVP] 玩家生成完成 client=" + clientId + ", team=" + assignedTeam +
+                  ", character=" + prefabIndex + ", position=" + position);
     }
 
     private int GetTeamSlotIndex(ulong clientId, LobbyTeam team)
@@ -2226,7 +2019,6 @@ public class LobbyManager : MonoBehaviour
             m_IsInLobby = true;
             ConnectionStatus = "已加入房间。";
         }
-        m_ActiveGameMode = lobby.GameMode;
         lobby.OnChanged += HandleCurrentLobbyChanged;
         RefreshDedicatedPvpServerStatus();
         OnLobbyChanged?.Invoke();
@@ -2234,9 +2026,6 @@ public class LobbyManager : MonoBehaviour
 
     private void HandleCurrentLobbyChanged()
     {
-        // Keep the cached mode in sync when the authoritative initial values arrive after OnNetworkSpawn.
-        if (CurrentLobby != null)
-            m_ActiveGameMode = CurrentLobby.GameMode;
         if (!m_IsDedicatedPvpServer && CurrentLobby != null && CurrentLobby.GameMode == LobbyGameMode.PVP &&
             !CurrentLobby.IsStarted.Value && m_ProfileAccount != null && m_ProfileAccount.IsAuthenticated &&
             string.Equals(m_ProfileAccount.Profile.accountId, m_LocalPvpAccountId, StringComparison.Ordinal))
@@ -2256,8 +2045,6 @@ public class LobbyManager : MonoBehaviour
                 }
             }
         }
-        if (IsHost && discovery != null && CurrentLobby != null)
-            discovery.UpdateBroadcastInfo(CurrentLobby.PlayerCount, CurrentLobby.IsStarted.Value);
         RefreshDedicatedPvpServerStatus();
         OnLobbyChanged?.Invoke();
     }
@@ -2305,16 +2092,6 @@ public class LobbyManager : MonoBehaviour
         return CurrentLobby != null ? CurrentLobby.GetRoomName() : string.Empty;
     }
 
-    private int GetMaxPlayers(LobbyGameMode gameMode)
-    {
-        return gameMode == LobbyGameMode.PVP ? Mathf.Max(2, pvpMaxPlayers) : Mathf.Max(1, maxPlayers);
-    }
-
-    private static string GetGameSceneName(LobbyGameMode gameMode)
-    {
-        return gameMode == LobbyGameMode.PVP ? GameFlowScenes.PvpMatch : "GamePVE";
-    }
-
     private int GetGamePort()
     {
         return transport != null ? transport.ConnectionData.Port : 7777;
@@ -2351,18 +2128,10 @@ public class LobbyManager : MonoBehaviour
         discovery.UpdateDedicatedPvpStatus(
             hasRoom ? CurrentLobby.GetRoomName() : string.Empty,
             hasRoom ? CurrentLobby.PlayerCount : 0,
-            GetMaxPlayers(LobbyGameMode.PVP),
+            Mathf.Max(2, pvpMaxPlayers),
             hasRoom && (CurrentLobby.IsStarted.Value || CurrentLobby.PvpIsPreparingMatch.Value),
             hasRoom,
             canCreate);
-    }
-
-    private void ConfigurePendingRoom(string roomName, LobbyGameMode gameMode)
-    {
-        BrowsingGameMode = gameMode;
-        m_PendingRoomMode = gameMode;
-        m_ActiveGameMode = gameMode;
-        m_PendingRoomName = string.IsNullOrWhiteSpace(roomName) ? "我的房间" : roomName.Trim();
     }
 
     private void ConfigureClientPayload(
@@ -2399,7 +2168,7 @@ public class LobbyManager : MonoBehaviour
             return new ConnectionPayload
             {
                 playerName = "玩家",
-                gameMode = (byte)LobbyGameMode.PVE,
+                gameMode = (byte)LobbyGameMode.PVP,
                 operation = (byte)ConnectionOperation.LanJoin,
             };
 
@@ -2415,7 +2184,7 @@ public class LobbyManager : MonoBehaviour
             return new ConnectionPayload
             {
                 playerName = "玩家",
-                gameMode = (byte)LobbyGameMode.PVE,
+                gameMode = (byte)LobbyGameMode.PVP,
                 operation = (byte)ConnectionOperation.LanJoin,
             };
         }

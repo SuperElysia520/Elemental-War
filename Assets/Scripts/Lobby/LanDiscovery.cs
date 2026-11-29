@@ -6,23 +6,17 @@ using System.Text;
 using UnityEngine;
 
 /// <summary>
-/// 局域网房间发现：房主周期广播房间信息，客户端监听并组装房间列表。
-/// 纯 UDP 广播，不依赖网络会话（未连接状态下也能发现房间）。
+/// 专用服务器房间发现：Dedicated PVP 服务器响应 UDP 定向状态查询（游戏端口 + 41000），
+/// 客户端查询并组装房间槽位列表。不依赖网络会话连接状态。
 /// </summary>
 public class LanDiscovery : MonoBehaviour
 {
-    public const int DiscoveryPort = 47777;
     public const int DedicatedDiscoveryPortOffset = 41000;
     // 6: 自建账号服务队伍匹配及一次性票据；双方必须同时更新。
     public const int AccountProtocolVersion = 6;
 
-    // 广播/监听固定使用的标识头，用于过滤无关 UDP 包
-    private const string MagicHeader = "FPS-LAN-DISC";
     private const string DedicatedQueryHeader = "FPS-PVP-DISC-QUERY";
     private const string DedicatedResponseHeader = "FPS-PVP-DISC-RESPONSE";
-
-    [Tooltip("房主广播间隔（秒）")]
-    public float broadcastInterval = 1f;
 
     [Tooltip("房间在多少秒内没有收到心跳就视为失效")]
     public float roomTimeout = 4f;
@@ -30,23 +24,10 @@ public class LanDiscovery : MonoBehaviour
     [Tooltip("公网 PVP 服务器状态查询间隔（秒）")]
     public float dedicatedQueryInterval = 1f;
 
-    // 房主侧：本次要广播的房间信息（由 LobbyManager 填充）
-    private string m_RoomName = "";
-    private int m_CurrentPlayers = 0;
-    private int m_MaxPlayers = 3;
-    private bool m_IsStarted = false;
-    private int m_GamePort = 7777;
-    private LobbyGameMode m_GameMode = LobbyGameMode.PVE;
-
-    private UdpClient m_BroadcastClient;
-    private UdpClient m_ListenClient;
     private UdpClient m_DedicatedResponderClient;
     private UdpClient m_DedicatedQueryClient;
-    private bool m_IsBroadcasting;
-    private bool m_IsListening;
     private bool m_IsDedicatedResponderRunning;
     private bool m_IsDedicatedQuerying;
-    private float m_NextBroadcastTime;
     private float m_NextDedicatedQueryTime;
 
     private IPAddress m_DedicatedServerAddress;
@@ -61,10 +42,9 @@ public class LanDiscovery : MonoBehaviour
     private bool m_DedicatedCanCreate;
     private int m_DedicatedGamePort;
 
-    // 客户端侧：收到的房间字典（key = hostEndPoint 字符串，value = 房间信息 + 最后心跳时间）
     private readonly Dictionary<string, RoomEntry> m_Rooms = new Dictionary<string, RoomEntry>();
 
-    /// <summary>客户端发现到的房间列表（每次 Update 后刷新）</summary>
+    /// <summary>客户端发现到的专用服房间槽位列表</summary>
     public IReadOnlyList<RoomEntry> Rooms => m_RoomList;
     private readonly List<RoomEntry> m_RoomList = new List<RoomEntry>();
 
@@ -82,7 +62,7 @@ public class LanDiscovery : MonoBehaviour
         public int maxPlayers;
         public bool isStarted;
         public int gamePort;   // 游戏连接端口（UnityTransport 监听端口）
-        public byte gameMode;  // LobbyGameMode；旧广播缺省为 0（PVE）
+        public byte gameMode;  // LobbyGameMode（PVP = 1）
         public bool hasRoom;   // Dedicated PVP：该服务器槽位是否已经创建房间
         public bool canCreate; // Dedicated PVP：该服务器槽位当前是否接受建房
         public string serverVersion; // Dedicated PVP：用于在连接前拦截不兼容客户端
@@ -104,48 +84,6 @@ public class LanDiscovery : MonoBehaviour
         public bool canCreate;
         public string serverVersion;
         public int accountProtocolVersion;
-    }
-
-    // ---- 房主侧 API ----
-
-    public void StartBroadcast(
-        string roomName,
-        int currentPlayers,
-        int maxPlayers,
-        bool isStarted,
-        int gamePort,
-        LobbyGameMode gameMode)
-    {
-        m_RoomName = roomName;
-        m_CurrentPlayers = currentPlayers;
-        m_MaxPlayers = maxPlayers;
-        m_IsStarted = isStarted;
-        m_GamePort = gamePort;
-        m_GameMode = gameMode;
-
-        if (m_IsBroadcasting)
-            return;
-
-        m_BroadcastClient = new UdpClient();
-        m_BroadcastClient.EnableBroadcast = true;
-        m_IsBroadcasting = true;
-        m_NextBroadcastTime = 0f;
-    }
-
-    public void UpdateBroadcastInfo(int currentPlayers, bool isStarted)
-    {
-        m_CurrentPlayers = currentPlayers;
-        m_IsStarted = isStarted;
-    }
-
-    public void StopBroadcast()
-    {
-        m_IsBroadcasting = false;
-        if (m_BroadcastClient != null)
-        {
-            m_BroadcastClient.Close();
-            m_BroadcastClient = null;
-        }
     }
 
     // ---- Dedicated PVP 服务器状态响应 API ----
@@ -208,40 +146,6 @@ public class LanDiscovery : MonoBehaviour
             m_DedicatedResponderClient.Close();
             m_DedicatedResponderClient = null;
         }
-    }
-
-    // ---- 客户端侧 API ----
-
-    public void StartListening()
-    {
-        if (m_IsListening)
-            return;
-
-        try
-        {
-            m_ListenClient = new UdpClient();
-            m_ListenClient.EnableBroadcast = true;
-            // 允许多个实例（本机双开）同时绑定同一端口
-            m_ListenClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            m_ListenClient.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoveryPort));
-            m_IsListening = true;
-        }
-        catch (Exception e)
-        {
-            Debug.LogError("[LanDiscovery] 监听失败: " + e.Message);
-        }
-    }
-
-    public void StopListening()
-    {
-        m_IsListening = false;
-        if (m_ListenClient != null)
-        {
-            m_ListenClient.Close();
-            m_ListenClient = null;
-        }
-        m_Rooms.Clear();
-        m_RoomList.Clear();
     }
 
     // ---- Dedicated PVP 客户端定向查询 API ----
@@ -323,18 +227,6 @@ public class LanDiscovery : MonoBehaviour
 
     private void Update()
     {
-        if (m_IsBroadcasting && Time.time >= m_NextBroadcastTime)
-        {
-            m_NextBroadcastTime = Time.time + broadcastInterval;
-            BroadcastOnce();
-        }
-
-        if (m_IsListening)
-        {
-            ReceivePending();
-            PruneStaleRooms();
-        }
-
         if (m_IsDedicatedResponderRunning)
             ReceiveDedicatedPvpQueries();
 
@@ -347,45 +239,6 @@ public class LanDiscovery : MonoBehaviour
             }
             ReceiveDedicatedPvpResponses();
             PruneStaleRooms();
-        }
-    }
-
-    private void BroadcastOnce()
-    {
-        try
-        {
-            var payload = new RoomPayload
-            {
-                roomName = m_RoomName,
-                currentPlayers = m_CurrentPlayers,
-                maxPlayers = m_MaxPlayers,
-                isStarted = m_IsStarted,
-                gamePort = m_GamePort,
-                gameMode = (byte)m_GameMode,
-                hasRoom = true,
-                canCreate = false,
-            };
-            string json = JsonUtility.ToJson(payload);
-            byte[] data = Encoding.UTF8.GetBytes(MagicHeader + "|" + json);
-
-            m_BroadcastClient.Send(data, data.Length, new IPEndPoint(IPAddress.Broadcast, DiscoveryPort));
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("[LanDiscovery] 广播失败: " + e.Message);
-        }
-    }
-
-    private void ReceivePending()
-    {
-        if (m_ListenClient == null)
-            return;
-
-        while (m_ListenClient.Available > 0)
-        {
-            IPEndPoint remote = null;
-            byte[] data = m_ListenClient.Receive(ref remote);
-            HandleIncoming(data, remote, MagicHeader, false);
         }
     }
 
@@ -478,11 +331,11 @@ public class LanDiscovery : MonoBehaviour
                 // A closed server slot is an absent response; keep querying the remaining slots.
                 continue;
             }
-            HandleIncoming(data, remote, DedicatedResponseHeader, true);
+            HandleIncoming(data, remote);
         }
     }
 
-    private void HandleIncoming(byte[] data, IPEndPoint remote, string expectedHeader, bool isDedicatedPvp)
+    private void HandleIncoming(byte[] data, IPEndPoint remote)
     {
         string text;
         try
@@ -494,10 +347,10 @@ public class LanDiscovery : MonoBehaviour
             return;
         }
 
-        if (!text.StartsWith(expectedHeader + "|", StringComparison.Ordinal))
+        if (!text.StartsWith(DedicatedResponseHeader + "|", StringComparison.Ordinal))
             return;
 
-        string json = text.Substring((expectedHeader + "|").Length);
+        string json = text.Substring((DedicatedResponseHeader + "|").Length);
         RoomPayload payload;
         try
         {
@@ -508,9 +361,7 @@ public class LanDiscovery : MonoBehaviour
             return;
         }
 
-        string key = isDedicatedPvp
-            ? "PVP|" + remote.Address + ":" + payload.gamePort
-            : "LAN|" + remote.Address + ":" + remote.Port;
+        string key = "PVP|" + remote.Address + ":" + payload.gamePort;
         if (!m_Rooms.TryGetValue(key, out var entry))
         {
             entry = new RoomEntry();
@@ -524,11 +375,11 @@ public class LanDiscovery : MonoBehaviour
             entry.isStarted != payload.isStarted ||
             entry.gamePort != payload.gamePort ||
             entry.gameMode != (LobbyGameMode)payload.gameMode ||
-            entry.isDedicatedPvp != isDedicatedPvp ||
-            entry.hasRoom != (isDedicatedPvp ? payload.hasRoom : true) ||
-            entry.canCreate != (isDedicatedPvp && payload.canCreate) ||
-            entry.serverVersion != (isDedicatedPvp ? payload.serverVersion : string.Empty) ||
-            entry.accountProtocolVersion != (isDedicatedPvp ? payload.accountProtocolVersion : 0);
+            !entry.isDedicatedPvp ||
+            entry.hasRoom != payload.hasRoom ||
+            entry.canCreate != payload.canCreate ||
+            entry.serverVersion != payload.serverVersion ||
+            entry.accountProtocolVersion != payload.accountProtocolVersion;
 
         entry.roomName = payload.roomName;
         entry.currentPlayers = payload.currentPlayers;
@@ -536,16 +387,15 @@ public class LanDiscovery : MonoBehaviour
         entry.isStarted = payload.isStarted;
         entry.gamePort = payload.gamePort;
         entry.gameMode = (LobbyGameMode)payload.gameMode;
-        entry.hostEndPoint = isDedicatedPvp
-            ? new IPEndPoint(remote.Address, payload.gamePort)
-            : remote;
+        entry.hostEndPoint = new IPEndPoint(remote.Address, payload.gamePort);
         entry.lastSeenTime = Time.unscaledTime;
-        entry.isDedicatedPvp = isDedicatedPvp;
-        entry.hasRoom = isDedicatedPvp ? payload.hasRoom : true;
-        entry.canCreate = isDedicatedPvp && payload.canCreate;
-        entry.serverVersion = isDedicatedPvp ? payload.serverVersion : string.Empty;
-        entry.accountProtocolVersion = isDedicatedPvp ? payload.accountProtocolVersion : 0;
+        entry.isDedicatedPvp = true;
+        entry.hasRoom = payload.hasRoom;
+        entry.canCreate = payload.canCreate;
+        entry.serverVersion = payload.serverVersion;
+        entry.accountProtocolVersion = payload.accountProtocolVersion;
 
+        RefreshRoomList();
         if (changed)
         {
             OnRoomsChanged?.Invoke();
@@ -568,10 +418,13 @@ public class LanDiscovery : MonoBehaviour
         }
 
         if (removed)
+        {
+            RefreshRoomList();
             OnRoomsChanged?.Invoke();
+        }
     }
 
-    /// <summary>刷新 Rooms 视图列表（供 UI 读取）</summary>
+    /// <summary>刷新 Rooms 视图列表（供自定义 PVP 房间浏览读取）</summary>
     public void RefreshRoomList()
     {
         m_RoomList.Clear();
@@ -648,8 +501,6 @@ public class LanDiscovery : MonoBehaviour
 
     private void OnDestroy()
     {
-        StopBroadcast();
-        StopListening();
         StopDedicatedPvpResponder();
         StopDedicatedPvpDiscovery();
     }

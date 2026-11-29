@@ -22,7 +22,6 @@ namespace FPS.UI
         public bool IsBusy { get; set; }
         public bool ShowProfileInformation { get; set; }
         public bool ShowAvatarPicker { get; set; }
-        public LobbyGameMode CustomMode { get; set; } = LobbyGameMode.PVP;
         public LanDiscovery.RoomEntry SelectedRoom { get; set; }
         public event Action Changed;
 

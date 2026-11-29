@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 共用的房间面板。PVE 显示普通成员列表；PVP 显示红蓝各五个可点击队伍位置。
+/// 自定义 PVP 房间面板，显示红蓝各五个可点击队伍位置。
 /// </summary>
 public class LobbyMenuUI : UIBase<LobbyMenuUI>
 {
@@ -76,7 +76,6 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
     private Action m_BackHandler;
     private LobbyManager m_BoundLobby;
     private LanDiscovery m_BoundDiscovery;
-    private LobbyGameMode m_RequestedGameMode = LobbyGameMode.PVE;
     private Coroutine m_PvpCreateRoutine;
 
     private GameObject m_PvpTeamRoot;
@@ -110,24 +109,20 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
     /// <summary>GameLobby 关闭房间面板时回到主界面；旧 GameStart 保持原有返回行为。</summary>
     public void SetBackHandler(Action handler) => m_BackHandler = handler;
 
-    /// <summary>由主菜单的 PVE/PVP 入口指定本次只浏览和创建对应模式的房间。</summary>
+    /// <summary>由主菜单入口打开自定义 PVP 房间面板。</summary>
     public void Enter(LobbyGameMode gameMode)
     {
-        EnterInternal(gameMode);
+        EnterInternal();
     }
 
     public override void Enter()
     {
-        // 参数为空时保持原有 PVE 大厅入口语义。
-        EnterInternal(LobbyGameMode.PVE);
+        EnterInternal();
     }
 
-    private void EnterInternal(LobbyGameMode gameMode)
+    private void EnterInternal()
     {
         m_HasEntered = true;
-        m_RequestedGameMode = gameMode;
-        if (Lobby != null)
-            Lobby.SetBrowsingGameMode(m_RequestedGameMode);
 
         BindEvents();
         if (HasMenuAnimation())
@@ -144,22 +139,10 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
             ShowBrowseView();
         UpdateModePresentation();
 
-        if (!inRoom && Discovery != null)
+        if (!inRoom && Lobby != null)
         {
-            if (m_RequestedGameMode == LobbyGameMode.PVE)
-            {
-                Lobby?.StopDedicatedPvpRoomDiscovery();
-                Discovery.StartListening();
-            }
-            else
-            {
-                Discovery.StopListening();
-                if (Lobby != null)
-                {
-                    Lobby.StartDedicatedPvpRoomDiscovery(out string message);
-                    SetStatus(message);
-                }
-            }
+            Lobby.StartDedicatedPvpRoomDiscovery(out string message);
+            SetStatus(message);
         }
         RefreshRoomListView();
     }
@@ -234,103 +217,43 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
         if (Lobby == null)
             return;
 
-        string defaultName = m_RequestedGameMode == LobbyGameMode.PVP ? "PVP房间" : "PVE房间";
         string roomName = inputRoomName != null && !string.IsNullOrWhiteSpace(inputRoomName.text)
             ? inputRoomName.text.Trim()
-            : defaultName;
+            : "PVP房间";
 
         ApplyPlayerName();
-        if (m_RequestedGameMode == LobbyGameMode.PVP)
-        {
-            if (m_PvpCreateRoutine == null)
-                m_PvpCreateRoutine = StartCoroutine(CreatePvpRoomWhenServerAvailable(roomName));
-            return;
-        }
-
-        Lobby.CreateRoom(roomName, LobbyGameMode.PVE);
-        if (Lobby.IsInLobby)
-        {
-            ShowInRoomView();
-            SetStatus("已创建 LAN PVE 房间，等待玩家加入...");
-        }
-        else
-        {
-            SetStatus("LAN 房间创建失败，请查看 Console");
-        }
+        if (m_PvpCreateRoutine == null)
+            m_PvpCreateRoutine = StartCoroutine(CreatePvpRoomWhenServerAvailable(roomName));
     }
 
     private void OnRefreshClicked()
     {
-        if (m_RequestedGameMode == LobbyGameMode.PVP)
-        {
-            if (Lobby == null)
-                return;
-            Lobby.StartDedicatedPvpRoomDiscovery(out string message);
-            Lobby.RefreshDedicatedPvpRoomDiscovery();
-            RefreshRoomListView();
-            SetStatus(message);
+        if (Lobby == null)
             return;
-        }
-
-        if (Discovery != null)
-        {
-            Discovery.ClearRooms();
-            Discovery.StartListening();
-        }
+        Lobby.StartDedicatedPvpRoomDiscovery(out string message);
+        Lobby.RefreshDedicatedPvpRoomDiscovery();
         RefreshRoomListView();
-        SetStatus("正在刷新...");
+        SetStatus(message);
     }
 
     private void OnJoinClicked()
     {
         if (Lobby == null)
             return;
-        if (m_RequestedGameMode == LobbyGameMode.PVP)
-        {
-            if (m_SelectedRoom == null)
-            {
-                SetStatus("请先从列表选择一个 PVP 房间");
-                return;
-            }
-            ApplyPlayerName();
-            if (Lobby.TryJoinDedicatedPvpRoom(m_SelectedRoom, out string message))
-            {
-                ShowInRoomView();
-                SetStatus(message);
-            }
-            else
-            {
-                SetStatus("无法加入 PVP 房间：" + message);
-            }
-            return;
-        }
-
         if (m_SelectedRoom == null)
         {
-            SetStatus("请先选择一个房间");
+            SetStatus("请先从列表选择一个 PVP 房间");
             return;
         }
-        if (m_SelectedRoom.gameMode != m_RequestedGameMode)
-        {
-            SetStatus("该房间玩法模式不匹配");
-            return;
-        }
-        if (m_SelectedRoom.isStarted || m_SelectedRoom.currentPlayers >= m_SelectedRoom.maxPlayers)
-        {
-            SetStatus("该房间已开局或已满，无法加入");
-            return;
-        }
-
         ApplyPlayerName();
-        Lobby.JoinRoom(m_SelectedRoom);
-        if (Lobby.IsInLobby)
+        if (Lobby.TryJoinDedicatedPvpRoom(m_SelectedRoom, out string message))
         {
             ShowInRoomView();
-            SetStatus("正在连接 LAN 房间...");
+            SetStatus(message);
         }
         else
         {
-            SetStatus("LAN 房间连接启动失败，请查看 Console");
+            SetStatus("无法加入 PVP 房间：" + message);
         }
     }
 
@@ -340,7 +263,7 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
             return;
 
         bool started = Lobby.TryStartGame(out string message);
-        if (!started && m_PvpHint != null && IsPvpRoom())
+        if (!started && m_PvpHint != null)
             m_PvpHint.text = message;
         else
             SetStatus(message);
@@ -361,8 +284,6 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
         bool returnsToLobbyHome = m_BackHandler != null;
         if (!returnsToLobbyHome && Lobby != null)
             Lobby.LeaveRoom();
-        if (Discovery != null)
-            Discovery.StopListening();
         if (Lobby != null)
             Lobby.StopDedicatedPvpRoomDiscovery();
 
@@ -477,14 +398,13 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
 
     private void ShowInRoomView()
     {
-        if (Lobby != null && m_RequestedGameMode == LobbyGameMode.PVP)
+        if (Lobby != null)
             Lobby.StopDedicatedPvpRoomDiscovery();
         if (panelBrowse != null) panelBrowse.SetActive(false);
         if (panelInRoom != null) panelInRoom.SetActive(true);
 
-        bool isPvp = IsPvpRoom();
-        if (txtMemberList != null) txtMemberList.gameObject.SetActive(!isPvp);
-        if (m_PvpTeamRoot != null) m_PvpTeamRoot.SetActive(isPvp);
+        if (txtMemberList != null) txtMemberList.gameObject.SetActive(false);
+        if (m_PvpTeamRoot != null) m_PvpTeamRoot.SetActive(true);
         if (btnStartGame != null) btnStartGame.gameObject.SetActive(Lobby != null && Lobby.CanManageRoom);
         RefreshLobbyView();
     }
@@ -498,28 +418,18 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
         UpdateModePresentation();
     }
 
-    private bool IsPvpRoom()
-    {
-        return Lobby != null && Lobby.CurrentLobby != null
-            ? Lobby.CurrentLobby.GameMode == LobbyGameMode.PVP
-            : m_RequestedGameMode == LobbyGameMode.PVP;
-    }
-
     private void UpdateModePresentation()
     {
-        // 复用现有 PVE 面板资源，在进入时替换带 PVE/PVP 的浏览标题。
         if (panelBrowse == null)
             return;
 
         if (btnRefresh != null)
             btnRefresh.gameObject.SetActive(true);
 
-        string target = m_RequestedGameMode == LobbyGameMode.PVP
-            ? "创建PVP联机房间"
-            : "创建PVE联机房间";
+        const string target = "创建PVP联机房间";
         foreach (Text text in panelBrowse.GetComponentsInChildren<Text>(true))
         {
-            if (text.text.Contains("创建PVE") || text.text.Contains("创建PVP"))
+            if (text.text.Contains("联机房间"))
             {
                 text.text = target;
                 break;
@@ -527,7 +437,7 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
         }
         foreach (TMP_Text text in panelBrowse.GetComponentsInChildren<TMP_Text>(true))
         {
-            if (text.text.Contains("创建PVE") || text.text.Contains("创建PVP"))
+            if (text.text.Contains("联机房间"))
             {
                 text.text = target;
                 break;
@@ -559,10 +469,7 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
         int matchingRooms = 0;
         foreach (LanDiscovery.RoomEntry room in Discovery.Rooms)
         {
-            if (room.gameMode != m_RequestedGameMode)
-                continue;
-            if (m_RequestedGameMode == LobbyGameMode.PVP &&
-                (!room.isDedicatedPvp || !room.hasRoom))
+            if (room.gameMode != LobbyGameMode.PVP || !room.isDedicatedPvp || !room.hasRoom)
             {
                 continue;
             }
@@ -603,10 +510,9 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
             txtEmpty.gameObject.SetActive(matchingRooms == 0);
             if (matchingRooms == 0)
             {
-                if (m_RequestedGameMode == LobbyGameMode.PVP && Lobby != null)
+                if (Lobby != null)
                 {
                     int responding = Discovery.DedicatedPvpServerCount;
-                    int idle = Discovery.DedicatedPvpIdleServerCount;
                     txtEmpty.text = responding == 0
                         ? "正在查询 PVP 服务器 "
                         : "（暂无已创建的房间）";
@@ -661,8 +567,8 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
         if (btnJoin == null)
             return;
         bool canJoin = m_SelectedRoom != null
-                       && m_SelectedRoom.gameMode == m_RequestedGameMode
-                       && (!m_SelectedRoom.isDedicatedPvp || m_SelectedRoom.hasRoom)
+                       && m_SelectedRoom.gameMode == LobbyGameMode.PVP
+                       && m_SelectedRoom.isDedicatedPvp && m_SelectedRoom.hasRoom
                        && !m_SelectedRoom.isStarted
                        && m_SelectedRoom.currentPlayers < m_SelectedRoom.maxPlayers;
         btnJoin.interactable = CanInteract && canJoin && (Lobby == null || !Lobby.IsConnecting);
@@ -703,7 +609,7 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
                 reason = NetworkManager.Singleton.DisconnectReason;
             ShowBrowseView();
             SetStatus(string.IsNullOrWhiteSpace(reason) ? "连接已断开" : reason);
-            if (m_RequestedGameMode == LobbyGameMode.PVP) Lobby.StartDedicatedPvpRoomDiscovery(out _);
+            Lobby.StartDedicatedPvpRoomDiscovery(out _);
             return;
         }
 
@@ -711,10 +617,9 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
             SetStatus(Lobby.ConnectionStatus);
 
         LobbyState state = Lobby.CurrentLobby;
-        bool isPvp = state != null ? state.GameMode == LobbyGameMode.PVP : m_RequestedGameMode == LobbyGameMode.PVP;
 
-        if (txtMemberList != null) txtMemberList.gameObject.SetActive(!isPvp);
-        if (m_PvpTeamRoot != null) m_PvpTeamRoot.SetActive(isPvp && panelInRoom != null && panelInRoom.activeSelf);
+        if (txtMemberList != null) txtMemberList.gameObject.SetActive(false);
+        if (m_PvpTeamRoot != null) m_PvpTeamRoot.SetActive(panelInRoom != null && panelInRoom.activeSelf);
 
         if (state == null)
         {
@@ -723,31 +628,14 @@ public class LobbyMenuUI : UIBase<LobbyMenuUI>
         }
 
         if (txtTitle != null)
-            txtTitle.text = (state.GameMode == LobbyGameMode.PVP ? "[PVP] " : "[PVE] ") + state.GetRoomName();
+            txtTitle.text = "[PVP] " + state.GetRoomName();
 
         if (panelInRoom != null && panelInRoom.activeSelf)
-        {
-            if (isPvp)
-                RefreshPvpTeamView(state);
-            else if (txtMemberList != null)
-                RefreshPveMemberList(state);
-        }
+            RefreshPvpTeamView(state);
 
         if (btnStartGame != null)
             btnStartGame.gameObject.SetActive(Lobby.CanManageRoom);
         RefreshStartButtonState();
-    }
-
-    private void RefreshPveMemberList(LobbyState state)
-    {
-        List<string> names = state.GetPlayerNames();
-        var builder = new StringBuilder();
-        for (int i = 0; i < names.Count; i++)
-        {
-            string role = i == 0 ? "（房主）" : string.Empty;
-            builder.AppendLine((i + 1) + ". " + names[i] + " " + role);
-        }
-        txtMemberList.text = builder.ToString();
     }
 
     private void RefreshPvpTeamView(LobbyState state)

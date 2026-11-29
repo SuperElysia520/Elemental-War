@@ -537,7 +537,6 @@ public static class UnifiedLobbyBuilder
         Check(root!=null&&root.homeView!=null,"Unified homepage bound to the existing MVC root");
         Check(root.pages.Length==8&&root.pages.Select(p=>p.page).Distinct().Count()==8&&root.pages.Any(p=>p is WardrobeView)&&root.pages.Any(p=>p is WeaponArsenalView),"Eight unique authored pages including wardrobe and weapon arsenal");
         Check(root.pages.All(p=>p.page!=LobbyPage.MainMenu&&p.page!=LobbyPage.Party),"Old main menu and party page removed from navigation");
-        Check(!root.pages.SelectMany(p=>p.buttons).Any(b=>b.action==LobbyAction.Pve),"Single-player action absent from all active page bindings");
         Check(!root.homeView.GetComponentsInChildren<TMP_Text>(true).Any(t=>t.text.Contains("单机")),"Single-player label absent from unified UI");
         Check(root.homeView.memberAvatars.Length==5&&root.homeView.memberNames.Length==5,"Five live account-backed team slots");
         Check(root.homeView.squadCard!=null&&root.homeView.matchCard!=null&&root.homeView.squadCard!=root.homeView.matchCard,"Squad and match controls belong to independent cards");

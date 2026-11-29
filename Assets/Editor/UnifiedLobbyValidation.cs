@@ -90,7 +90,7 @@ public static class UnifiedLobbyValidation
         Check(view.playerName.text=="初始旅行者"&&view.uid.text.Contains(AccountUid.First.ToString()),"Header displays the authenticated nickname and UID");
         Check(!view.squadCard.activeInHierarchy&&view.matchCard.activeInHierarchy&&view.createPartyButton.IsInteractable()&&MatchCardAtTop(view),"Before creating a party the match card fills the top of the right column");
         Check(view.memberNames.All(t=>string.IsNullOrEmpty(t.text)),"An uncreated squad does not present the local player as a party member");
-        Check(!view.buttons.Any(b=>b.action==LobbyAction.Pve)&&!view.GetComponentsInChildren<TMPro.TMP_Text>(true).Any(t=>t.text.Contains("单机")),"Single-player UI and binding are absent");
+        Check(!view.GetComponentsInChildren<TMPro.TMP_Text>(true).Any(t=>t.text.Contains("单机")),"Single-player UI label is absent");
         Check(root.homeCharacter.activeInHierarchy&&root.unifiedEnvironment.activeInHierarchy,"Account character and 3D training station are visible");
         int frame=Time.frameCount;yield return Wait(()=>Time.frameCount>frame+5,"Advancing game frames");
         Check(Time.frameCount>frame+5,"Actual game frames advance during verification");
@@ -175,7 +175,6 @@ public static class UnifiedLobbyValidation
         Click(view,LobbyAction.LeaveParty);yield return Wait(()=>!party.IsBusy&&party.Party==null,"Leave joined party");
         Click(view,LobbyAction.CustomPvp);Check(controller.Model.Page==LobbyPage.CustomRoom,"Custom PvP room flow remains accessible");controller.Back();
         Check(controller.Model.Page==LobbyPage.Home,"Custom rooms return directly home");
-        controller.Execute(LobbyAction.Pve);Check(controller.Model.Page==LobbyPage.Home&&!controller.IsModalOpen,"Legacy single-player intent cannot start PvE");
         controller.Back();Check(controller.IsModalOpen,"Escape on the homepage requests exit confirmation");root.confirmDialog.cancelButton.onClick.Invoke();
         Check(controller.Model.Page==LobbyPage.Home&&!controller.IsModalOpen,"Cancelling exit retains the homepage");
         int loads=fake.Loads;SceneManager.LoadScene("GameLobby");

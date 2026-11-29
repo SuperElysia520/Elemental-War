@@ -145,7 +145,6 @@ public sealed class PvpMigrationSmokeProbe : MonoBehaviour
         lobby.dedicatedServerAddress = "127.0.0.1";
         if (int.TryParse(Argument("-pvpProbeServerPort"), out int serverPort)) lobby.dedicatedServerPort = serverPort;
         lobby.dedicatedServerRoomCount = 1;
-        lobby.SetBrowsingGameMode(LobbyGameMode.PVP);
         Require(lobby.StartDedicatedPvpRoomDiscovery(out string discoveryError), "discovery-start", discoveryError);
         float discoveryDeadline = Time.realtimeSinceStartup + 25;
         LanDiscovery.RoomEntry target = null;

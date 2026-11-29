@@ -4,17 +4,15 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// 一键从现有角色预制体分别生成 PVE 与 PVP 网络玩家预制体。
-/// PVE 只包含通用网络组件；PVP 副本额外包含 PvpPlayerCombat。
-/// 两组预制体都会注册进 DefaultNetworkPrefabs.asset。
+/// 一键从现有角色预制体生成 PVP 网络玩家预制体（含 PvpPlayerCombat），
+/// 并注册进 DefaultNetworkPrefabs.asset。
 /// 菜单: 联机 > 生成联机玩家预制体
-/// 说明：原预制体不动；单机路径照旧用原预制体实例。
+/// 说明：原预制体不动；静态展示实例照旧用原预制体。
 /// </summary>
 public static class PlayerNetworkPrefabBuilder
 {
     private const string SourceDir = "Assets/Prefabs";
     // 必须是 Assets/Resources/（复数），否则 Resources.Load 找不到
-    private const string OutDir = "Assets/Resources/Players";
     private const string PvpOutDir = "Assets/Resources/Players/PVP";
     private const string DefaultPrefabsPath = "Assets/DefaultNetworkPrefabs.asset";
     private const string DemoBloodImpactPath =
@@ -27,7 +25,6 @@ public static class PlayerNetworkPrefabBuilder
     [MenuItem("联机/生成联机玩家预制体")]
     public static void Build()
     {
-        Directory.CreateDirectory(OutDir);
         Directory.CreateDirectory(PvpOutDir);
         var list = LoadOrCreateList();
 
@@ -41,8 +38,8 @@ public static class PlayerNetworkPrefabBuilder
                 continue;
             }
 
-            // 1. 给源预制体加 HideInMultiplayer：联机时隐藏 Game 场景里固定摆放的单机角色实例，
-            //    单机（无网络）时是空操作。网络副本因带 NetworkObject 会被组件内部跳过。
+            // 1. 给源预制体加 HideInMultiplayer：联机时隐藏场景里固定摆放的角色实例，
+            //    无网络时是空操作。网络副本因带 NetworkObject 会被组件内部跳过。
             GameObject srcInst = (GameObject)PrefabUtility.InstantiatePrefab(src);
             if (srcInst.GetComponent<HideInMultiplayer>() == null)
                 srcInst.AddComponent<HideInMultiplayer>();
@@ -50,22 +47,7 @@ public static class PlayerNetworkPrefabBuilder
             Object.DestroyImmediate(srcInst);
             src = AssetDatabase.LoadAssetAtPath<GameObject>(srcPath);
 
-            // 2. 生成 PVE 网络副本，不加入任何 PVP 专用组件。
-            GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(src);
-            inst.name = name + "_Net";
-            ConfigureNetworkPlayer(inst);
-            PvpPlayerCombat stalePvpCombat = inst.GetComponent<PvpPlayerCombat>();
-            if (stalePvpCombat != null)
-                Object.DestroyImmediate(stalePvpCombat);
-
-            string outPath = $"{OutDir}/{name}_Net.prefab";
-            PrefabUtility.SaveAsPrefabAsset(inst, outPath);
-            Object.DestroyImmediate(inst);
-
-            GameObject outPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(outPath);
-            AddToList(list, outPrefab);
-
-            // 3. 从同一源角色单独生成 PVP 副本，避免改动 PVE 预制体与行为。
+            // 2. 从源角色生成 PVP 网络玩家副本。
             GameObject pvpInst = (GameObject)PrefabUtility.InstantiatePrefab(src);
             pvpInst.name = name + "_PVP_Net";
             ConfigureNetworkPlayer(pvpInst);
@@ -85,7 +67,7 @@ public static class PlayerNetworkPrefabBuilder
         EditorUtility.SetDirty(list);
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log("[联机] PVE/PVP 玩家网络预制体已分别生成并注册。\n（源预制体已加 HideInMultiplayer，联机时会自动隐藏单机角色实例）");
+        Debug.Log("[联机] PVP 玩家网络预制体已生成并注册。\n（源预制体已加 HideInMultiplayer，联机时会自动隐藏场景角色实例）");
     }
 
     private static void ConfigureNetworkPlayer(GameObject instance)

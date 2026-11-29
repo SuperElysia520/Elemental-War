@@ -34,7 +34,6 @@ public class PlayerController : SingleMonoBase<PlayerController>
     [Tooltip("俯仰角下限")] public float pitchMin = -75f;
     [Tooltip("俯仰角上限")] public float pitchMax = 75f;
     [Tooltip("默认视野")] public float defaultFov = 60f;
-    [Tooltip("瞄准视野")] public float aimFov = 40f;
     [Tooltip("视野过渡速度")] public float fovLerpSpeed = 12f;
 
     #region 本地移动音效
@@ -346,18 +345,16 @@ public class PlayerController : SingleMonoBase<PlayerController>
         // Animator 已计算完本帧姿势：先完成静态开镜对齐，再让镜框、红点和整枪一起承受后坐。
         if (viewmodel != null)
         {
-            bool isPvp = IsCurrentPlayerPvp();
-            viewmodel.UpdateHolographicAlignment(mainCamera.transform, isAiming && isPvp);
-            viewmodel.ApplyPvpWeaponRecoilPose(isPvp, isAiming);
-            viewmodel.CapturePvpRenderedAimDirection(
-                mainCamera.transform,
-                isAiming && isPvp);
+            viewmodel.UpdateHolographicAlignment(mainCamera.transform, isAiming);
+            viewmodel.ApplyPvpWeaponRecoilPose(true, isAiming);
+            viewmodel.CapturePvpRenderedAimDirection(mainCamera.transform, isAiming);
         }
 
-        // PVP 固定全息瞄具按 1.5x 计算 FOV；PVE 继续使用原有 aimFov。
+        // PVP 固定全息瞄具按 1.5x 计算视野。
+        float halfFovRadians = defaultFov * Mathf.Deg2Rad * 0.5f;
         float activeAimFov = viewmodel != null
-            ? viewmodel.GetAimFieldOfView(defaultFov, aimFov)
-            : aimFov;
+            ? viewmodel.GetAimFieldOfView(defaultFov)
+            : 2f * Mathf.Atan(Mathf.Tan(halfFovRadians) / FirstPersonViewmodel.PvpHolographicMagnification) * Mathf.Rad2Deg;
         float targetFov = isAiming ? activeAimFov : defaultFov;
         mainCamera.fieldOfView = Mathf.Lerp(mainCamera.fieldOfView, targetFov, fovLerpSpeed * Time.deltaTime);
 
@@ -624,7 +621,7 @@ public class PlayerController : SingleMonoBase<PlayerController>
         }
 
         if (viewmodel != null)
-            viewmodel.ConfigurePvpHolographicSight(IsCurrentPlayerPvp());
+            viewmodel.ConfigurePvpHolographicSight();
         ResolvePvpCrosshair();
         UpdatePvpCrosshairVisibility();
         ResetMovementAudioState();
@@ -777,35 +774,21 @@ public class PlayerController : SingleMonoBase<PlayerController>
         }
 
         Vector3 visualOrigin = FireOrigin;
-        bool usePvpAimRay = mainCamera != null && IsCurrentPlayerPvp();
         Quaternion shotRotation = GetCurrentCameraRotation();
-        Vector3 hitOrigin = usePvpAimRay ? GetCurrentEyePosition() : visualOrigin;
-        Vector3 hitDirection = usePvpAimRay
+        Vector3 hitOrigin = mainCamera != null ? GetCurrentEyePosition() : visualOrigin;
+        Vector3 hitDirection = mainCamera != null
             ? shotRotation * Vector3.forward
             : GetFireDirection(visualOrigin);
-        if (usePvpAimRay && isAiming && viewmodel != null)
+        if (mainCamera != null && isAiming && viewmodel != null)
             viewmodel.TryGetPvpRenderedAimDirection(shotRotation, out hitDirection);
-        bool grounded = currentPlayerModel.cc != null && currentPlayerModel.cc.isGrounded;
-        bool moving = moveInput.sqrMagnitude > 0.0001f;
-        // PVP 采用“准心即落点”：腰射走屏幕准心，开镜走实际渲染出的全息红点方向，
-        // 不再额外叠加一层不可见随机散布。
-        // PVE 保留原有移动、腾空与连续射击散布。
-        float spread = usePvpAimRay
-            ? 0f
-            : weapon.CalculateSpread(
-                moving,
-                isSprint,
-                grounded,
-                isAiming,
-                recoilShotIndex);
+        // PVP 采用“准心即落点”：腰射走屏幕准心，开镜走实际渲染出的全息红点方向，无随机散布。
+        const float spread = 0f;
 
-        bool fired = usePvpAimRay
-            ? weapon.Fire(hitOrigin, hitDirection, visualOrigin, spread, true)
-            : weapon.Fire(hitOrigin, hitDirection, spread);
+        bool fired = weapon.Fire(hitOrigin, hitDirection, visualOrigin, spread, true);
         if (fired)
         {
             PlayFireView();
-            if (usePvpAimRay)
+            if (mainCamera != null)
                 PredictPvpHitFeedback(hitOrigin, hitDirection, weapon);
             ShakeCamera();
             if (weapon.CurrentAmmo <= 0)
@@ -976,15 +959,10 @@ public class PlayerController : SingleMonoBase<PlayerController>
         Vector2 patternStep = recoilPattern != null && recoilPattern.Length > 0
             ? recoilPattern[Mathf.Min(recoilShotIndex, recoilPattern.Length - 1)]
             : new Vector2(0f, 0.65f);
-        bool usePvpRecoil = IsCurrentPlayerPvp();
-        float multiplier = isAiming ? aimingRecoilMultiplier : 1f;
-        if (usePvpRecoil && isAiming)
-            multiplier *= pvpAimingRecoilMultiplier;
-        float verticalMultiplier = usePvpRecoil ? pvpVerticalRecoilMultiplier : 1f;
-        float horizontalMultiplier = usePvpRecoil ? pvpHorizontalRecoilMultiplier : 1f;
-        float horizontalJitter = usePvpRecoil
-            ? Random.Range(-pvpHorizontalJitter, pvpHorizontalJitter)
-            : 0f;
+        float multiplier = isAiming ? aimingRecoilMultiplier * pvpAimingRecoilMultiplier : 1f;
+        float verticalMultiplier = pvpVerticalRecoilMultiplier;
+        float horizontalMultiplier = pvpHorizontalRecoilMultiplier;
+        float horizontalJitter = Random.Range(-pvpHorizontalJitter, pvpHorizontalJitter);
         recoilTarget.y = Mathf.Clamp(
             recoilTarget.y + patternStep.y * recoilPitchPerShot * multiplier * verticalMultiplier,
             0f,
@@ -996,44 +974,38 @@ public class PlayerController : SingleMonoBase<PlayerController>
             -recoilMaxYaw,
             recoilMaxYaw);
 
-        if (usePvpRecoil)
+        float cameraImpulseMultiplier = multiplier *
+            (isAiming ? pvpAimingCameraImpulseMultiplier : 1f);
+        float side = Mathf.Abs(horizontalDelta) > 0.001f
+            ? Mathf.Sign(horizontalDelta)
+            : (Random.value < 0.5f ? -1f : 1f);
+        cameraRecoilImpulse.x = Mathf.Min(
+            cameraRecoilImpulse.x + pvpCameraImpulsePitch * cameraImpulseMultiplier,
+            pvpCameraImpulsePitch * 2.25f);
+        cameraRecoilImpulse.y = Mathf.Clamp(
+            horizontalDelta * 0.3f +
+                Random.Range(-pvpCameraImpulseYaw, pvpCameraImpulseYaw) * cameraImpulseMultiplier,
+            -pvpCameraImpulseYaw * 1.5f,
+            pvpCameraImpulseYaw * 1.5f);
+        cameraRecoilImpulse.z =
+            -side * pvpCameraImpulseRoll * cameraImpulseMultiplier;
+        cameraKickbackImpulse = Mathf.Min(
+            cameraKickbackImpulse + pvpCameraKickback * cameraImpulseMultiplier,
+            pvpCameraKickback * 2f);
+        if (viewmodel != null)
         {
-            float cameraImpulseMultiplier = multiplier *
-                (isAiming ? pvpAimingCameraImpulseMultiplier : 1f);
-            float side = Mathf.Abs(horizontalDelta) > 0.001f
-                ? Mathf.Sign(horizontalDelta)
-                : (Random.value < 0.5f ? -1f : 1f);
-            cameraRecoilImpulse.x = Mathf.Min(
-                cameraRecoilImpulse.x + pvpCameraImpulsePitch * cameraImpulseMultiplier,
-                pvpCameraImpulsePitch * 2.25f);
-            cameraRecoilImpulse.y = Mathf.Clamp(
-                horizontalDelta * 0.3f +
-                    Random.Range(-pvpCameraImpulseYaw, pvpCameraImpulseYaw) * cameraImpulseMultiplier,
-                -pvpCameraImpulseYaw * 1.5f,
-                pvpCameraImpulseYaw * 1.5f);
-            cameraRecoilImpulse.z =
-                -side * pvpCameraImpulseRoll * cameraImpulseMultiplier;
-            cameraKickbackImpulse = Mathf.Min(
-                cameraKickbackImpulse + pvpCameraKickback * cameraImpulseMultiplier,
-                pvpCameraKickback * 2f);
-            if (viewmodel != null)
-            {
-                float horizontalAmount = Mathf.Clamp01(
-                    Mathf.Abs(horizontalDelta) / Mathf.Max(0.01f, recoilYawPerShot));
-                viewmodel.AddPvpShotRecoil(
-                    isAiming,
-                    side,
-                    horizontalAmount,
-                    recoilShotIndex);
-            }
+            float horizontalAmount = Mathf.Clamp01(
+                Mathf.Abs(horizontalDelta) / Mathf.Max(0.01f, recoilYawPerShot));
+            viewmodel.AddPvpShotRecoil(
+                isAiming,
+                side,
+                horizontalAmount,
+                recoilShotIndex);
         }
         recoilShotIndex++;
         lastRecoilShotTime = Time.time;
         // 当帧立即踢起，后续再由 Update 做平滑累积与回正。
-        recoilCurrent = Vector2.Lerp(
-            recoilCurrent,
-            recoilTarget,
-            usePvpRecoil ? 0.78f : 0.35f);
+        recoilCurrent = Vector2.Lerp(recoilCurrent, recoilTarget, 0.78f);
 
         // 保留旧 Cinemachine Impulse；如果未启用 Brain，手动后坐力仍然会生效。
         if (impulseSource != null)

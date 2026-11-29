@@ -255,7 +255,6 @@ public sealed class MultiplayerLobbyUI : MonoBehaviour
         if (lobby != null)
         {
             lobby.StopDedicatedPvpRoomDiscovery();
-            if (lobby.discovery != null) lobby.discovery.StopListening();
             if (lobby.IsInLobby || lobby.IsConnecting) lobby.LeaveRoom();
         }
         NetworkManager network = NetworkManager.Singleton;

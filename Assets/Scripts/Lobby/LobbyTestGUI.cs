@@ -38,19 +38,16 @@ public class LobbyTestGUI : MonoBehaviour
             m_RoomNameField = GUILayout.TextField(m_RoomNameField, 20);
 
             GUILayout.Space(5);
-            if (GUILayout.Button("创建房间 (Host)"))
+            if (GUILayout.Button("创建房间 (PVP)"))
             {
-                string name = string.IsNullOrEmpty(m_RoomNameField) ? "测试房间" : m_RoomNameField;
-                Lobby.CreateRoom(name);
+                string name = string.IsNullOrEmpty(m_RoomNameField) ? "PVP房间" : m_RoomNameField;
+                Lobby.TryCreateDedicatedPvpRoom(name, out _);
             }
 
             if (GUILayout.Button("刷新房间列表"))
             {
-                if (Discovery != null)
-                {
-                    Discovery.ClearRooms();
-                    Discovery.StartListening();
-                }
+                Lobby.StartDedicatedPvpRoomDiscovery(out _);
+                Lobby.RefreshDedicatedPvpRoomDiscovery();
             }
 
             GUILayout.Space(5);
@@ -61,6 +58,7 @@ public class LobbyTestGUI : MonoBehaviour
                 var sb = new StringBuilder();
                 foreach (var r in Discovery.Rooms)
                 {
+                    if (!r.isDedicatedPvp || !r.hasRoom) continue;
                     string state = r.isStarted ? "对局中" : $"{r.currentPlayers}/{r.maxPlayers}人";
                     sb.AppendLine($"{r.roomName} [{state}] {r.hostEndPoint.Address}:{r.gamePort}");
                 }
@@ -69,17 +67,7 @@ public class LobbyTestGUI : MonoBehaviour
 
                 if (GUILayout.Button("加入第一个可加入房间"))
                 {
-                    LanDiscovery.RoomEntry target = null;
-                    foreach (var r in Discovery.Rooms)
-                    {
-                        if (!r.isStarted && r.currentPlayers < r.maxPlayers)
-                        {
-                            target = r;
-                            break;
-                        }
-                    }
-                    if (target != null)
-                        Lobby.JoinRoom(target);
+                    Lobby.TryJoinDedicatedPvpRoom(out _);
                 }
             }
         }
