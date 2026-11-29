@@ -1,6 +1,6 @@
 # Unity FPS 项目编码与重构执行规范（Coding Rules）
 
-> 本文档为重构与日常开发的唯一落地准则，配套标准样板参见 `Docs/GoldenSamples/` 下的 `XxxData.cs`、`XxxLogic.cs`、`XxxView.cs`，问题基线参见 `Docs/RefactorAudit.md`。
+> 本文档为重构与日常开发的唯一落地准则，真实项目样板见文末“当前样板清单”，问题诊断基线参见 `docs/RefactorAudit.md`，运行与性能基线参见 `docs/BaselineMetrics.md`。
 
 ---
 
@@ -31,7 +31,8 @@
   - 类 / 结构体 / 方法 / 属性 / 事件：`PascalCase`；
   - 私有字段：`_camelCase`；常量：`UPPER_SNAKE`；接口：`I` 前缀（如 `IDamageable`）；
   - **禁止单字母变量名**（唯一例外：循环索引 `i` / `j`、空间坐标 `x` / `y` / `z`）；
-  - **禁止新增 `public` 字段**：需要对外暴露状态或配置一律使用只读属性（`public T Prop => _prop;`）。
+  - **禁止新增 `public` 字段**：需要对外暴露状态或配置一律使用只读属性（`public T Prop => _prop;`）；
+  - **严禁占位命名示例代码**：**禁止提交 `Foo` / `Bar` / `Xxx` / `MyClass` / `Sample1` 这类占位命名的示例代码**；样板必须是项目中真实存在、可编译、可引用的业务类型。
 - **注释规范**：所有 `public` 方法必须包含 XML 注释说明**“做什么、谁在何时调用”**，禁止在注释中复述内部实现细节。
 
 ---
@@ -47,10 +48,10 @@
 ## 3. 三层解耦与生命周期权责
 
 - **三层单向依赖与同模块边界**：
-  - **View（`MonoBehaviour`）**：只负责输入采样（统一走 `MyInputSystem` / `InputAction` 新输入系统路径）与视听/UI 表现，**严禁 View 直接引用另一个 View**；
+  - **View（`MonoBehaviour` / `NetworkBehaviour`）**：只负责输入采样（统一走 `MyInputSystem` / `InputAction` 新输入系统路径）、网络同步转发与视听/UI 表现，**严禁 View 直接引用另一个 View**；
   - **Logic（纯 C# 类）**：承载业务状态机、运动/弹道/规则计算，不继承 `MonoBehaviour`，支持独立单测；**Logic 的生命周期归组合根管理，View 在 `OnDisable` 中只退订自身监听，严禁清空或销毁 Logic 业务状态**；
   - **Data（`ScriptableObject` / `readonly struct`）**：只承载配置参数与只读传输快照，不引用 Logic 或 View；
-  - **模块内 vs 跨模块澄清**：**同一模块内部允许 `View` 直接持有其配对 `Logic` 的具体类型**（如 `XxxView` 持有 `XxxLogic`）；**跨模块通信**才强制通过接口、事件总线或 SO 事件通道解耦，且只有在“确实存在第二个实现或需要测试替身”时才建接口。
+  - **模块内 vs 跨模块澄清**：**同一模块内部允许 `View` 直接持有其配对 `Logic` 的具体类型**；**跨模块通信**才强制通过接口、事件总线或 SO 事件通道解耦，且只有在“确实存在第二个实现或需要测试替身”时才建接口。
 - **依赖注入与防静默失败**：业务代码**严禁使用 `FindObjectOfType`、`GameObject.Find` 或跨系统静态单例**；依赖一律通过 `[SerializeField]` 或构造函数/显式 `Bind` 方法注入，**禁止在 `Awake` 里自己 `new` 业务依赖**；必需同节点组件应加 `[RequireComponent]` 并在 `Awake` 缺失时 `Debug.LogError` 一次，严禁静默失败。
 - **受击盒单向规则**：`IDamageable` 只允许挂在叶子受击盒节点上携带部位倍率并转发宿主；武器检测只允许 `TryGetComponent<IDamageable>`，严禁再调 `GetComponentInParent` 二次查找。
 - **序列化安全与 `[FormerlySerializedAs]`**：
@@ -64,7 +65,7 @@
 
 - **禁止空每帧生命周期**：**禁止保留空的 `Update`、`FixedUpdate`、`LateUpdate` 方法**；不需要每帧逻辑时必须删掉整个方法。
 - **每帧零 GC 与日志禁令**：热路径**严禁 `Debug.Log*`、`$""` 字符串插值、`string.Format`、`string.Concat`、触发装箱的 `ToString()`**，以及 LINQ、字符串 `+` 拼接、闭包、`new WaitForSeconds`、返回新数组的 API（如 `Physics.RaycastAll`、`GetComponentsInChildren` 数组版、`AnimatorController.animationClips`）。
-- **短路前置与标准替代**：物理查询前必须先检查纯逻辑前置条件（如先判 `_logic.CanFire` 再做射线检测）；统一使用 `TryGetComponent`、`Physics.RaycastNonAlloc` / `OverlapSphereNonAlloc`、对象池、复用的 `StringBuilder`、`readonly struct` 传参。
+- **短路前置与标准替代**：物理查询前必须先检查纯逻辑前置条件（如先判逻辑层可开火状态再做射线检测）；统一使用 `TryGetComponent`、`Physics.RaycastNonAlloc` / `OverlapSphereNonAlloc`、对象池、复用的 `StringBuilder`、`readonly struct` 传参。
 - **缓存、清理与降频**：组件引用在 `Awake` 缓存到私有字段，严禁每帧 `GetComponent`；集合统一复用 `Clear()` 而非 `new`；`OnDisable` 中清空自身事件订阅与视图侧临时缓冲；“每帧检查但不必每帧执行”的逻辑必须用计时器降频或分帧调度。
 
 ---
@@ -72,7 +73,19 @@
 ## 5. 重构单元执行纪律
 
 1. **只用 Unity 惯用法**：不引入第三方框架、DOTS 或 ECS；交付代码必须可直接编译运行，零伪代码、零 `TODO` 占位；不顺手重构单元范围外的无关代码。
-2. **样板变更实跑门禁（固定动作）**：`Docs/GoldenSamples/` 下的样板脚本每次变更，**必须临时拷入 `Assets/Scripts/` 完成真实编译并进入一次 Play Mode 验证零异常，确认通过后再挪回 `Docs/GoldenSamples/`**。
+2. **真实样板演进门禁**：严禁在 `docs/` 下维护脱离编译链的虚构样板文件；所有样板必须取自 `Assets/Scripts/` 下已通过编译与 Play Mode 验收的真实项目代码，并在对应单元完成后登记至第 6 节。
 3. **文件计数与重建禁令**：`.prefab` 与 `.unity` 修改计入单元文件数；除非单元明确要求，严禁运行 `PvpRifleGirlPrefabBuilder`、`*SceneSetup` 等程序化重建菜单，运行前后必须 `git diff` 核查 YAML。
 4. **删前全文检索与版本标记**：删除任何类前必须用全文字符串搜索（`rg`）确认无反射/字符串分发引用；每完成一个单元独立提交并打 Git 标签 `unit-Uxx`。
 5. **固定自查交付**：每次代码交付遵循“3–6 行分层说明 → 完整文件内容 → 逐条自查第 2/3/4 条违反点及例外理由”。
+
+---
+
+## 6. 当前样板清单
+
+| 路径 | 示范哪几条规则 |
+| :--- | :--- |
+
+> **填充节奏（严禁预先虚构样板，仅在对应单元提交验收后填入真实路径）**：
+> - `U03` 完成后 → `Assets/Scripts/UI/EnemyHealthBarUI.cs`（View 层最小样板）
+> - `U13` 完成后 → `Assets/Scripts/Combat/DamageHitbox.cs`（受击盒叶子转发样板）
+> - `U30` 完成后 → 从 `PvpFullBodyController` 抽出的纯 Logic 类（Logic 层样板）
