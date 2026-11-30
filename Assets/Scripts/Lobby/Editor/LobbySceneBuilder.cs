@@ -62,10 +62,6 @@ public static class LobbySceneBuilder
         LanDiscovery discovery = networkGo.AddComponent<LanDiscovery>();
         lobbyManager.discovery = discovery;
 
-        // 4. OnGUI 验证 UI
-        GameObject guiGo = new GameObject("LobbyTestGUI");
-        guiGo.AddComponent<LobbyTestGUI>();
-
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.SaveAssets();
         Debug.Log("[Lobby] 大厅验证场景创建完成: " + ScenePath + "\n" +
