@@ -84,8 +84,9 @@
 
 | 路径 | 示范哪几条规则 |
 | :--- | :--- |
+| `Assets/Scripts/NetTest/NetTestManager.cs` | §1 浅嵌套与具名方法、§2 `OnEnable`/`OnDisable` 成对订阅与 `ReferenceEquals` 防假空、§4 `OnGUI` 零字符串拼接 |
 
 > **填充节奏（严禁预先虚构样板，仅在对应单元提交验收后填入真实路径）**：
-> - `U03` 完成后 → `Assets/Scripts/UI/EnemyHealthBarUI.cs`（View 层最小样板）
-> - `U13` 完成后 → `Assets/Scripts/Combat/DamageHitbox.cs`（受击盒叶子转发样板）
+> - 旧 PVE 敌人模块（原 `U03` `EnemyHealthBarUI` / `U13` `DamageHitbox`）已按确认方案在阶段 2 彻底清理移除；
+> - `U22` 完成后 → `Assets/Scripts/Player/PvpHeadHitbox.cs`（PVP 头部受击盒叶子关联样板）
 > - `U30` 完成后 → 从 `PvpFullBodyController` 抽出的纯 Logic 类（Logic 层样板）
