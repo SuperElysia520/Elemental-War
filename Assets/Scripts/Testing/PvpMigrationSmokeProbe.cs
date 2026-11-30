@@ -1,11 +1,12 @@
+using UnityEngine;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using Unity.Netcode;
-using UnityEngine;
 using UnityEngine.SceneManagement;
+#endif
 
 /// <summary>
 /// Opt-in two-process acceptance test. Uses real account authentication and normal client gameplay requests.
@@ -13,6 +14,7 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public sealed class PvpMigrationSmokeProbe : MonoBehaviour
 {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
     [Serializable] private sealed class Step { public string name; public string result; public string detail; public float seconds; }
     [Serializable] private sealed class Report
     {
@@ -134,12 +136,17 @@ public sealed class PvpMigrationSmokeProbe : MonoBehaviour
             "cloud-reload", "Saved appearance and loadout returned by authenticated GET /api/profile.");
         report.appearance = expectedAppearance;
         report.loadout = expectedLoadout;
-        CharacterCustomizationUI.Show();
+        var lobbyRoot = FindObjectOfType<FPS.UI.LobbyUIRoot>(true);
+        if (lobbyRoot != null)
+        {
+            yield return WaitFor(() => lobbyRoot.Controller != null, 15, "lobby-ui-ready");
+            lobbyRoot.Controller.Execute(FPS.UI.LobbyAction.Clothes);
+        }
         yield return Delay(1f);
         CaptureFrame(Path.Combine(outputDirectory, role + "-wardrobe.png"));
         yield return Delay(0.5f);
-        var wardrobe = FindObjectOfType<CharacterCustomizationUI>();
-        if (wardrobe != null) Destroy(wardrobe.gameObject);
+        if (lobbyRoot != null && lobbyRoot.Controller != null)
+            lobbyRoot.Controller.Back();
         Phase(10, "cloud-ready");
 
         lobby.dedicatedServerAddress = "127.0.0.1";
@@ -649,5 +656,5 @@ public sealed class PvpMigrationSmokeProbe : MonoBehaviour
     private static PvpLoadoutData LoadoutFor(string selectedRole) => selectedRole == "host"
         ? new PvpLoadoutData { primaryWeaponId = 0, primarySightId = 1, sidearmSightId = 3 }
         : new PvpLoadoutData { primaryWeaponId = 2, primarySightId = 5, sidearmSightId = 0 };
-}
 #endif
+}

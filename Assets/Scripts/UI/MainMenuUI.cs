@@ -41,8 +41,7 @@ public class MainMenuUI : UIBase<MainMenuUI>
         {
             Exit(() =>
             {
-                ExitMenuUI.instance.Enter();
-                btnExit.gameObject.SetActive(false);
+                Application.Quit();
             });
         }));
     }
@@ -107,11 +106,7 @@ public class MainMenuUI : UIBase<MainMenuUI>
     {
         if (PartyLobbyClient.Instance != null && PartyLobbyClient.Instance.Party != null)
         { TipMenuUI.instance.EnterMessage("请先返回大厅离开匹配队伍，再进入自定义房间。"); return; }
-        Exit(() =>
-        {
-            LobbyMenuUI.instance.Enter(LobbyGameMode.PVP);
-            btnExit.gameObject.SetActive(false);
-        });
+        ShowPVPLobbyMenu();
     }
 
     private IEnumerator LoadMultiplayerLobby()
@@ -124,11 +119,7 @@ public class MainMenuUI : UIBase<MainMenuUI>
 
     private void ShowCharacterMenu()
     {
-        Exit(() =>
-        {
-            btnExit.gameObject.SetActive(false);
-            CharacterCustomizationUI.Show(() => { Enter(); btnExit.gameObject.SetActive(true); }, "返回主菜单");
-        });
+        ShowPVPLobbyMenu();
     }
 
     protected override void DisableButtons()
