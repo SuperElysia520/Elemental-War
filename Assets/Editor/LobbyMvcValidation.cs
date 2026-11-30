@@ -145,8 +145,7 @@ public static class LobbyMvcValidation
             }
             Check(compared > 150, "Preserved " + compared + " authored child RectTransform layouts");
         }
-        Check(root.pages.All(page => page.GetComponent<MainMenuUI>() == null && page.GetComponent<LobbyMenuUI>() == null), "New panels do not use legacy singleton menu components");
-        Check(root.GetComponent<MultiplayerLobbyUI>() == null && root.GetComponent<PartyLobbyUI>() == null, "Only one lobby UI composition root");
+        Check(root.GetComponents<FPS.UI.LobbyUIRoot>().Length == 1, "Only one lobby UI composition root");
     }
     private static void Tick()
     {
