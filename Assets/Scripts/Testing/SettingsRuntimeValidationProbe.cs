@@ -20,29 +20,86 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
     private Keyboard keyboard, previousKeyboard;
     private SettingsPlayerInput configured;
     private MyInputSystem source;
+    private SettingsPanelView _subscribedView;
+    private bool _closeRequested;
     private bool background;
+    private bool _hasCapturedBackground;
+
+    private void OnEnable()
+    {
+        Application.logMessageReceived -= ObserveError;
+        Application.logMessageReceived += ObserveError;
+    }
+
     private IEnumerator Start()
     {
-        background=Application.runInBackground;Application.runInBackground=true;
-        Application.logMessageReceived+=ObserveError;
-        var steps=Steps();
-        while(true)
+        background = Application.runInBackground;
+        Application.runInBackground = true;
+        _hasCapturedBackground = true;
+        Application.logMessageReceived -= ObserveError;
+        Application.logMessageReceived += ObserveError;
+        var steps = Steps();
+        while (true)
         {
-            object value=null;bool moved;
-            try{moved=steps.MoveNext();if(moved)value=steps.Current;}
-            catch(Exception e){report.errors.Add(e.ToString());break;}
-            if(!moved)break;
+            object value = null;
+            bool moved;
+            try { moved = steps.MoveNext(); if (moved) value = steps.Current; }
+            catch (Exception e) { report.errors.Add(e.ToString()); break; }
+            if (!moved) break;
             yield return value;
         }
-        configured?.Dispose();source?.Dispose();
-        if(keyboard!=null)InputSystem.RemoveDevice(keyboard);
-        previousKeyboard?.MakeCurrent();
-        Application.logMessageReceived-=ObserveError;
-        report.success=report.errors.Count==0;
+        Cleanup();
+        report.success = report.errors.Count == 0;
         Directory.CreateDirectory("tmp/Settings20261116");
-        File.WriteAllText("tmp/Settings20261116/runtime-validation.json",JsonUtility.ToJson(report,true));
-        Application.runInBackground=background;
-        UnityEditor.EditorApplication.delayCall+=()=>UnityEditor.EditorApplication.ExitPlaymode();
+        File.WriteAllText("tmp/Settings20261116/runtime-validation.json", JsonUtility.ToJson(report, true));
+        UnityEditor.EditorApplication.delayCall -= ExitPlayModeOnDelayCall;
+        UnityEditor.EditorApplication.delayCall += ExitPlayModeOnDelayCall;
+    }
+
+    private void OnDisable()
+    {
+        Cleanup();
+    }
+
+    private void OnDestroy()
+    {
+        Cleanup();
+    }
+
+    private static void ExitPlayModeOnDelayCall()
+    {
+        UnityEditor.EditorApplication.delayCall -= ExitPlayModeOnDelayCall;
+        if (UnityEditor.EditorApplication.isPlaying)
+            UnityEditor.EditorApplication.ExitPlaymode();
+    }
+
+    private void HandleViewCloseRequested()
+    {
+        _closeRequested = true;
+    }
+
+    private void UnbindViewCloseRequested()
+    {
+        if (!ReferenceEquals(_subscribedView, null))
+        {
+            _subscribedView.CloseRequested -= HandleViewCloseRequested;
+            _subscribedView = null;
+        }
+    }
+
+    private void Cleanup()
+    {
+        Application.logMessageReceived -= ObserveError;
+        UnbindViewCloseRequested();
+        if (configured != null) { configured.Dispose(); configured = null; }
+        if (source != null) { source.Dispose(); source = null; }
+        if (keyboard != null) { InputSystem.RemoveDevice(keyboard); keyboard = null; }
+        if (previousKeyboard != null) { previousKeyboard.MakeCurrent(); previousKeyboard = null; }
+        if (_hasCapturedBackground)
+        {
+            Application.runInBackground = background;
+            _hasCapturedBackground = false;
+        }
     }
     private IEnumerator Steps()
     {
@@ -75,7 +132,23 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
         view.RequestClose();Check(!view.IsCapturing,"Back cancels key capture before closing the settings.");
         view.RequestReset();Check(view.modal.activeSelf,"Restore defaults requires confirmation.");yield return null;view.modalConfirm.onClick.Invoke();Check(view.HasUnsavedChanges&&GameSettingsService.Current.master==42,"Restore defaults remains a draft until Apply.");view.Revert();
         yield return null;
-        bool closed=false;view.CloseRequested+=()=>closed=true;view.Change("master",41f);view.RequestClose();Check(view.modal.activeSelf&&!closed,"Leaving with unsaved changes asks before discarding.");view.modalCancel.onClick.Invoke();Check(view.HasUnsavedChanges&&!closed,"Cancelling discard keeps the draft.");view.Revert();
+        _closeRequested = false;
+        _subscribedView = view;
+        view.CloseRequested -= HandleViewCloseRequested;
+        view.CloseRequested += HandleViewCloseRequested;
+        try
+        {
+            view.Change("master", 41f);
+            view.RequestClose();
+            Check(view.modal.activeSelf && !_closeRequested, "Leaving with unsaved changes asks before discarding.");
+            view.modalCancel.onClick.Invoke();
+            Check(view.HasUnsavedChanges && !_closeRequested, "Cancelling discard keeps the draft.");
+            view.Revert();
+        }
+        finally
+        {
+            UnbindViewCloseRequested();
+        }
         view.Change("displayMode",(view.Draft.displayMode+1)%3);view.Apply();Check(view.modal.activeSelf,"Display changes use a safety confirmation.");view.modalConfirm.onClick.Invoke();Check(view.modal.activeSelf,"The key press that opens display confirmation cannot also accept it.");view.CancelModal();Check(view.Draft.DisplayEquals(GameSettingsService.Current),"Rejecting display changes restores the prior mode.");
         var musicRoot=new GameObject("ValidationMusic",typeof(AudioSource));var audio=musicRoot.GetComponent<AudioSource>();audio.volume=.8f;
         var channel=musicRoot.AddComponent<SettingsAudioChannel>();channel.Configure(audio,true);

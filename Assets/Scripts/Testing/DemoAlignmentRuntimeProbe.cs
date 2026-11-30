@@ -44,6 +44,8 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
     private Mouse mouse, prevMouse;
     private bool prevRunInBackground;
     private InputSettings.BackgroundBehavior prevBackgroundBehavior;
+    private bool _hasCapturedSettings;
+    private bool _cleanedUp;
     private GameObject networkRoot, enemyObject, localObject, wallCube;
     private PvpFullBodyController localBody;
     private PvpLoadoutCombat localCombat;
@@ -65,13 +67,22 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
         go.AddComponent<DemoAlignmentRuntimeProbe>();
     }
 
+    private void OnEnable()
+    {
+        Application.logMessageReceived -= ObserveLog;
+        Application.logMessageReceived += ObserveLog;
+    }
+
     private IEnumerator Start()
     {
         prevRunInBackground = Application.runInBackground;
         Application.runInBackground = true;
         prevBackgroundBehavior = InputSystem.settings.backgroundBehavior;
         InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        _hasCapturedSettings = true;
+        _cleanedUp = false;
         Directory.CreateDirectory(OutputRoot);
+        Application.logMessageReceived -= ObserveLog;
         Application.logMessageReceived += ObserveLog;
 
         var routine = RunChecks();
@@ -98,8 +109,25 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
         File.WriteAllText(ReportPath, JsonUtility.ToJson(report, true));
         Debug.Log("[DemoAlign] Runtime validation complete: success=" + report.success +
                   " checks=" + report.checks.Count + " errors=" + report.errors.Count + " runtimeErrors=" + report.runtimeErrors.Count);
-        Application.runInBackground = true;
-        EditorApplication.delayCall += () => EditorApplication.ExitPlaymode();
+        EditorApplication.delayCall -= ExitPlayModeOnDelayCall;
+        EditorApplication.delayCall += ExitPlayModeOnDelayCall;
+    }
+
+    private void OnDisable()
+    {
+        Cleanup();
+    }
+
+    private void OnDestroy()
+    {
+        Cleanup();
+    }
+
+    private static void ExitPlayModeOnDelayCall()
+    {
+        EditorApplication.delayCall -= ExitPlayModeOnDelayCall;
+        if (EditorApplication.isPlaying)
+            EditorApplication.ExitPlaymode();
     }
 
     private IEnumerator RunChecks()
@@ -1115,13 +1143,22 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
     private void Cleanup()
     {
         Application.logMessageReceived -= ObserveLog;
+        if (_cleanedUp)
+            return;
+        _cleanedUp = true;
+
         SetInput();
         if (keyboard != null) { InputSystem.RemoveDevice(keyboard); keyboard = null; }
         if (mouse != null) { InputSystem.RemoveDevice(mouse); mouse = null; }
-        prevKeyboard?.MakeCurrent();
-        prevMouse?.MakeCurrent();
-        InputSystem.settings.backgroundBehavior = prevBackgroundBehavior;
-        if (wallCube != null) Destroy(wallCube);
+        if (prevKeyboard != null) { prevKeyboard.MakeCurrent(); prevKeyboard = null; }
+        if (prevMouse != null) { prevMouse.MakeCurrent(); prevMouse = null; }
+        if (_hasCapturedSettings)
+        {
+            InputSystem.settings.backgroundBehavior = prevBackgroundBehavior;
+            Application.runInBackground = prevRunInBackground;
+            _hasCapturedSettings = false;
+        }
+        if (wallCube != null) { Destroy(wallCube); wallCube = null; }
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
             NetworkManager.Singleton.Shutdown();
         Cursor.lockState = CursorLockMode.None;
