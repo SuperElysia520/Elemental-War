@@ -21,6 +21,7 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     private PvpPlayerCombat health;
     private PvpCharacterProfile profile;
     private PlayerWeapon legacyWeapon;
+    private PvpPlayerCombat _subscribedHealth;
     private double nextServerShot;
     private double presentationReloadEnd;
     private float hipMagnitude, aimMagnitude;
@@ -118,10 +119,16 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         profile = GetComponent<PvpCharacterProfile>(); health = GetComponent<PvpPlayerCombat>();
         legacyWeapon = GetComponentInChildren<PlayerWeapon>(true);
     }
+    /// <summary>在网络对象生成时绑定槽位与死亡网络变量回调并初始化弹药装填，由 NGO 运行时调用。</summary>
     public override void OnNetworkSpawn()
     {
+        UnbindNetworkEvents();
         slot.OnValueChanged += SlotChanged;
-        if (health != null) health.IsDead.OnValueChanged += DeadChanged;
+        if (health != null)
+        {
+            _subscribedHealth = health;
+            _subscribedHealth.IsDead.OnValueChanged += DeadChanged;
+        }
         if (IsServer) Refill();
         previousPosition = localPreviousPosition = transform.position;
         if (ActiveDefinition != null) ResetLocalSpray(ActiveDefinition);
@@ -134,12 +141,40 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
                 empty ? definition.emptyReloadDuration : definition.reloadDuration, empty);
         }
     }
+
+    /// <summary>在网络对象反生成时退订网络变量并清理残留弹道视觉对象，由 NGO 运行时调用。</summary>
     public override void OnNetworkDespawn()
     {
+        ReleaseRuntimeLifecycleState();
+    }
+
+    /// <summary>在组件销毁时兜底退订网络变量并清理弹道视觉对象，由 Unity 生命周期在销毁阶段调用。</summary>
+    public override void OnDestroy()
+    {
+        ReleaseRuntimeLifecycleState();
+        base.OnDestroy();
+    }
+
+    private void UnbindNetworkEvents()
+    {
         slot.OnValueChanged -= SlotChanged;
-        if (health != null) health.IsDead.OnValueChanged -= DeadChanged;
-        foreach (var visual in visuals) if (visual.line != null) Destroy(visual.line.gameObject);
-        visuals.Clear(); flights.Clear();
+        if (!ReferenceEquals(_subscribedHealth, null))
+        {
+            _subscribedHealth.IsDead.OnValueChanged -= DeadChanged;
+            _subscribedHealth = null;
+        }
+    }
+
+    private void ReleaseRuntimeLifecycleState()
+    {
+        UnbindNetworkEvents();
+        for (int i = 0; i < visuals.Count; i++)
+        {
+            if (visuals[i].line != null)
+                Destroy(visuals[i].line.gameObject);
+        }
+        visuals.Clear();
+        flights.Clear();
         presentationReloadEnd = 0;
     }
     private void DeadChanged(bool before, bool dead)

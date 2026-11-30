@@ -136,6 +136,7 @@ public class PvpPlayerCombat : NetworkBehaviour
     private bool m_PredictedDeadVisual;
     private readonly List<PendingPredictedDamage> m_PendingDamages = new List<PendingPredictedDamage>(8);
     private AudioSource m_LocalHeadshotAudioSource;
+    private LobbyState _subscribedLobby;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     private bool m_ValidationForceClientPrediction;
@@ -202,10 +203,14 @@ public class PvpPlayerCombat : NetworkBehaviour
         EnsureHeadHitbox();
         CaptureVisualAndColliderStates();
 
+        UnbindNetworkEvents();
         IsDead.OnValueChanged += HandleDeadChanged;
         CurrentHealth.OnValueChanged += HandleHealthChanged;
         if (lobby != null)
-            lobby.OnChanged += HandleMatchStateChanged;
+        {
+            _subscribedLobby = lobby;
+            _subscribedLobby.OnChanged += HandleMatchStateChanged;
+        }
 
         if (IsServer)
         {
@@ -223,18 +228,40 @@ public class PvpPlayerCombat : NetworkBehaviour
         HandleMatchStateChanged();
     }
 
+    /// <summary>在网络对象反生成时退订同步状态与大厅事件并清理临时战斗协程，由 NGO 运行时调用。</summary>
     public override void OnNetworkDespawn()
+    {
+        ReleaseRuntimeLifecycleState();
+    }
+
+    /// <summary>在组件销毁时兜底退订全部网络事件并交由基类释放网络变量，由 Unity 生命周期在销毁阶段调用。</summary>
+    public override void OnDestroy()
+    {
+        ReleaseRuntimeLifecycleState();
+        base.OnDestroy();
+    }
+
+    private void UnbindNetworkEvents()
     {
         IsDead.OnValueChanged -= HandleDeadChanged;
         CurrentHealth.OnValueChanged -= HandleHealthChanged;
+        if (!ReferenceEquals(_subscribedLobby, null))
+        {
+            _subscribedLobby.OnChanged -= HandleMatchStateChanged;
+            _subscribedLobby = null;
+        }
+    }
+
+    private void ReleaseRuntimeLifecycleState()
+    {
+        UnbindNetworkEvents();
         m_PendingDamages.Clear();
         m_PredictedDeadVisual = false;
-        LobbyState lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
-        if (lobby != null)
-            lobby.OnChanged -= HandleMatchStateChanged;
-
         if (m_RespawnCoroutine != null)
+        {
             StopCoroutine(m_RespawnCoroutine);
+            m_RespawnCoroutine = null;
+        }
     }
 
     private void Update()
