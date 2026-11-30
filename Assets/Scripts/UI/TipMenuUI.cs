@@ -37,15 +37,31 @@ public class TipMenuUI : UIBase<TipMenuUI>
             }
         }
         defaultMessage = tmpMessageLabel != null ? tmpMessageLabel.text : messageLabel != null ? messageLabel.text : "";
-        btnNo.onClick.AddListener(() =>
+    }
+
+    private void OnEnable()
+    {
+        if (btnNo != null)
         {
-            Exit(() =>
-            {
-                MainMenuUI.instance.Enter();
-                StartCoroutine(DisplayBtnExit());
-                StopCoroutine(DisplayBtnExit());
-            });
-        });
+            btnNo.onClick.RemoveListener(HandleCloseClicked);
+            btnNo.onClick.AddListener(HandleCloseClicked);
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (btnNo != null)
+            btnNo.onClick.RemoveListener(HandleCloseClicked);
+    }
+
+    private void HandleCloseClicked()
+    {
+        Exit(HidePanel);
+    }
+
+    private void HidePanel()
+    {
+        gameObject.SetActive(false);
     }
 
     public override void Enter()

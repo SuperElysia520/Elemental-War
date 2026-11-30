@@ -9,7 +9,7 @@ public abstract class UIBase<T> : SingleMonoBase<T> where T : UIBase<T>
     public bool show;
     private Animator animator;
 
-    protected virtual void Awake()
+    protected override void Awake()
     {
         base.Awake();
         animator = GetComponent<Animator>();
@@ -88,9 +88,15 @@ public abstract class UIBase<T> : SingleMonoBase<T> where T : UIBase<T>
     /// </summary>
     protected abstract void ResumeButtons();
     
+    /// <summary>在退出过渡等待完成后恢复关联宿主按钮状态，由子类按需重写。</summary>
+    protected virtual void OnDisplayExitButton()
+    {
+    }
+
+    /// <summary>延迟触发退出过渡完成钩子，由面板退出流程按需启动协程调用。</summary>
     public IEnumerator DisplayBtnExit()
     {
         yield return new WaitForSeconds(0.65f);
-        MainMenuUI.instance.btnExit.gameObject.SetActive(true);
+        OnDisplayExitButton();
     }
 }
