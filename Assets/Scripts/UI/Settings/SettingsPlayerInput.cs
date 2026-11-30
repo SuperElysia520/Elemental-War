@@ -5,205 +5,279 @@ using UnityEngine.InputSystem;
 
 namespace FPS.Settings
 {
-    /// <summary>Applies saved keyboard/mouse bindings while preserving existing gamepad bindings.</summary>
+    /// <summary>应用玩家保存的键鼠改键绑定并维护按住/切换动作锁存状态。</summary>
     public sealed class SettingsPlayerInput : IDisposable
     {
-        private readonly MyInputSystem source;
-        private readonly InputAction reload = new InputAction("ConfiguredReload", InputActionType.Button);
-        private readonly InputAction crouch = new InputAction("ConfiguredCrouch", InputActionType.Button);
-        private readonly InputAction leanLeft = new InputAction("ConfiguredLeanLeft", InputActionType.Button);
-        private readonly InputAction leanRight = new InputAction("ConfiguredLeanRight", InputActionType.Button);
-        private bool enabled, aimLatch, sprintLatch, crouchLatch;
-        private int leanLatch;
+        private readonly MyInputSystem _source;
+        private readonly InputAction _reload = new InputAction("ConfiguredReload", InputActionType.Button);
+        private readonly InputAction _crouch = new InputAction("ConfiguredCrouch", InputActionType.Button);
+        private readonly InputAction _leanLeft = new InputAction("ConfiguredLeanLeft", InputActionType.Button);
+        private readonly InputAction _leanRight = new InputAction("ConfiguredLeanRight", InputActionType.Button);
+        private bool _enabled, _aimLatch, _sprintLatch, _crouchLatch;
+        private int _leanLatch;
+
         public bool Aim { get; private set; }
         public bool Sprint { get; private set; }
         public bool Crouch { get; private set; }
         public int LeanDirection { get; private set; }
-        public bool ReloadPressed => enabled && reload.WasPressedThisFrame();
+        public bool ReloadPressed => _enabled && _reload.WasPressedThisFrame();
+
+        /// <summary>绑定底层输入源并订阅全局设置变更，由本地角色控制器初始化时调用。</summary>
         public SettingsPlayerInput(MyInputSystem input)
         {
-            source = input;
-            reload.AddBinding("<Keyboard>/r"); crouch.AddBinding("<Keyboard>/leftCtrl");
-            leanLeft.AddBinding("<Keyboard>/q"); leanRight.AddBinding("<Keyboard>/e");
+            _source = input;
+            _reload.AddBinding("<Keyboard>/r");
+            _crouch.AddBinding("<Keyboard>/leftCtrl");
+            _leanLeft.AddBinding("<Keyboard>/q");
+            _leanRight.AddBinding("<Keyboard>/e");
             Apply(GameSettingsService.Current);
             GameSettingsService.Changed += Apply;
         }
-        public void Enable() { enabled = true; reload.Enable(); crouch.Enable(); leanLeft.Enable(); leanRight.Enable(); }
-        public void Disable() { enabled = false; reload.Disable(); crouch.Disable(); leanLeft.Disable(); leanRight.Disable(); Reset(); }
+
+        /// <summary>启用扩展键位动作监听，由本地角色控制器在激活输入时调用。</summary>
+        public void Enable()
+        {
+            _enabled = true;
+            _reload.Enable();
+            _crouch.Enable();
+            _leanLeft.Enable();
+            _leanRight.Enable();
+        }
+
+        /// <summary>停用扩展键位动作监听并清空锁存状态，由角色控制器禁用或打开覆盖界面时调用。</summary>
+        public void Disable()
+        {
+            _enabled = false;
+            _reload.Disable();
+            _crouch.Disable();
+            _leanLeft.Disable();
+            _leanRight.Disable();
+            Reset();
+        }
+
+        /// <summary>每帧采样瞄准、疾跑、下蹲与探头的按住/切换状态，由本地角色控制器每帧调用。</summary>
         public void Tick(bool active)
         {
-            if (!active) { Reset(); return; }
-            var data = GameSettingsService.Current;
-            Aim = Mode(source.Player.IsAiming, data.aimMode, ref aimLatch);
-            Sprint = Mode(source.Player.IsSprint, data.sprintMode, ref sprintLatch);
-            Crouch = Mode(crouch, data.crouchMode, ref crouchLatch);
-            if (data.leanMode == 0)
+            if (!active)
             {
-                leanLatch = 0;
-                bool left = leanLeft.IsPressed(), right = leanRight.IsPressed();
-                LeanDirection = left == right ? 0 : (right ? 1 : -1);
+                Reset();
+                return;
             }
-            else
-            {
-                if (leanLeft.WasPressedThisFrame()) leanLatch = leanLatch == -1 ? 0 : -1;
-                if (leanRight.WasPressedThisFrame()) leanLatch = leanLatch == 1 ? 0 : 1;
-                LeanDirection = leanLatch;
-            }
+
+            GameSettingsData data = GameSettingsService.Current;
+            Aim = EvaluateMode(_source.Player.IsAiming, data.aimMode, ref _aimLatch);
+            Sprint = EvaluateMode(_source.Player.IsSprint, data.sprintMode, ref _sprintLatch);
+            Crouch = EvaluateMode(_crouch, data.crouchMode, ref _crouchLatch);
+            UpdateLeanState(data.leanMode);
         }
-        private static bool Mode(InputAction action, int mode, ref bool latch)
+
+        private void UpdateLeanState(int leanMode)
         {
-            if (mode == 0) { latch = false; return action.IsPressed(); }
+            if (leanMode == 0)
+            {
+                _leanLatch = 0;
+                bool left = _leanLeft.IsPressed();
+                bool right = _leanRight.IsPressed();
+                LeanDirection = left == right ? 0 : (right ? 1 : -1);
+                return;
+            }
+
+            if (_leanLeft.WasPressedThisFrame()) _leanLatch = _leanLatch == -1 ? 0 : -1;
+            if (_leanRight.WasPressedThisFrame()) _leanLatch = _leanLatch == 1 ? 0 : 1;
+            LeanDirection = _leanLatch;
+        }
+
+        private static bool EvaluateMode(InputAction action, int mode, ref bool latch)
+        {
+            if (mode == 0)
+            {
+                latch = false;
+                return action.IsPressed();
+            }
             if (action.WasPressedThisFrame()) latch = !latch;
             return latch;
         }
-        public void CancelAim() { aimLatch = false; Aim = false; }
-        public void CancelSprint() { sprintLatch = false; Sprint = false; }
-        public void CancelLean() { leanLatch = 0; LeanDirection = 0; }
-        public void Reset() { aimLatch = sprintLatch = crouchLatch = Aim = Sprint = Crouch = false; leanLatch = 0; LeanDirection = 0; }
+
+        /// <summary>强制取消瞄准锁存状态，由换弹或切枪打断瞄准时调用。</summary>
+        public void CancelAim() { _aimLatch = false; Aim = false; }
+
+        /// <summary>强制取消疾跑锁存状态，由开镜、射击或停止移动时调用。</summary>
+        public void CancelSprint() { _sprintLatch = false; Sprint = false; }
+
+        /// <summary>强制取消探头锁存状态，由疾跑或状态重置时调用。</summary>
+        public void CancelLean() { _leanLatch = 0; LeanDirection = 0; }
+
+        /// <summary>清空所有动作锁存与当前输出状态，由重生、禁用或改键重绑后调用。</summary>
+        public void Reset()
+        {
+            _aimLatch = _sprintLatch = _crouchLatch = Aim = Sprint = Crouch = false;
+            _leanLatch = 0;
+            LeanDirection = 0;
+        }
+
         private void Apply(GameSettingsData data)
         {
-            bool active = source.Player.enabled;
-            source.Player.Disable();
-            var move = source.Player.Move;
-            for (int i = 0; i < move.bindings.Count; i++)
-            {
-                var b = move.bindings[i];
-                if (!b.isPartOfComposite || !b.path.StartsWith("<Keyboard>", StringComparison.OrdinalIgnoreCase)) continue;
-                string path = b.name == "up" ? data.kb_forward : b.name == "down" ? data.kb_back : b.name == "left" ? data.kb_left : data.kb_right;
-                move.ApplyBindingOverride(i, path);
-            }
-            Override(source.Player.Fire, data.kb_fire);
-            Override(source.Player.IsAiming, data.kb_aim);
-            Override(source.Player.IsSprint, data.kb_sprint);
-            Override(source.Player.IsJumping, data.kb_jump);
-            reload.ApplyBindingOverride(0, data.kb_reload);
-            crouch.ApplyBindingOverride(0, data.kb_crouch);
-            leanLeft.ApplyBindingOverride(0, data.kb_leanLeft);
-            leanRight.ApplyBindingOverride(0, data.kb_leanRight);
+            bool wasActive = _source.Player.enabled;
+            _source.Player.Disable();
+            ApplyMoveOverrides(_source.Player.Move, data);
+            OverrideKeyboardOrMouse(_source.Player.Fire, data.kb_fire);
+            OverrideKeyboardOrMouse(_source.Player.IsAiming, data.kb_aim);
+            OverrideKeyboardOrMouse(_source.Player.IsSprint, data.kb_sprint);
+            OverrideKeyboardOrMouse(_source.Player.IsJumping, data.kb_jump);
+            _reload.ApplyBindingOverride(0, data.kb_reload);
+            _crouch.ApplyBindingOverride(0, data.kb_crouch);
+            _leanLeft.ApplyBindingOverride(0, data.kb_leanLeft);
+            _leanRight.ApplyBindingOverride(0, data.kb_leanRight);
             Reset();
-            if (active) source.Player.Enable();
+            if (wasActive) _source.Player.Enable();
         }
-        private static void Override(InputAction action, string path)
+
+        private static void ApplyMoveOverrides(InputAction moveAction, GameSettingsData data)
+        {
+            for (int i = 0; i < moveAction.bindings.Count; i++)
+            {
+                InputBinding binding = moveAction.bindings[i];
+                if (!binding.isPartOfComposite || !binding.path.StartsWith("<Keyboard>", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string path = binding.name == "up" ? data.kb_forward
+                    : binding.name == "down" ? data.kb_back
+                    : binding.name == "left" ? data.kb_left : data.kb_right;
+                moveAction.ApplyBindingOverride(i, path);
+            }
+        }
+
+        private static void OverrideKeyboardOrMouse(InputAction action, string path)
         {
             for (int i = 0; i < action.bindings.Count; i++)
-                if (action.bindings[i].path.StartsWith("<Keyboard>", StringComparison.OrdinalIgnoreCase) || action.bindings[i].path.StartsWith("<Mouse>", StringComparison.OrdinalIgnoreCase))
+            {
+                string existing = action.bindings[i].path;
+                if (existing.StartsWith("<Keyboard>", StringComparison.OrdinalIgnoreCase) ||
+                    existing.StartsWith("<Mouse>", StringComparison.OrdinalIgnoreCase))
+                {
                     action.ApplyBindingOverride(i, path);
+                }
+            }
         }
+
+        /// <summary>退订设置变更事件并释放输入动作实例，由宿主控制器销毁时调用。</summary>
         public void Dispose()
         {
             GameSettingsService.Changed -= Apply;
-            reload.Dispose(); crouch.Dispose(); leanLeft.Dispose(); leanRight.Dispose();
+            _reload.Dispose();
+            _crouch.Dispose();
+            _leanLeft.Dispose();
+            _leanRight.Dispose();
         }
-        public static bool Reserved(string path) => path == "<Keyboard>/escape" || path == "<Keyboard>/tab" || path == "<Keyboard>/1" || path == "<Keyboard>/2" || path == "<Keyboard>/3" || path == "<Keyboard>/v";
-        public static bool ValidBinding(string path)
-        {
-            if (string.IsNullOrEmpty(path) || Reserved(path)) return false;
-            if (path.StartsWith("<Keyboard>/", StringComparison.Ordinal))
-            {
-                string name = path.Substring(11);
-                // Validate names against the Input System's keyboard layout, even without an attached keyboard.
-                var layout = InputSystem.LoadLayout("Keyboard");
-                foreach (var control in layout.controls)
-                    if (string.Equals(control.name.ToString(), name, StringComparison.OrdinalIgnoreCase)) return true;
-                return false;
-            }
-            return path == "<Mouse>/leftButton" || path == "<Mouse>/rightButton" || path == "<Mouse>/middleButton" || path == "<Mouse>/forwardButton" || path == "<Mouse>/backButton";
-        }
-        public static string AvailableFallback(HashSet<string> used)
-        {
-            foreach (char c in "abcdefghijklmnopqrstuvwxyz")
-            { string path = "<Keyboard>/" + c; if (!Reserved(path) && !used.Contains(path)) return path; }
-            return "<Keyboard>/f12";
-        }
-        public static string DisplayName(string path)
-        {
-            switch (path)
-            {
-                case "<Mouse>/leftButton": return "LMB";
-                case "<Mouse>/rightButton": return "RMB";
-                case "<Mouse>/middleButton": return "MMB";
-                case "<Mouse>/forwardButton": return "MOUSE 4";
-                case "<Mouse>/backButton": return "MOUSE 5";
-                case "<Keyboard>/leftShift": return "SHIFT";
-                case "<Keyboard>/rightShift": return "R SHIFT";
-                case "<Keyboard>/leftCtrl": return "CTRL";
-                case "<Keyboard>/rightCtrl": return "R CTRL";
-                case "<Keyboard>/leftAlt": return "ALT";
-                case "<Keyboard>/rightAlt": return "R ALT";
-                default: int slash = (path ?? "").LastIndexOf('/'); return slash >= 0 ? path.Substring(slash + 1).ToUpperInvariant() : "—";
-            }
-        }
+
+        /// <summary>转发至纯规则层判定路径是否为系统保留键，供改键界面调用。</summary>
+        public static bool Reserved(string path) => SettingsBindingRules.IsReserved(path);
+
+        /// <summary>转发至纯规则层校验键鼠绑定路径合法性，供设置面板改键监听调用。</summary>
+        public static bool ValidBinding(string path) => SettingsBindingRules.IsValidBinding(path);
+
+        /// <summary>转发至纯规则层挑选未占用的后备键位，供冲突回退调用。</summary>
+        public static string AvailableFallback(HashSet<string> used) => SettingsBindingRules.FindAvailableFallback(used);
+
+        /// <summary>转发至纯规则层格式化键帽显示名，供设置面板与编辑器构建器调用。</summary>
+        public static string DisplayName(string path) => SettingsBindingRules.FormatDisplayName(path);
     }
 
-    /// <summary>Changes capsule height while keeping feet planted; a blocked ceiling prevents standing.</summary>
+    /// <summary>在保持脚底贴地的前提下平滑缩放角色胶囊体高度，并在头顶受阻时阻止起立。</summary>
     public sealed class SettingsCrouch
     {
-        private readonly CharacterController controller;
-        private readonly float standingHeight, crouchHeight, stepOffset, smoothTime;
-        private readonly Vector3 standingCenter;
-        private readonly Collider[] overlaps = new Collider[32];
-        private float heightVelocity;
+        private readonly CharacterController _controller;
+        private readonly float _standingHeight, _crouchHeight, _stepOffset, _smoothTime;
+        private readonly Vector3 _standingCenter;
+        private readonly Collider[] _overlaps = new Collider[32];
+        private float _heightVelocity;
+
         public bool IsCrouching { get; private set; }
-        public float StandingHeight => standingHeight;
-        public float CrouchHeight => crouchHeight;
+        public float StandingHeight => _standingHeight;
+        public float CrouchHeight => _crouchHeight;
+
         public float CrouchFraction
         {
             get
             {
-                if (controller == null) return IsCrouching ? 1f : 0f;
-                float delta = standingHeight - crouchHeight;
-                return delta > 0.0001f ? Mathf.Clamp01((standingHeight - controller.height) / delta) : (IsCrouching ? 1f : 0f);
+                if (_controller == null) return IsCrouching ? 1f : 0f;
+                float delta = _standingHeight - _crouchHeight;
+                return delta > 0.0001f ? Mathf.Clamp01((_standingHeight - _controller.height) / delta) : (IsCrouching ? 1f : 0f);
             }
         }
-        public float EyeDrop => standingHeight * 0.36f * CrouchFraction;
+
+        public float EyeDrop => _standingHeight * 0.36f * CrouchFraction;
+
+        /// <summary>记录角色站立基准胶囊体尺寸并计算目标下蹲高度，由角色控制器初始化时调用。</summary>
         public SettingsCrouch(CharacterController controller, float targetCrouchHeight = -1f, float smoothTime = 0.13f)
         {
-            this.controller = controller;
-            this.smoothTime = Mathf.Max(0.001f, smoothTime);
-            if (controller == null) return;
-            standingHeight = controller.height; standingCenter = controller.center; stepOffset = controller.stepOffset;
-            float minHeight = controller.radius * 2f + 0.01f;
-            crouchHeight = targetCrouchHeight > 0f
-                ? Mathf.Clamp(targetCrouchHeight, minHeight, standingHeight)
-                : Mathf.Max(minHeight, standingHeight * 0.6f);
+            _controller = controller;
+            _smoothTime = Mathf.Max(0.001f, smoothTime);
+            if (_controller == null) return;
+            _standingHeight = _controller.height;
+            _standingCenter = _controller.center;
+            _stepOffset = _controller.stepOffset;
+            float minHeight = _controller.radius * 2f + 0.01f;
+            _crouchHeight = targetCrouchHeight > 0f
+                ? Mathf.Clamp(targetCrouchHeight, minHeight, _standingHeight)
+                : Mathf.Max(minHeight, _standingHeight * 0.6f);
         }
+
+        /// <summary>立即切换下蹲或站立胶囊体高度（无平滑过渡），由重生或远端状态瞬时同步调用。</summary>
         public void Apply(bool desired, bool checkCeiling = true)
         {
-            if (controller == null) return;
+            if (_controller == null) return;
             if (!desired && IsCrouching && checkCeiling && !CanStand()) return;
             IsCrouching = desired;
-            heightVelocity = 0f;
-            SetHeight(desired ? crouchHeight : standingHeight);
+            _heightVelocity = 0f;
+            SetHeight(desired ? _crouchHeight : _standingHeight);
         }
-        public void Tick(bool desired, float dt, bool checkCeiling = true)
+
+        /// <summary>按帧平滑推进下蹲与站立胶囊体高度过渡，由角色控制器每帧调用。</summary>
+        public void Tick(bool desired, float deltaTime, bool checkCeiling = true)
         {
-            if (controller == null) return;
+            if (_controller == null) return;
             if (desired) IsCrouching = true;
             else if (IsCrouching && (!checkCeiling || CanStand())) IsCrouching = false;
-            float target = IsCrouching ? crouchHeight : standingHeight;
-            float next = dt > 0f
-                ? Mathf.SmoothDamp(controller.height, target, ref heightVelocity, smoothTime, Mathf.Infinity, dt)
+
+            float target = IsCrouching ? _crouchHeight : _standingHeight;
+            float next = deltaTime > 0f
+                ? Mathf.SmoothDamp(_controller.height, target, ref _heightVelocity, _smoothTime, Mathf.Infinity, deltaTime)
                 : target;
-            if (Mathf.Abs(next - target) < 0.0005f) { next = target; heightVelocity = 0f; }
+            if (Mathf.Abs(next - target) < 0.0005f)
+            {
+                next = target;
+                _heightVelocity = 0f;
+            }
             SetHeight(next);
         }
+
         private void SetHeight(float height)
         {
-            controller.stepOffset = Mathf.Min(stepOffset, height * 0.45f);
-            controller.height = height;
-            controller.center = standingCenter - Vector3.up * (standingHeight - height) * 0.5f;
+            _controller.stepOffset = Mathf.Min(_stepOffset, height * 0.45f);
+            _controller.height = height;
+            _controller.center = _standingCenter - Vector3.up * (_standingHeight - height) * 0.5f;
         }
+
         private bool CanStand()
         {
-            var t = controller.transform;
-            float scale = Mathf.Max(Mathf.Abs(t.lossyScale.x), Mathf.Abs(t.lossyScale.z));
-            float radius = Mathf.Max(0.01f, controller.radius * scale - 0.015f);
-            float half = Mathf.Max(0, standingHeight * Mathf.Abs(t.lossyScale.y) * 0.5f - radius);
-            Vector3 center = t.TransformPoint(standingCenter);
-            int count = Physics.OverlapCapsuleNonAlloc(center - t.up * half, center + t.up * half, radius, overlaps, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            Transform root = _controller.transform;
+            float horizontalScale = Mathf.Max(Mathf.Abs(root.lossyScale.x), Mathf.Abs(root.lossyScale.z));
+            float radius = Mathf.Max(0.01f, _controller.radius * horizontalScale - 0.015f);
+            float half = Mathf.Max(0f, _standingHeight * Mathf.Abs(root.lossyScale.y) * 0.5f - radius);
+            Vector3 center = root.TransformPoint(_standingCenter);
+            int count = Physics.OverlapCapsuleNonAlloc(
+                center - root.up * half,
+                center + root.up * half,
+                radius,
+                _overlaps,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
-                if (overlaps[i] != null && overlaps[i] != controller && !overlaps[i].transform.IsChildOf(t)) return false;
-            return count < overlaps.Length;
+            {
+                if (_overlaps[i] != null && _overlaps[i] != _controller && !_overlaps[i].transform.IsChildOf(root))
+                    return false;
+            }
+            return count < _overlaps.Length;
         }
     }
 }
