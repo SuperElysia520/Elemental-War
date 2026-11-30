@@ -1,3 +1,4 @@
+using UnityEngine;
 #if UNITY_EDITOR
 using System;
 using System.Collections;
@@ -5,14 +6,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using FPS.Settings;
-using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+#endif
 
 /// <summary>Runs only in the isolated, offline settings validation scene created by the editor tool.</summary>
 public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
 {
+#if UNITY_EDITOR
     [Serializable] private sealed class Report { public bool success; public List<string> checks=new List<string>();public List<string> errors=new List<string>(); }
     private readonly Report report=new Report();
     private Keyboard keyboard, previousKeyboard;
@@ -149,5 +151,5 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
     {if(condition)report.checks.Add(description);else report.errors.Add(description);}
     private void ObserveError(string message,string stackTrace,LogType type)
     {if((type==LogType.Exception||type==LogType.Error)&&stackTrace.Contains("FPS.Settings."))report.errors.Add(message+"\n"+stackTrace);}
-}
 #endif
+}

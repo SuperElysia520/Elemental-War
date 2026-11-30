@@ -1,3 +1,4 @@
+using UnityEngine;
 #if UNITY_EDITOR
 using System;
 using System.Collections;
@@ -7,13 +8,14 @@ using FPS.Settings;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEditor;
-using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+#endif
 
 /// <summary>Live Editor Play Mode acceptance probe for shooting, lean+ADS, movement, death camera, and clipping across outfits/weapons.</summary>
 public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
 {
+#if UNITY_EDITOR
     private const string ActiveKey = "FPS.DemoAlign.RuntimeValidation.Active";
     private const string OutputRoot = "tmp/DemoAlign/runtime";
     private const string ReportPath = "tmp/DemoAlign/runtime-validation.json";
@@ -1125,5 +1127,5 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
-}
 #endif
+}

@@ -1,14 +1,16 @@
+using UnityEngine;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections;
 using System.IO;
 using Unity.Netcode;
-using UnityEngine;
 using UnityEngine.SceneManagement;
+#endif
 
 /// <summary>Opt-in test only: two actual player processes drive the authored UI and enter a matched NGO game.</summary>
 public sealed class LobbyMatchmakingSmokeProbe : MonoBehaviour
 {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
     [Serializable] private class Report
     {
         public string status, error, role, matchId, stage, partyStatus;
@@ -136,5 +138,5 @@ public sealed class LobbyMatchmakingSmokeProbe : MonoBehaviour
     }
     private static string Arg(string key, string fallback)
     { string[] args = Environment.GetCommandLineArgs(); for (int i = 0; i + 1 < args.Length; i++) if (args[i] == key) return args[i + 1]; return fallback; }
-}
 #endif
+}
