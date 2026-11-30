@@ -170,7 +170,10 @@ public class LobbyManager : MonoBehaviour
     private bool m_DedicatedLobbyReturnLoadPending;
     private Coroutine m_DedicatedLobbyReturnRoutine;
     private bool m_NetworkCallbacksRegistered;
+    private NetworkManager _boundNetworkManager;
     private NetworkSceneManager m_ClientNetworkSceneManager;
+    private NetworkSceneManager _serverNetworkSceneManager;
+    private bool _hasStarted;
     private bool m_IsClientPvpSceneLoading;
     private bool m_PvpDisconnectedDuringLoad;
     private ulong m_PendingDedicatedCreatorClientId = LobbyState.NoRoomOwner;
@@ -211,10 +214,21 @@ public class LobbyManager : MonoBehaviour
     {
         if (Instance != null && Instance != this)
         {
+            enabled = false;
             Destroy(gameObject);
             return;
         }
         Instance = this;
+    }
+
+    private void OnEnable()
+    {
+        if (Instance != this)
+            return;
+        SceneManager.sceneLoaded -= OnLocalSceneLoaded;
+        SceneManager.sceneLoaded += OnLocalSceneLoaded;
+        if (_hasStarted)
+            EnsureNetworkCallbacks();
     }
 
     private void Start()
@@ -227,7 +241,13 @@ public class LobbyManager : MonoBehaviour
         if (DedicatedServerBootstrap.IsDedicatedServerProcess)
         { m_CareerReporter = gameObject.AddComponent<PvpCareerReporter>(); m_CareerReporter.Initialize(GetGamePort()); }
         EnsureNetworkCallbacks();
-        SceneManager.sceneLoaded += OnLocalSceneLoaded;
+        _hasStarted = true;
+    }
+
+    private void OnDisable()
+    {
+        SceneManager.sceneLoaded -= OnLocalSceneLoaded;
+        RemoveNetworkCallbacks();
     }
 
     private void OnDestroy()
@@ -238,14 +258,7 @@ public class LobbyManager : MonoBehaviour
         RemoveNetworkCallbacks();
         SceneManager.sceneLoaded -= OnLocalSceneLoaded;
 
-        if (NetworkManager.Singleton != null)
-        {
-            NetworkManager.Singleton.OnServerStarted -= OnDedicatedServerStarted;
-            if (NetworkManager.Singleton.SceneManager != null)
-                NetworkManager.Singleton.SceneManager.OnLoadEventCompleted -= OnLoadEventCompleted;
-        }
-
-        if (CurrentLobby != null)
+        if (!ReferenceEquals(CurrentLobby, null))
             CurrentLobby.OnChanged -= HandleCurrentLobbyChanged;
         if (Instance == this)
             Instance = null;
@@ -352,10 +365,16 @@ public class LobbyManager : MonoBehaviour
 
     private void SubscribeSceneLoadCompleted(NetworkManager networkManager)
     {
+        if (_serverNetworkSceneManager != null)
+        {
+            _serverNetworkSceneManager.OnLoadEventCompleted -= OnLoadEventCompleted;
+            _serverNetworkSceneManager = null;
+        }
         if (networkManager != null && networkManager.SceneManager != null)
         {
-            networkManager.SceneManager.OnLoadEventCompleted -= OnLoadEventCompleted;
-            networkManager.SceneManager.OnLoadEventCompleted += OnLoadEventCompleted;
+            _serverNetworkSceneManager = networkManager.SceneManager;
+            _serverNetworkSceneManager.OnLoadEventCompleted -= OnLoadEventCompleted;
+            _serverNetworkSceneManager.OnLoadEventCompleted += OnLoadEventCompleted;
         }
     }
 
@@ -1144,6 +1163,7 @@ public class LobbyManager : MonoBehaviour
                 if (m_ClientNetworkSceneManager == null && networkManager.SceneManager != null)
                 {
                     m_ClientNetworkSceneManager = networkManager.SceneManager;
+                    m_ClientNetworkSceneManager.OnSceneEvent -= OnClientNetworkSceneEvent;
                     m_ClientNetworkSceneManager.OnSceneEvent += OnClientNetworkSceneEvent;
                 }
             }
@@ -1645,9 +1665,13 @@ public class LobbyManager : MonoBehaviour
         if (networkManager == null || m_NetworkCallbacksRegistered)
             return;
 
+        _boundNetworkManager = networkManager;
         networkManager.ConnectionApprovalCallback = ApprovalCheck;
+        networkManager.OnClientConnectedCallback -= OnClientConnected;
         networkManager.OnClientConnectedCallback += OnClientConnected;
+        networkManager.OnClientDisconnectCallback -= OnClientDisconnected;
         networkManager.OnClientDisconnectCallback += OnClientDisconnected;
+        networkManager.OnPreShutdown -= OnPreShutdown;
         networkManager.OnPreShutdown += OnPreShutdown;
         m_NetworkCallbacksRegistered = true;
     }
@@ -1659,9 +1683,28 @@ public class LobbyManager : MonoBehaviour
             m_ClientNetworkSceneManager.OnSceneEvent -= OnClientNetworkSceneEvent;
             m_ClientNetworkSceneManager = null;
         }
+        if (_serverNetworkSceneManager != null)
+        {
+            _serverNetworkSceneManager.OnLoadEventCompleted -= OnLoadEventCompleted;
+            _serverNetworkSceneManager = null;
+        }
         m_IsClientPvpSceneLoading = false;
-        NetworkManager networkManager = NetworkManager.Singleton;
-        if (networkManager == null || !m_NetworkCallbacksRegistered)
+
+        NetworkManager networkManager = !ReferenceEquals(_boundNetworkManager, null)
+            ? _boundNetworkManager
+            : NetworkManager.Singleton;
+        _boundNetworkManager = null;
+        if (ReferenceEquals(networkManager, null))
+        {
+            m_NetworkCallbacksRegistered = false;
+            return;
+        }
+
+        networkManager.OnServerStarted -= OnDedicatedServerStarted;
+        if (networkManager.SceneManager != null)
+            networkManager.SceneManager.OnLoadEventCompleted -= OnLoadEventCompleted;
+
+        if (!m_NetworkCallbacksRegistered)
             return;
 
         if (networkManager.ConnectionApprovalCallback == ApprovalCheck)
@@ -2051,7 +2094,7 @@ public class LobbyManager : MonoBehaviour
 
     private void OnLocalSceneLoaded(Scene scene, LoadSceneMode loadSceneMode)
     {
-        if (m_IsDedicatedPvpServer)
+        if (m_IsDedicatedPvpServer || DedicatedServerBootstrap.IsDedicatedServerProcess)
             return;
         if (scene.name == GameFlowScenes.MultiplayerLobby)
         {
