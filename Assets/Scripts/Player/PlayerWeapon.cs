@@ -20,10 +20,10 @@ public class PlayerWeapon : MonoBehaviour
     [Tooltip("头部伤害倍率")] public float headDamageMultiplier = 4f;
     [Tooltip("下肢伤害倍率")] public float limbDamageMultiplier = 0.75f;
     [Range(0.5f, 1f)]
-    [Tooltip("未配置 DamageHitbox 时，命中高度超过此比例视为头部")]
+    [Tooltip("命中高度超过此比例视为头部")]
     public float fallbackHeadHeight = 0.78f;
     [Range(0f, 0.5f)]
-    [Tooltip("未配置 DamageHitbox 时，命中高度低于此比例视为下肢")]
+    [Tooltip("命中高度低于此比例视为下肢")]
     public float fallbackLimbHeight = 0.32f;
     #endregion
 
@@ -378,33 +378,7 @@ public class PlayerWeapon : MonoBehaviour
             return traceEnd;
 
         traceEnd = nearestHit.point;
-
-        DamageHitbox hitbox = nearestHit.collider.GetComponent<DamageHitbox>();
-        EnemyBase enemy = hitbox != null
-            ? hitbox.Enemy
-            : nearestHit.collider.GetComponentInParent<EnemyBase>();
-        if (enemy == null)
-            return traceEnd;
-
-        float multiplier = hitbox != null
-            ? hitbox.damageMultiplier
-            : CalculateFallbackDamageMultiplier(nearestHit.collider, nearestHit.point);
-        enemy.Hurt(damage * multiplier, nearestHit.point, direction);
         return traceEnd;
-    }
-
-    private float CalculateFallbackDamageMultiplier(Collider hitCollider, Vector3 hitPoint)
-    {
-        if (hitCollider == null || hitCollider.bounds.size.y <= 0.0001f)
-            return 1f;
-
-        Bounds bounds = hitCollider.bounds;
-        float normalizedHeight = Mathf.InverseLerp(bounds.min.y, bounds.max.y, hitPoint.y);
-        if (normalizedHeight >= fallbackHeadHeight)
-            return headDamageMultiplier;
-        if (normalizedHeight <= fallbackLimbHeight)
-            return limbDamageMultiplier;
-        return 1f;
     }
 
     private bool IsOwnerCollider(Transform hitTransform)
