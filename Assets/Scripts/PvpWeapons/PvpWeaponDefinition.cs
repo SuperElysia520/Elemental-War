@@ -60,24 +60,15 @@ public sealed class PvpWeaponDefinition : ScriptableObject
 
     public float ShotInterval => Mathf.Max(60f / Mathf.Max(1f, roundsPerMinute), actionCycleDuration);
 
+    /// <summary>按瞄具编号查询瞄具配置；未匹配时回退首个瞄具，由枪械挂载与瞄准逻辑调用。</summary>
     public PvpSightDefinition GetSight(byte id)
     {
         if (sights == null || sights.Length == 0) return null;
-        foreach (var sight in sights) if (sight != null && sight.sightId == id) return sight;
+        for (int i = 0; i < sights.Length; i++)
+        {
+            if (sights[i] != null && sights[i].sightId == id) return sights[i];
+        }
         return sights[0];
-    }
-
-    public void ApplyToLegacy(PlayerWeapon target)
-    {
-        if (target == null) return;
-        target.damage = damage;
-        target.range = range;
-        target.bulletInterval = ShotInterval;
-        target.magazineSize = magazineCapacity;
-        target.fallbackReloadDuration = reloadDuration;
-        target.singleShotSound = fireClip;
-        target.emptyReloadSound = emptyReloadClip;
-        target.partialReloadSound = reloadClip;
     }
 }
 

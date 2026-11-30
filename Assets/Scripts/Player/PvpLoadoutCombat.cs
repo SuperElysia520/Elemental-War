@@ -279,9 +279,23 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     {
         rig.SelectSlot(slot.Value);
         var definition = ActiveDefinition;
-        if (definition != null) definition.ApplyToLegacy(legacyWeapon);
-        if (legacyWeapon != null) legacyWeapon.bulletSpawnPoint = rig.Muzzle;
+        SyncLegacyWeapon(definition);
         if (definition != null) body.PlayEquipAnimation(definition.equipDuration);
+    }
+
+    private void SyncLegacyWeapon(PvpWeaponDefinition definition)
+    {
+        if (legacyWeapon == null) return;
+        legacyWeapon.bulletSpawnPoint = rig.Muzzle;
+        if (definition == null) return;
+        legacyWeapon.damage = definition.damage;
+        legacyWeapon.range = definition.range;
+        legacyWeapon.bulletInterval = definition.ShotInterval;
+        legacyWeapon.magazineSize = definition.magazineCapacity;
+        legacyWeapon.fallbackReloadDuration = definition.reloadDuration;
+        legacyWeapon.singleShotSound = definition.fireClip;
+        legacyWeapon.emptyReloadSound = definition.emptyReloadClip;
+        legacyWeapon.partialReloadSound = definition.reloadClip;
     }
     [ServerRpc] private void ReloadServerRpc()
     {
