@@ -83,15 +83,17 @@ public sealed class LobbyMatchmakingSmokeProbe : MonoBehaviour
         yield return SceneManager.LoadSceneAsync(GameFlowScenes.MultiplayerLobby);
         yield return null;
         report.stage = "create-party"; Progress();
-        MultiplayerLobbyUI home = FindObjectOfType<MultiplayerLobbyUI>(true);
-        if (home == null || home.partyUI == null) { Complete("Authored party UI is not bound"); yield break; }
-        home.btnStartGame.onClick.Invoke();
+        FPS.UI.LobbyUIRoot lobbyRoot = FindObjectOfType<FPS.UI.LobbyUIRoot>(true);
+        if (lobbyRoot == null) { Complete("Authored lobby UI root is not bound"); yield break; }
+        while (lobbyRoot.Controller == null && !finished) yield return null;
+        if (finished) yield break;
         PartyLobbyClient party = PartyLobbyClient.EnsureInstance();
+        lobbyRoot.Controller.Execute(FPS.UI.LobbyAction.CreateParty);
         while (party.Party == null && !finished) yield return null;
         while (party.IsBusy && !finished) yield return null;
         if (finished) yield break;
         report.stage = "queue"; Progress();
-        home.partyUI.primaryButton.onClick.Invoke();
+        lobbyRoot.Controller.Execute(FPS.UI.LobbyAction.Primary);
         while (party.IsBusy && !finished) yield return null;
         if (party.Party == null || (party.Party.state != "Matching" && party.Party.state != "Matched"))
         { Complete("Queue failed: " + party.Status); yield break; }

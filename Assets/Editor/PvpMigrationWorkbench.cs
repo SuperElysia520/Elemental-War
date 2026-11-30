@@ -62,15 +62,10 @@ public static class PvpMigrationWorkbench
                 case "attach-wardrobe": Invoke("WardrobeBuilder", "AttachPage"); break;
                 case "build-wardrobe": Invoke("WardrobeBuilder", "Build"); break;
                 case "audit-lobby-mvc": Invoke("LobbyMvcAudit", "Baseline"); break;
-                case "setup-lobby-mvc": Invoke("LobbyMvcSceneSetup", "Apply"); break;
                 case "audit-lobby-mvc-assets": Invoke("LobbyMvcValidation", "Audit"); break;
                 case "validate-lobby-mvc": Invoke("LobbyMvcValidation", "Run"); break;
-                case "finalize-lobby-mvc": Invoke("LobbyMvcSceneSetup", "FinalizeBindings"); break;
                 case "cancel-lobby-mvc-validation": Invoke("LobbyMvcValidation", "Cancel"); break;
                 case "fix-lobby-mvc-typography": Invoke("LobbyMvcTypography", "Apply"); break;
-                case "bind-party-lobby": Invoke("LobbyRedesignSetup", "BindExisting"); break;
-                case "audit-party-lobby": Invoke("LobbyRedesignSetup", "Audit"); break;
-                case "validate-party-json": Invoke("LobbyRedesignSetup", "ValidateWireJson"); break;
                 case "save-project": AssetDatabase.SaveAssets(); break;
                 case "refresh": AssetDatabase.Refresh(); break;
                 case "build-assets":
@@ -106,7 +101,6 @@ public static class PvpMigrationWorkbench
                     if (!EditorSceneManager.SaveScene(SceneManager.GetActiveScene()))
                         throw new InvalidOperationException("Main menu scene could not be saved.");
                     break;
-                case "validate-main-menu-runtime": Invoke("MainMenuFlowValidation", "Run"); break;
                 case "setup-login-scene": Invoke("LoginSceneSetup", "Apply"); break;
                 case "bind-login-loading": Invoke("LoginSceneSetup", "BindLoadingProgress"); break;
                 case "bind-login-profile-loading": Invoke("LoginSceneSetup", "IntegrateProfileLoading"); break;

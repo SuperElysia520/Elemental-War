@@ -22,7 +22,7 @@ public static class LobbyLayoutAudit
         foreach (GameObject root in scene.GetRootGameObjects())
         foreach (Transform target in root.GetComponentsInChildren<Transform>(true))
         {
-            if (!(target is RectTransform) && target.GetComponent<MultiplayerLobbyUI>() == null) continue;
+            if (!(target is RectTransform)) continue;
             var names = new List<string>();
             foreach (Component component in target.GetComponents<Component>())
                 names.Add(component != null ? component.GetType().Name : "MissingScript");
