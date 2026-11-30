@@ -1662,21 +1662,40 @@ public class LobbyManager : MonoBehaviour
     private void EnsureNetworkCallbacks()
     {
         NetworkManager networkManager = NetworkManager.Singleton;
-        if (networkManager == null || m_NetworkCallbacksRegistered)
+        if (networkManager == null)
             return;
 
-        _boundNetworkManager = networkManager;
-        networkManager.ConnectionApprovalCallback = ApprovalCheck;
-        networkManager.OnClientConnectedCallback -= OnClientConnected;
-        networkManager.OnClientConnectedCallback += OnClientConnected;
-        networkManager.OnClientDisconnectCallback -= OnClientDisconnected;
-        networkManager.OnClientDisconnectCallback += OnClientDisconnected;
-        networkManager.OnPreShutdown -= OnPreShutdown;
-        networkManager.OnPreShutdown += OnPreShutdown;
-        m_NetworkCallbacksRegistered = true;
+        if (!m_NetworkCallbacksRegistered)
+        {
+            _boundNetworkManager = networkManager;
+            networkManager.ConnectionApprovalCallback = ApprovalCheck;
+            networkManager.OnClientConnectedCallback -= OnClientConnected;
+            networkManager.OnClientConnectedCallback += OnClientConnected;
+            networkManager.OnClientDisconnectCallback -= OnClientDisconnected;
+            networkManager.OnClientDisconnectCallback += OnClientDisconnected;
+            networkManager.OnPreShutdown -= OnPreShutdown;
+            networkManager.OnPreShutdown += OnPreShutdown;
+            m_NetworkCallbacksRegistered = true;
+        }
+
+        RestoreActiveSceneCallbacks(networkManager);
     }
 
-    private void RemoveNetworkCallbacks()
+    private void RestoreActiveSceneCallbacks(NetworkManager networkManager)
+    {
+        if (networkManager == null || networkManager.SceneManager == null)
+            return;
+        if (networkManager.IsServer && (m_IsDedicatedPvpServer || m_IsInLobby))
+            SubscribeSceneLoadCompleted(networkManager);
+        else if (!networkManager.IsServer && m_IsDedicatedPvpSession && networkManager.IsConnectedClient && m_ClientNetworkSceneManager == null)
+        {
+            m_ClientNetworkSceneManager = networkManager.SceneManager;
+            m_ClientNetworkSceneManager.OnSceneEvent -= OnClientNetworkSceneEvent;
+            m_ClientNetworkSceneManager.OnSceneEvent += OnClientNetworkSceneEvent;
+        }
+    }
+
+    private void UnbindSceneCallbacks()
     {
         if (m_ClientNetworkSceneManager != null)
         {
@@ -1689,6 +1708,11 @@ public class LobbyManager : MonoBehaviour
             _serverNetworkSceneManager = null;
         }
         m_IsClientPvpSceneLoading = false;
+    }
+
+    private void RemoveNetworkCallbacks()
+    {
+        UnbindSceneCallbacks();
 
         NetworkManager networkManager = !ReferenceEquals(_boundNetworkManager, null)
             ? _boundNetworkManager

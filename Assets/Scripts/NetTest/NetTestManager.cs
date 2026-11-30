@@ -39,6 +39,7 @@ public class NetTestManager : MonoBehaviour
 
     private void Start()
     {
+        _isHost = ResolveIsHost();
         _hasStarted = true;
         NetworkManager networkManager = NetworkManager.Singleton;
         if (networkManager == null)

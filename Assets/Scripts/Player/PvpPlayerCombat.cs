@@ -188,6 +188,7 @@ public class PvpPlayerCombat : NetworkBehaviour
         HeadshotKills.Reset(0);
     }
 
+    /// <summary>在网络玩家对象生成时初始化受击盒、绑定同步状态与大厅事件并重置权威生命战绩，由 NGO 运行时调用。</summary>
     public override void OnNetworkSpawn()
     {
         LobbyState lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
@@ -199,10 +200,19 @@ public class PvpPlayerCombat : NetworkBehaviour
         }
 
         m_NetworkSync = GetComponent<PlayerNetworkSync>();
-        // 服务器使用它做权威爆头判定；客户端使用同样的区域做即时命中反馈预测。
         EnsureHeadHitbox();
         CaptureVisualAndColliderStates();
+        BindNetworkEvents(lobby);
 
+        if (IsServer)
+            InitializeServerSpawnState();
+
+        ApplyDeadState(IsDead.Value);
+        HandleMatchStateChanged();
+    }
+
+    private void BindNetworkEvents(LobbyState lobby)
+    {
         UnbindNetworkEvents();
         IsDead.OnValueChanged += HandleDeadChanged;
         CurrentHealth.OnValueChanged += HandleHealthChanged;
@@ -211,21 +221,18 @@ public class PvpPlayerCombat : NetworkBehaviour
             _subscribedLobby = lobby;
             _subscribedLobby.OnChanged += HandleMatchStateChanged;
         }
+    }
 
-        if (IsServer)
-        {
-            CurrentHealth.Value = maxHealth;
-            IsDead.Value = false;
-            m_LastFallForward = false;
-            RespawnAtServerTime.Value = 0d;
-            Kills.Value = 0;
-            Deaths.Value = 0;
-            HeadshotKills.Value = 0;
-            LobbyManager.Instance?.CaptureCareerPlayer(this);
-        }
-
-        ApplyDeadState(IsDead.Value);
-        HandleMatchStateChanged();
+    private void InitializeServerSpawnState()
+    {
+        CurrentHealth.Value = maxHealth;
+        IsDead.Value = false;
+        m_LastFallForward = false;
+        RespawnAtServerTime.Value = 0d;
+        Kills.Value = 0;
+        Deaths.Value = 0;
+        HeadshotKills.Value = 0;
+        LobbyManager.Instance?.CaptureCareerPlayer(this);
     }
 
     /// <summary>在网络对象反生成时退订同步状态与大厅事件并清理临时战斗协程，由 NGO 运行时调用。</summary>
