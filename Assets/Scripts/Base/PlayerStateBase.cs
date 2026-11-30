@@ -1,5 +1,4 @@
-using System.Collections;
-using System.Collections.Generic;
+using System;
 using UnityEngine;
 
 /// <summary>
@@ -9,30 +8,40 @@ public class PlayerStateBase : StateBase
 {
     protected PlayerController playerController;
     protected PlayerModel playerModel; // 当前状态的角色模型
-    protected bool CanUpdate => playerModel != null && playerModel.cc != null;
-    
-    
+    private Action _updateAction;
+    protected bool CanUpdate => playerModel != null && playerModel.isActiveAndEnabled && playerModel.cc != null;
+
+    /// <summary>初始化状态宿主与缓存更新委托，由状态机首次创建状态实例时调用。</summary>
     public override void Init(IStateMachineOwner owner)
     {
         playerController = PlayerController.instance;
         playerModel = (PlayerModel)owner;
+        _updateAction = Update;
     }
-    
+
+    /// <summary>进入状态并向 MonoManager 注册每帧更新，由状态机切换状态时调用。</summary>
     public override void Enter()
     {
-        if (MonoManager.instance != null)
-            MonoManager.instance.AddUpdateAction(Update);
+        if (MonoManager.instance != null && _updateAction != null)
+            MonoManager.instance.AddUpdateAction(_updateAction);
     }
-    
+
+    /// <summary>退出状态并从 MonoManager 注销每帧更新，由状态机切换或停止时调用。</summary>
     public override void Exit()
     {
-        if (MonoManager.instance != null)
-            MonoManager.instance.RemoveUpdateAction(Update);
+        UnregisterUpdate();
     }
-    
+
+    /// <summary>销毁状态实例时兜底注销每帧更新，由状态机 Stop 清理阶段调用。</summary>
     public override void Destory()
     {
-        
+        UnregisterUpdate();
+    }
+
+    private void UnregisterUpdate()
+    {
+        if (MonoManager.instance != null && _updateAction != null)
+            MonoManager.instance.RemoveUpdateAction(_updateAction);
     }
 
     public override void Update()

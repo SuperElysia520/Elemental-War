@@ -1,6 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Animations.Rigging;
@@ -62,10 +59,14 @@ public class PlayerModel : MonoBehaviour, IStateMachineOwner
     #endregion
 
     private RigBuilder rigBuilder;
+    private bool _hasFullBodyController;
+    private bool _hasStarted;
+    private bool _stoppedExternally;
 
     private void Awake()
     {
         stateMachine = new StateMachine(this);
+        _hasFullBodyController = TryGetComponent<PvpFullBodyController>(out _);
         animator = GetComponent<Animator>();
         cc = GetComponent<CharacterController>();
         navMeshAgent = GetComponent<NavMeshAgent>();
@@ -77,16 +78,28 @@ public class PlayerModel : MonoBehaviour, IStateMachineOwner
         rigBuilder = GetComponentInChildren<RigBuilder>();
     }
 
-    void Start()
+    private void OnEnable()
     {
-        if (GetComponent<PvpFullBodyController>() != null) return;
+        if (!_hasStarted || _hasFullBodyController || _stoppedExternally)
+            return;
+        SwitchState(PlayerState.Idle);
+        ExitAim();
+    }
+
+    private void Start()
+    {
+        if (_hasFullBodyController)
+            return;
+        _hasStarted = true;
+        if (_stoppedExternally)
+            return;
         SwitchState(PlayerState.Idle); // 默认切换待机状态
         ExitAim();
     }
 
-    void Update()
+    private void OnDisable()
     {
-        
+        stateMachine?.Stop();
     }
 
     private void OnDestroy()
@@ -95,19 +108,16 @@ public class PlayerModel : MonoBehaviour, IStateMachineOwner
         if (PlayerController.instance != null && PlayerController.instance.currentPlayerModel == this)
             PlayerController.instance.currentPlayerModel = null;
     }
-    
-    /// <summary>
-    /// 进入模型
-    /// </summary>
+
+    /// <summary>切换为玩家受控角色并关闭人机寻路，由 PlayerController 切人时调用。</summary>
     public void Enter()
     {
+        _stoppedExternally = false;
         navMeshAgent.enabled = false;
         useExternalMove = true;
     }
 
-    /// <summary>
-    /// 退出模型
-    /// </summary>
+    /// <summary>退出玩家受控模式并恢复待机跟随状态，由 PlayerController 切人时调用。</summary>
     public void Exit()
     {
         navMeshAgent.enabled = true;
@@ -116,12 +126,11 @@ public class PlayerModel : MonoBehaviour, IStateMachineOwner
         SwitchState(PlayerState.Idle);
     }
 
-    /// <summary>
-    /// 停止状态机与本地驱动（远端联机镜像用：位置由网络同步，动画由网络壳镜像）
-    /// </summary>
+    /// <summary>停止状态机与本地驱动（远端联机镜像或隐藏单机角色时调用）。</summary>
     public void Stop()
     {
-        stateMachine.Stop();
+        _stoppedExternally = true;
+        stateMachine?.Stop();
     }
 
     /// <summary>
@@ -162,11 +171,10 @@ public class PlayerModel : MonoBehaviour, IStateMachineOwner
             rigBuilder.Build();
     }
 
-    /// <summary>
-    /// 切换状态
-    /// </summary>
+    /// <summary>切换到指定角色状态，由角色控制与各具体状态类调用。</summary>
     public void SwitchState(PlayerState state)
     {
+        _stoppedExternally = false;
         switch (state)
         {
             case PlayerState.Idle:
@@ -220,9 +228,10 @@ public class PlayerModel : MonoBehaviour, IStateMachineOwner
         averageDeltamovement = sum / CACHE_SIZE;
     }
 
+    /// <summary>在动画根运动阶段应用角色控制器位移与重力，由 Animator 每帧回调。</summary>
     public void OnAnimatorMove()
     {
-        if (GetComponent<PvpFullBodyController>() != null) return;
+        if (_hasFullBodyController) return;
         if (cc == null || !cc.enabled)
             return;
 
@@ -246,24 +255,20 @@ public class PlayerModel : MonoBehaviour, IStateMachineOwner
         cc.Move(playerDeltaMovement);
     }
 
-    /// <summary>
-    /// 进入瞄准
-    /// </summary>
+    /// <summary>开启手部与躯干瞄准约束权重，由瞄准状态或联机表现同步调用。</summary>
     public void EnterAim()
     {
-        if (GetComponent<PvpFullBodyController>() != null) return;
+        if (_hasFullBodyController) return;
         // 启动瞄准约束
         rightHandAimConstraint.weight = 1;
         bodyAimConstraint.weight = 1;
         rightHandConstraint.weight = 0;
     }
 
-    /// <summary>
-    /// 退出瞄准
-    /// </summary>
+    /// <summary>关闭瞄准约束并恢复常规持枪约束权重，由待机初始化与退出瞄准状态调用。</summary>
     public void ExitAim()
     {
-        if (GetComponent<PvpFullBodyController>() != null) return;
+        if (_hasFullBodyController) return;
         // 关闭瞄准约束
         rightHandAimConstraint.weight = 0;
         bodyAimConstraint.weight = 0;

@@ -1,40 +1,38 @@
-using System.Collections;
-using System.Collections.Generic;
-using UnityEngine;
 using System;
+using UnityEngine;
 
 /// <summary>
-/// 任务处理管理器
+/// 驱动非 MonoBehaviour 状态机与任务的统一帧更新调度器。
 /// </summary>
 public class MonoManager : SingleMonoBase<MonoManager>
 {
-    private Action updateAction; // 任务集合
+    private Action _updateAction;
 
-    /// <summary>
-    /// 添加任务
-    /// </summary>
-    /// <param name="task">事件</param>
+    /// <summary>注册每帧更新回调（自动防重复订阅），由状态基类在进入状态时调用。</summary>
     public void AddUpdateAction(Action task)
     {
-        updateAction += task;
+        if (task == null)
+            return;
+        _updateAction -= task;
+        _updateAction += task;
     }
 
-    /// <summary>
-    /// 移除任务
-    /// </summary>
-    /// <param name="task">事件</param>
+    /// <summary>注销每帧更新回调，由状态基类在退出或销毁状态时调用。</summary>
     public void RemoveUpdateAction(Action task)
     {
-        updateAction -= task;
+        if (task == null)
+            return;
+        _updateAction -= task;
     }
-    
-    void Start()
+
+    protected override void OnDestroy()
     {
-        
+        _updateAction = null;
+        base.OnDestroy();
     }
-    
-    void Update()
+
+    private void Update()
     {
-        updateAction?.Invoke();
+        _updateAction?.Invoke();
     }
 }
