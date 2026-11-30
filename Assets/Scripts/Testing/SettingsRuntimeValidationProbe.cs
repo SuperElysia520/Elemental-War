@@ -37,6 +37,7 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
         previousKeyboard?.MakeCurrent();
         Application.logMessageReceived-=ObserveError;
         report.success=report.errors.Count==0;
+        Directory.CreateDirectory("tmp/Settings20261116");
         File.WriteAllText("tmp/Settings20261116/runtime-validation.json",JsonUtility.ToJson(report,true));
         Application.runInBackground=background;
         UnityEditor.EditorApplication.delayCall+=()=>UnityEditor.EditorApplication.ExitPlaymode();
@@ -104,6 +105,7 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
         Destroy(ceiling);yield return null;Physics.SyncTransforms();crouch.Apply(false);Check(!crouch.IsCrouching&&Mathf.Approximately(capsule.height,2),"The player can stand once the ceiling clears.");Destroy(capsuleRoot);
         view.gameObject.SetActive(false);view.gameObject.SetActive(true);
         Check(view.Draft.Differences(GameSettingsService.Current)==0,"Reopening settings loads the latest saved configuration.");
+        Directory.CreateDirectory("tmp/SettingsLegacy20261118");
         for(int tab=0;tab<5;tab++)
         {
             view.SelectTab(tab);yield return null;Canvas.ForceUpdateCanvases();

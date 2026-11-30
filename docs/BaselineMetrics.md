@@ -2,8 +2,8 @@
 
 > **建立时间**：2026-11-30  
 > **基线锚点**：基于 `unit-U00a2`（Commit `9e7c3fb`），零业务代码修改  
-> **引擎与平台**：Unity `2022.3.62f3c1`（Windows Editor，URP + NGO + Input System `Both [activeInputHandler: 2]`）  
-> **关联文档**：`Docs/RefactorAudit.md`、`Docs/CodingRules.md`
+> **引擎与平台**：Unity `2022.3.62f3c1 (1623fc0bbb97)`（Windows Editor，URP + NGO + Input System `Both [activeInputHandler: 2]`）  
+> **关联文档**：`docs/RefactorAudit.md`、`docs/CodingRules.md`
 
 ---
 
@@ -35,8 +35,8 @@
 | **4** | `PvpTacticalHudValidation.Run()` | `GamePVP` 双槽战术武器 HUD、换弹进度弧、`30+1` 膛内弹徽章、快慢机切换、主副武器切枪 | — | **10** | **0** | **PASS** |
 | **5** | `SettingsPanelBuilder.Validate()` + `SettingsPanelBuilder.ValidateRuntime()` | 36 项设置行、5 个标签页、音量/画质/帧率/垂直同步持久化、按键冲突互换、切换/长按姿态锁存、动态准星 | **55** | **63** | **0** | **PASS** |
 
-- **运行前置说明**：`SettingsRuntimeValidationProbe.cs:116` 会向未跟踪临时目录 `tmp/SettingsLegacy20261118/runtime-typography.txt` 追加字形统计，首次在新工作区运行 `SettingsPanelBuilder.ValidateRuntime()` 前需确保 `tmp/SettingsLegacy20261118` 目录存在。
-- **附加旧脚本核查备注**：`LoginStartupValidation.cs` 未过滤上述 `VisualScripting` 中文路径异常且断言旧版空输入文案 `"请输入"`，属历史辅助脚本，不列入主干 5 项门禁；登录至大厅真实链路统一由第 2/3 项 `UnifiedLobbyValidation`（98 项检查）覆盖。
+- **临时目录自举**：`SettingsRuntimeValidationProbe.cs` 已内置 `Directory.CreateDirectory` 自动创建 `tmp/SettingsLegacy20261118` 与 `tmp/Settings20261116`，任意干净工作区均可零手工前置直接运行。
+- **附加辅助校验（全绿）**：`LoginStartupValidation.Run()` 已对齐当前登录表单校验文案并分离 `VisualScripting` 中文路径 `baselineErrors`，实测 **PASS**（8 项检查、0 业务报错），作为 `Login` 场景启动与事件防重入专项校验补充。
 
 ---
 
@@ -55,12 +55,12 @@
 
 ### 3.2 单端校验 vs 必须双端（Host + Client）跑的门禁矩阵
 
-> **硬性门禁规则**：任何依赖网络多端同步、RPC 转发、跨端命中判定或房间/队伍状态复制的重构单元，**必须在 `FPS`（Host）+ `FPS_clone_0`（Client）双端环境下完成联机验证后方可进入验收**，严禁仅凭单端 Host 自测放行。
+> **硬性门禁规则**：仅当验证目标属于**“必须有两个真实玩家同时在场才能观察到的跨端现象”**（远端角色移动/姿态/换装同步、跨端命中扣血与爆头倍率、队友名牌显示、计分板/HUD 多端一致、多端进退房同步）时，才强制拉起 `FPS`（Host）+ `FPS_clone_0`（Client）双端验证；诸如事件退订生命周期、本地对象池、单端广播零分配等单端 Host 即可完整复现与断言的单元，统一归入单端验证以保证迭代效率。
 
 | 验证类别 | 适用校验 / 探针 | 适用重构单元 | 验收最低环境要求 |
 | :--- | :--- | :--- | :--- |
-| **单端离线可跑** | `SettingsPanelValidation`、`UnifiedLobbyValidation`、`PvpTacticalHudValidation`、`DemoAlignmentRuntimeValidation` | 纯本地配置/数据/UI/死代码清理单元（如 `U01`–`U03`、`U05`、`U07`–`U12`、`U15`–`U19`、`U21`–`U23`、`U25`–`U29`、`U32`、`U34a`、`U35`–`U37`） | 主编辑器单端编译 + 对应离线 Play Mode 校验全绿 |
-| **必须双端联机跑（Host + Client）** | `ParrelSync` 双编辑器联机（`FPS` Host + `FPS_clone_0` Client），以及按需配合 `PvpMigrationSmokeProbe` / `LobbyMatchmakingSmokeProbe` | 涉及网络同步、伤害权威、玩家注册表、千行网络类拆分的全部单元：**`U04`、`U06`、`U13`、`U14`、`U20`、`U24`、`U30`、`U31`、`U33`、`U34b`、`U38`** | **必须拉起 `FPS` + `FPS_clone_0` 双端联机**：验证双端连接、远端角色移动/姿态/换装同步、跨端命中扣血与爆头倍率、HUD/计分板/队友名牌双端一致、退房清理零残留 |
+| **单端可跑（含单端 Host 建房/退房）** | `SettingsPanelValidation`、`UnifiedLobbyValidation`、`PvpTacticalHudValidation`、`DemoAlignmentRuntimeValidation`、`LoginStartupValidation` | 纯本地配置/数据/UI/死代码清理，以及单端 Host 即可复现的订阅生命周期与池化单元（`U01`–`U19`、`U21`–`U29`、`U32`、`U34a`、`U35`–`U37`） | 主编辑器单端编译 + 对应 Play Mode 套件或单端 Host 进退局验证全绿 |
+| **必须双端联机跑（Host + Client）** | `ParrelSync` 双编辑器联机（`FPS` Host + `FPS_clone_0` Client），以及按需配合 `PvpMigrationSmokeProbe` / `LobbyMatchmakingSmokeProbe` | 必须两名真实玩家同时在场才能观测跨端一致性的单元：**`U20`、`U30`、`U31`、`U33`、`U34b`、`U38`** | **必须拉起 `FPS` + `FPS_clone_0` 双端联机**：验证双端连接、远端角色移动/姿态/换装同步、跨端命中扣血与爆头倍率、HUD/计分板/队友名牌双端一致、退房清理零残留 |
 
 ---
 

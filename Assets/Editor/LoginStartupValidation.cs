@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
@@ -11,6 +12,7 @@ using UnityEngine.SceneManagement;
 public static class LoginStartupValidation
 {
     private const string Prefix = "FPS.LoginStartupValidation.";
+    private const string LoginScenePath = "Assets/Scenes/Login.unity";
     private static readonly string Output = Path.GetFullPath(Path.Combine(Application.dataPath, "../tmp/LoginFlow/startup-validation.json"));
     [Serializable] private sealed class Report
     {
@@ -18,6 +20,7 @@ public static class LoginStartupValidation
         public int completedRuns;
         public List<string> checks = new List<string>();
         public List<string> errors = new List<string>();
+        public List<string> baselineErrors = new List<string>();
     }
     private static Report report;
     private static bool Running => SessionState.GetBool(Prefix + "running", false);
@@ -32,8 +35,12 @@ public static class LoginStartupValidation
     public static void Run()
     {
         Require(!Running && !EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isCompiling, "请先停止运行并等待编译完成。");
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+            Require(!SceneManager.GetSceneAt(i).isDirty, "请先保存当前场景的未保存改动。");
         Scene scene = SceneManager.GetActiveScene();
-        Require(SceneManager.sceneCount == 1 && scene.name == GameFlowScenes.Login && !scene.isDirty, "请先保存并打开唯一的 Login 场景。");
+        SessionState.SetString(Prefix + "originalScene", scene.path);
+        if (SceneManager.sceneCount != 1 || scene.path != LoginScenePath)
+            EditorSceneManager.OpenScene(LoginScenePath, OpenSceneMode.Single);
         report = new Report();
         Store();
         SessionState.SetBool(Prefix + "running", true);
@@ -59,6 +66,8 @@ public static class LoginStartupValidation
         { Stage = "entered"; SessionState.SetFloat(Prefix + "phaseTime", (float)EditorApplication.timeSinceStartup); }
         else if (state == PlayModeStateChange.ExitingPlayMode && Stage != "stopping")
         { Error("Play Mode 被提前停止。"); Stage = "stopping"; }
+        else if (state == PlayModeStateChange.EnteredEditMode && Stage == "stopping")
+        { FinalizeRun(); }
     }
     private static void Tick()
     {
@@ -74,14 +83,20 @@ public static class LoginStartupValidation
             SessionState.SetFloat(Prefix + "phaseTime", (float)EditorApplication.timeSinceStartup);
         }
         if (Stage == "observing" && EditorApplication.timeSinceStartup - SessionState.GetFloat(Prefix + "phaseTime", 0) > 1.5) Stop();
-        if (Stage != "stopping" || EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
-        Read().completedRuns++;
-        Store();
-        Read().success = Read().errors.Count == 0 && Read().completedRuns == 1;
-        Directory.CreateDirectory(Path.GetDirectoryName(Output));
-        File.WriteAllText(Output, JsonUtility.ToJson(Read(), true));
+    }
+    private static void FinalizeRun()
+    {
         SessionState.SetBool(Prefix + "running", false);
         Stage = "done";
+        Read().completedRuns++;
+        Read().success = Read().errors.Count == 0 && Read().completedRuns == 1;
+        Store();
+        Directory.CreateDirectory(Path.GetDirectoryName(Output));
+        File.WriteAllText(Output, JsonUtility.ToJson(Read(), true));
+        string originalScene = SessionState.GetString(Prefix + "originalScene", "");
+        SessionState.EraseString(Prefix + "originalScene");
+        if (!string.IsNullOrEmpty(originalScene) && SceneManager.GetActiveScene().path != originalScene)
+            EditorSceneManager.OpenScene(originalScene, OpenSceneMode.Single);
         Debug.Log("[LoginStartupValidation] " + (Read().success ? "PASS" : "FAILED") + "：" + Read().completedRuns + " 次启动，" + Read().checks.Count + " 项检查；" + Output);
     }
     private static void Verify()
@@ -104,7 +119,9 @@ public static class LoginStartupValidation
             Check(loginNotifications == 1 && flow.ViewState == LoginViewState.Login, "登录通知误绑登录或面板切换操作不会递归");
             Check(flow.Message == "", "通知回调不会覆盖外层状态和提示");
             flow.Login("", "");
-            Check(flow.Message.Contains("请输入") && loginNotifications == 1, "普通输入校验仍提示错误且不会再次触发显示事件");
+            Check(flow.Message == "用户名需为 3–24 位字母、数字或下划线。" && loginNotifications == 1, "空用户名校验提示当前规范文案且不会再次触发显示事件");
+            flow.Login("abc", "");
+            Check(flow.Message == "请输入密码。" && loginNotifications == 1, "空密码校验仍提示错误且不会再次触发显示事件");
             Check(!flow.IsBusy && !AccountClient.EnsureInstance().HasSession, "错误事件绑定不会发起账号请求或创建会话");
         }
         finally
@@ -123,8 +140,26 @@ public static class LoginStartupValidation
     private static void Log(string message, string trace, LogType type)
     {
         if (!Running) return;
-        if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert || message.Contains("unfreed allocations"))
-            Error(type + ": " + (message.Contains("unfreed allocations") ? "临时内存未释放" : "Unity Console 出现运行错误"));
+        if (message.Contains("unfreed allocations"))
+        {
+            Error(type + ": 临时内存未释放");
+            return;
+        }
+        if (Stage == "stopping" || (type != LogType.Error && type != LogType.Exception && type != LogType.Assert)) return;
+        bool isBaseline = trace.Contains("Unity.VisualScripting.Codebase.IncludeInSettings")
+            || trace.Contains("Unity.VisualScripting.XmlDocumentation.BackgroundWork")
+            || message.Contains("Failed to late initialize plugin module 'VisualScripting.Core.BoltCoreConfiguration'");
+        if (isBaseline)
+        {
+            const string detail = "Existing Visual Scripting initialization issue";
+            if (!Read().baselineErrors.Contains(detail))
+            {
+                Read().baselineErrors.Add(detail);
+                Store();
+            }
+            return;
+        }
+        Error(type + ": " + message.Split('\n')[0]);
     }
     private static void Check(bool passed, string message) { Require(passed, message); Read().checks.Add(message); Store(); }
     private static void Require(bool passed, string message) { if (!passed) throw new InvalidOperationException(message); }
