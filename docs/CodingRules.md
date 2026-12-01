@@ -93,4 +93,5 @@
 > **填充节奏（严禁预先虚构样板，仅在对应单元提交验收后填入真实路径）**：
 > - 旧 PVE 敌人模块（原 `U03` `EnemyHealthBarUI` / `U13` `DamageHitbox`）已按确认方案在阶段 2 彻底清理移除；
 > - `U30` 已完成 → `Assets/Scripts/Player/PvpLocomotionLogic.cs`（Logic 层标准样板已就位）；
-> - `U35` / `U38` 已完成 → `Assets/Scripts/UI/Mvc/WeaponArsenalView.cs` 与 `Assets/Scripts/Lobby/LobbyManager.cs`（UI 视图层与大厅门面层样板已就位）
+> - `U35` / `U38` 已完成 → `Assets/Scripts/UI/Mvc/WeaponArsenalView.cs` 与 `Assets/Scripts/Lobby/LobbyManager.cs`（UI 视图层与大厅门面层样板已就位）；
+> - `U39` ~ `U41` 已完成 → 旧版第一人称双臂视图模型（`FirstPersonViewmodel`）、单机控制器/武器/状态机链路（`PlayerController`、`PlayerModel`、`PlayerWeapon`、`PlayerNetworkSync`）及旧三人角色资产已全面退役清零。
