@@ -1528,85 +1528,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1449510572756174198}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &2139393412257930896
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 3763113446690653737}
-  - component: {fileID: 8638451991286003555}
-  m_Layer: 8
-  m_Name: LegacyWeaponData
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 0
---- !u!4 &3763113446690653737
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2139393412257930896}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 242157519899841731}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &8638451991286003555
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2139393412257930896}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9b7fb85521b756343a35d1a87d664285, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  bulletSpawnPoint: {fileID: 3763113446690653737}
-  bulletEffectPrefab: {fileID: 1691124324917343996, guid: df1a1922af2b37e4f9ade4203d8566bd,
-    type: 3}
-  bulletSparkPrefab: {fileID: 1238843893459588, guid: df1a1922af2b37e4f9ade4203d8566bd,
-    type: 3}
-  bulletInterval: 0.1
-  magazineSize: 30
-  autoReloadDelay: 0.1
-  fallbackReloadDuration: 3
-  damage: 34
-  range: 250
-  hitMask:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  headDamageMultiplier: 4
-  limbDamageMultiplier: 0.75
-  fallbackHeadHeight: 0.78
-  fallbackLimbHeight: 0.32
-  singleShotSound: {fileID: 8300000, guid: aefbed4c9961b1a4b8c7aa0af089067b, type: 3}
-  sustainedFireSound: {fileID: 8300000, guid: be85f27588e43c94c846bd3866b6d25a, type: 3}
-  emptyReloadSound: {fileID: 8300000, guid: bf2120b4681f80747a7442ed11f1e54d, type: 3}
-  partialReloadSound: {fileID: 8300000, guid: 86e6f45b9e903734eaab5500f6e2c28d, type: 3}
-  singleShotVolume: 1
-  sustainedFireVolume: 0.18
-  sustainedFireStartShot: 3
-  soundFadeSpeed: 8
-  remoteMinDistance: 4
-  remoteMaxDistance: 60
-  baseSpread: 0.08
-  moveSpreadPenalty: 0.85
-  sprintSpreadPenalty: 2.5
-  airSpreadPenalty: 4
-  spreadPerShot: 0.11
-  maxSpraySpread: 1.5
-  aimingSpreadMultiplier: 0.55
 --- !u!1 &2162693087812448449
 GameObject:
   m_ObjectHideFlags: 0
@@ -1814,8 +1735,6 @@ GameObject:
   - component: {fileID: 5515783993644088053}
   - component: {fileID: 9168182835739780499}
   - component: {fileID: 7257685253951984505}
-  - component: {fileID: 4436075588859316194}
-  - component: {fileID: 139764758460022226}
   - component: {fileID: 1248634558096493980}
   - component: {fileID: 6643098735567372131}
   - component: {fileID: 4929158286151693541}
@@ -1849,7 +1768,6 @@ Transform:
   - {fileID: 7750298889148271988}
   - {fileID: 3663157185116671685}
   - {fileID: 2710020482864382441}
-  - {fileID: 3763113446690653737}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!95 &7299002478700461448
@@ -2026,47 +1944,6 @@ MonoBehaviour:
   InLocalSpace: 0
   Interpolate: 1
   SlerpPosition: 0
---- !u!114 &4436075588859316194
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2418355127884209192}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f23bb57244e6fe945adfe6394421cc24, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  weapon: {fileID: 8638451991286003555}
-  animator: {fileID: 7299002478700461448}
-  cc: {fileID: 5515783993644088053}
-  rightHandConstraint: {fileID: 0}
-  rightHandAimConstraint: {fileID: 0}
-  bodyAimConstraint: {fileID: 0}
-  gravity: -19.62
-  jumpHeight: 1.5
-  verticalSpeed: 0
-  fallHeight: 0.2
-  navMeshAgent: {fileID: 0}
-  stoppingDistance: 2
-  useExternalMove: 1
-  externalMoveVelocity: {x: 0, y: 0, z: 0}
-  moveSpeed: 5
-  sprintSpeed: 10
---- !u!114 &139764758460022226
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2418355127884209192}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 962a653aebce56944be743f13ff2616c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  playerModel: {fileID: 4436075588859316194}
 --- !u!114 &1248634558096493980
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2103,38 +1980,49 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2ebcfaa92da11f346af85d98f74ce12b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  eyeHeight: 1.4553922
-  crouchEyeHeight: 0.90738606
-  crouchMoveEyeHeight: 1.0870608
-  eyeForwardOffset: 0.04
-  walkSpeed: 5
-  crouchSpeed: 3
-  sprintSpeed: 10
-  movementSmoothTime: 0.13
-  crouchSmoothTime: 0.13
-  crouchHeightRatio: 0.7777778
-  jumpSpeed: 6
-  gravity: -19.62
-  maxFallSpeed: 240
-  preserveMomentum: 1
-  momentumLoss: 0.1
-  slideDownSlopes: 1
-  slopeSlideSpeed: 1
-  stickToGroundForce: 4.905
-  leaveGroundForce: 2
-  sensitivity: 0.1
-  fieldOfView: 75
-  leanPositionOffset: 0.16
-  leanCameraRoll: 4
-  leanBodyAngle: 22
-  leanSmoothTime: 0.08
-  deathCameraDistance: 2.6
-  deathCameraHeight: 1.35
-  deathCameraShoulderOffset: 0.35
-  hipPosition: {x: 0.125, y: -0.262, z: 0.11}
-  aimEyeRelief: 0.12
-  rightHandRotationOffset: {x: 275.18954, y: 253.31927, z: 175.65051}
-  leftHandRotationOffset: {x: 274.75546, y: 3.406072, z: 284.76218}
+  _eyeHeight: 1.4553922
+  _crouchEyeHeight: 0.90738606
+  _crouchMoveEyeHeight: 1.0870608
+  _eyeForwardOffset: 0.04
+  _walkSpeed: 5
+  _crouchSpeed: 3
+  _sprintSpeed: 10
+  _movementSmoothTime: 0.13
+  _crouchSmoothTime: 0.13
+  _crouchHeightRatio: 0.7777778
+  _jumpSpeed: 6
+  _gravity: -19.62
+  _maxFallSpeed: 240
+  _preserveMomentum: 1
+  _momentumLoss: 0.1
+  _slideDownSlopes: 1
+  _slopeSlideSpeed: 1
+  _stickToGroundForce: 4.905
+  _leaveGroundForce: 2
+  _sensitivity: 0.1
+  _fieldOfView: 75
+  _leanPositionOffset: 0.16
+  _leanCameraRoll: 4
+  _leanBodyAngle: 22
+  _leanSmoothTime: 0.08
+  _deathCameraDistance: 2.6
+  _deathCameraHeight: 1.35
+  _deathCameraShoulderOffset: 0.35
+  _hipPosition: {x: 0.125, y: -0.262, z: 0.11}
+  _aimEyeRelief: 0.12
+  _rightHandRotationOffset: {x: 275.18958, y: 253.3198, z: 175.64992}
+  _leftHandRotationOffset: {x: 274.75555, y: 3.4045372, z: 284.76373}
+  _movementAudio:
+    _walkingLoopSound: {fileID: 8300000, guid: 5ac86ac5747770349a6c124f36d233e1, type: 3}
+    _runningLoopSound: {fileID: 8300000, guid: 8a49c532c25ef274781a01f02cd8b425, type: 3}
+    _jumpSound: {fileID: 8300000, guid: 99d11e390b291d24f95279e3d862197e, type: 3}
+    _landingSound: {fileID: 8300000, guid: 89b4957f2e6ee4740adfdccd422b9262, type: 3}
+    _walkingVolume: 0.32
+    _runningVolume: 0.48
+    _jumpVolume: 0.5
+    _landingVolume: 0.6
+    _loopFadeSpeed: 6
+    _minLandingAirTime: 0.12
 --- !u!114 &4315407079613147687
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2159,20 +2047,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b6e3f10c842d4f3d97a0b8ca41b6e235, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  maxHealth: 100
-  respawnDelay: 3
-  headHitboxRadius: 0.14
-  headHitboxVerticalOffset: 0.06
-  bodyBloodImpactPrefab: {fileID: 2058035180154977513, guid: 6f37b9a9ea8e0854d8fa7ea01d0b638a,
+  _maxHealth: 100
+  _respawnDelay: 3
+  _headHitboxRadius: 0.14
+  _headHitboxVerticalOffset: 0.06
+  _bodyBloodImpactPrefab: {fileID: 2058035180154977513, guid: 6f37b9a9ea8e0854d8fa7ea01d0b638a,
     type: 3}
-  headBloodImpactPrefab: {fileID: 2058035180154977513, guid: 6f37b9a9ea8e0854d8fa7ea01d0b638a,
+  _headBloodImpactPrefab: {fileID: 2058035180154977513, guid: 6f37b9a9ea8e0854d8fa7ea01d0b638a,
     type: 3}
-  bodyBloodScale: 1
-  headshotBloodScale: 1.65
-  bloodImpactLifetime: 3
-  headshotReceivedSound: {fileID: 8300000, guid: 26a2f687958e22e4c99c40ae61695f5a,
+  _bodyBloodScale: 1
+  _headshotBloodScale: 1.65
+  _bloodImpactLifetime: 3
+  _headshotReceivedSound: {fileID: 8300000, guid: 26a2f687958e22e4c99c40ae61695f5a,
     type: 3}
-  headshotReceivedVolume: 1
+  _headshotReceivedVolume: 1
 --- !u!1 &2525341850428183927
 GameObject:
   m_ObjectHideFlags: 0

@@ -14,7 +14,6 @@ GameObject:
   - component: {fileID: 114591203083495332}
   - component: {fileID: 199567567772610642}
   - component: {fileID: 198699211418611712}
-  - component: {fileID: 1691124324917343996}
   m_Layer: 0
   m_Name: Bullet_SilverFlare_Small_Projectile
   m_TagString: FX
@@ -5022,20 +5021,6 @@ ParticleSystem:
         m_PostInfinity: 2
         m_RotationOrder: 4
     vectorLabel1_3: W
---- !u!114 &1691124324917343996
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1238843893459588}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e4c38d18763834944a058795bfcc1d56, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  flyPower: 800
-  lifeTime: 8
 --- !u!1 &1540588367011230
 GameObject:
   m_ObjectHideFlags: 0
