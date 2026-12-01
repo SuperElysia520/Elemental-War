@@ -891,11 +891,10 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
                     nm.NetworkConfig.Prefabs.Add(new NetworkPrefab { Prefab = entry.Prefab });
 
         var lm = networkRoot.AddComponent<LobbyManager>();
-        lm.transport = transport;
-        lm.lobbyStatePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resource/Lobby/LobbyState.prefab");
+        lm.BindCoreComponents(transport, AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resource/Lobby/LobbyState.prefab"));
 
         nm.StartHost();
-        var lobbyGo = Instantiate(lm.lobbyStatePrefab);
+        var lobbyGo = Instantiate(lm.LobbyStatePrefab);
         var lobby = lobbyGo.GetComponent<LobbyState>();
         lobbyGo.GetComponent<NetworkObject>().Spawn();
         lobby.Initialize("DemoAlignValidation", LobbyGameMode.PVP);

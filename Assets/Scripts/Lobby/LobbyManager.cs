@@ -71,6 +71,36 @@ public class LobbyManager : MonoBehaviour
     [Tooltip("基地内部的本地坐标中心。基地根节点不在建筑中心，当前地图安全中心约为 (13.65, -8.80, 2.65)。")]
     public Vector3 pvpBaseLocalSpawnCenter = new Vector3(13.65f, -8.80f, 2.65f);
 
+    public UnityTransport Transport => transport;
+    public GameObject LobbyStatePrefab => lobbyStatePrefab;
+    public int PvpMaxPlayers => pvpMaxPlayers;
+    public string DedicatedServerAddress => dedicatedServerAddress;
+    public int DedicatedServerPort => dedicatedServerPort;
+    public int DedicatedServerRoomCount => dedicatedServerRoomCount;
+    public LanDiscovery Discovery => discovery;
+    public IReadOnlyList<string> PvpPlayerPrefabResourcePaths => pvpPlayerPrefabResourcePaths;
+    public string RedBaseObjectName => redBaseObjectName;
+    public string BlueBaseObjectName => blueBaseObjectName;
+    public float PvpSpawnSpacing => pvpSpawnSpacing;
+    public float PvpSettlementDuration => pvpSettlementDuration;
+    public Vector3 PvpBaseLocalSpawnCenter => pvpBaseLocalSpawnCenter;
+
+    /// <summary>绑定传输组件、房间状态预制体与局域网/专用服发现器，供场景构建器与验证探针调用。</summary>
+    public void BindCoreComponents(UnityTransport targetTransport, GameObject statePrefab, LanDiscovery targetDiscovery = null)
+    {
+        transport = targetTransport;
+        lobbyStatePrefab = statePrefab;
+        if (targetDiscovery != null) discovery = targetDiscovery;
+    }
+
+    /// <summary>覆盖专用服地址、起始端口或槽位数量，供自动化验收与本地回环探针调用。</summary>
+    public void OverrideDedicatedEndpoint(string address, int port = -1, int roomCount = -1)
+    {
+        if (address != null) dedicatedServerAddress = address;
+        if (port > 0) dedicatedServerPort = port;
+        if (roomCount > 0) dedicatedServerRoomCount = roomCount;
+    }
+
     public string PlayerName
     {
         get

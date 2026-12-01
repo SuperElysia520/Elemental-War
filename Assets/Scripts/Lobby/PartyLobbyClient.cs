@@ -210,7 +210,7 @@ public sealed class PartyLobbyClient : MonoBehaviour
         if (Account.IsBusy || lobby.IsConnecting || lobby.IsInLobby) return;
         attemptedMatchId = Party.match.matchId;
         connectionStartedAt = Time.unscaledTime; matchWasStarted = false;
-        string address = string.IsNullOrWhiteSpace(Party.match.serverAddress) ? lobby.dedicatedServerAddress : Party.match.serverAddress;
+        string address = string.IsNullOrWhiteSpace(Party.match.serverAddress) ? lobby.DedicatedServerAddress : Party.match.serverAddress;
         if (!lobby.TryJoinMatchedPvp(address, Party.match.serverPort, out string message))
         { Status = message; Command("/api/party/fail"); }
         Changed?.Invoke();

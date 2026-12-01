@@ -149,20 +149,19 @@ public sealed class PvpMigrationSmokeProbe : MonoBehaviour
             lobbyRoot.Controller.Back();
         Phase(10, "cloud-ready");
 
-        lobby.dedicatedServerAddress = "127.0.0.1";
-        if (int.TryParse(Argument("-pvpProbeServerPort"), out int serverPort)) lobby.dedicatedServerPort = serverPort;
-        lobby.dedicatedServerRoomCount = 1;
+        int overridePort = int.TryParse(Argument("-pvpProbeServerPort"), out int serverPort) ? serverPort : -1;
+        lobby.OverrideDedicatedEndpoint("127.0.0.1", overridePort, 1);
         Require(lobby.StartDedicatedPvpRoomDiscovery(out string discoveryError), "discovery-start", discoveryError);
         float discoveryDeadline = Time.realtimeSinceStartup + 25;
         LanDiscovery.RoomEntry target = null;
         while (target == null && Time.realtimeSinceStartup < discoveryDeadline)
         {
             lobby.RefreshDedicatedPvpRoomDiscovery();
-            if (lobby.discovery != null)
+            if (lobby.Discovery != null)
             {
-                lobby.discovery.RefreshRoomList();
-                foreach (var entry in lobby.discovery.Rooms)
-                    if (entry.isDedicatedPvp && entry.gamePort == lobby.dedicatedServerPort &&
+                lobby.Discovery.RefreshRoomList();
+                foreach (var entry in lobby.Discovery.Rooms)
+                    if (entry.isDedicatedPvp && entry.gamePort == lobby.DedicatedServerPort &&
                         (role == "host" ? entry.canCreate : entry.hasRoom && entry.roomName == "Probe_" + runId))
                     { target = entry; break; }
             }

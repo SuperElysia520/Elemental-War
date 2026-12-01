@@ -17,7 +17,7 @@ namespace FPS.UI
         private bool visible, disposed;
         private CustomRoomView View => host.customRoomView;
         public CustomRoomController(LobbyUIRoot host, LobbyManager lobby, LobbyModel model, Action refresh)
-        { this.host = host; this.lobby = lobby; this.model = model; this.refresh = refresh; discovery = lobby.discovery; }
+        { this.host = host; this.lobby = lobby; this.model = model; this.refresh = refresh; discovery = lobby.Discovery; }
         public void Initialize()
         {
             View.RoomSelected += Select;

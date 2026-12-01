@@ -78,8 +78,7 @@ public sealed class LobbyMatchmakingSmokeProbe : MonoBehaviour
         if (!success || finished) yield break;
         LobbyManager lobby = LobbyManager.Instance;
         if (lobby == null) { Complete("No authored GameStart network root"); yield break; }
-        lobby.dedicatedServerAddress = "127.0.0.1";
-        lobby.dedicatedServerPort = int.Parse(Arg("-partySmokePort", "17777"));
+        lobby.OverrideDedicatedEndpoint("127.0.0.1", int.Parse(Arg("-partySmokePort", "17777")));
         yield return SceneManager.LoadSceneAsync(GameFlowScenes.MultiplayerLobby);
         yield return null;
         report.stage = "create-party"; Progress();

@@ -212,11 +212,10 @@ public static class PvpTacticalHudValidation
                     nm.NetworkConfig.Prefabs.Add(new NetworkPrefab { Prefab = entry.Prefab });
 
         var lm = networkRoot.AddComponent<LobbyManager>();
-        lm.transport = transport;
-        lm.lobbyStatePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resource/Lobby/LobbyState.prefab");
+        lm.BindCoreComponents(transport, AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resource/Lobby/LobbyState.prefab"));
 
         nm.StartHost();
-        var lobbyGo = Object.Instantiate(lm.lobbyStatePrefab);
+        var lobbyGo = Object.Instantiate(lm.LobbyStatePrefab);
         lobby = lobbyGo.GetComponent<LobbyState>();
         lobbyGo.GetComponent<NetworkObject>().Spawn();
         lobby.Initialize("HudValidation", LobbyGameMode.PVP);
