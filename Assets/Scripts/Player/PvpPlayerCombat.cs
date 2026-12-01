@@ -13,6 +13,7 @@ public class PvpPlayerCombat : NetworkBehaviour
 {
     private const float ShotOriginProbeRadius = 0.02f;
     private static readonly Collider[] ShotOriginOverlapBuffer = new Collider[32];
+    private static readonly RaycastHit[] ServerShotHitBuffer = new RaycastHit[64];
     private const float PredictedImpactLifetime = 3.5f;
     private const float PendingDamageLifetime = 2.5f;
 
@@ -126,17 +127,39 @@ public class PvpPlayerCombat : NetworkBehaviour
         NetworkVariableWritePermission.Server);
 
     private PlayerNetworkSync m_NetworkSync;
+    private PvpFullBodyController _fullBody;
+    private PvpWeaponRig _weaponRig;
+    private RifleGirlAppearance _appearance;
+    private CharacterController _characterController;
+    private OwnerNetworkTransform _ownerNetworkTransform;
     private Renderer[] m_Renderers;
     private bool[] m_RendererEnabledStates;
     private Collider[] m_Colliders;
     private bool[] m_ColliderEnabledStates;
     private Coroutine m_RespawnCoroutine;
+    private WaitForSeconds _cachedRespawnWait;
+    private float _cachedRespawnDelay = -1f;
     private bool m_IsPvpSession;
     private bool m_LastFallForward;
     private bool m_PredictedDeadVisual;
     private readonly List<PendingPredictedDamage> m_PendingDamages = new List<PendingPredictedDamage>(8);
     private AudioSource m_LocalHeadshotAudioSource;
     private LobbyState _subscribedLobby;
+
+    private void Awake()
+    {
+        CacheSiblingComponents();
+    }
+
+    private void CacheSiblingComponents()
+    {
+        TryGetComponent(out m_NetworkSync);
+        TryGetComponent(out _fullBody);
+        TryGetComponent(out _weaponRig);
+        TryGetComponent(out _characterController);
+        TryGetComponent(out _ownerNetworkTransform);
+        _appearance = GetComponentInChildren<RifleGirlAppearance>(true);
+    }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     private bool m_ValidationForceClientPrediction;
@@ -199,10 +222,11 @@ public class PvpPlayerCombat : NetworkBehaviour
             return;
         }
 
-        m_NetworkSync = GetComponent<PlayerNetworkSync>();
+        CacheSiblingComponents();
         EnsureHeadHitbox();
         CaptureVisualAndColliderStates();
         BindNetworkEvents(lobby);
+        LobbyManager.Instance?.RegisterPlayer(this);
 
         if (IsServer)
             InitializeServerSpawnState();
@@ -262,6 +286,7 @@ public class PvpPlayerCombat : NetworkBehaviour
     private void ReleaseRuntimeLifecycleState()
     {
         UnbindNetworkEvents();
+        LobbyManager.Instance?.UnregisterPlayer(this);
         m_PendingDamages.Clear();
         m_PredictedDeadVisual = false;
         if (m_RespawnCoroutine != null)
@@ -278,10 +303,8 @@ public class PvpPlayerCombat : NetworkBehaviour
         if (GetTotalPendingDamage() <= 0f)
         {
             m_PredictedDeadVisual = false;
-            var fullBody = GetComponent<PvpFullBodyController>();
-            if (fullBody != null) fullBody.SetDeadState(false, false);
-            var weaponRig = GetComponent<PvpWeaponRig>();
-            if (weaponRig != null) weaponRig.SetVisible(true);
+            if (_fullBody != null) _fullBody.SetDeadState(false, false);
+            if (_weaponRig != null) _weaponRig.SetVisible(true);
         }
     }
 
@@ -292,7 +315,7 @@ public class PvpPlayerCombat : NetworkBehaviour
         Vector3 requestedDirection,
         PlayerWeapon weapon)
     {
-        if (shooter == null || weapon == null || !shooter.IsServer || shooter.GetComponent<PvpLoadoutCombat>() != null)
+        if (shooter == null || weapon == null || !shooter.IsServer || shooter.TryGetComponent(out PvpLoadoutCombat _))
             return;
 
         LobbyManager lobbyManager = LobbyManager.Instance;
@@ -300,8 +323,7 @@ public class PvpPlayerCombat : NetworkBehaviour
         if (lobby == null || lobby.GameMode != LobbyGameMode.PVP || lobby.IsPvpMatchOver)
             return;
 
-        PvpPlayerCombat shooterCombat = shooter.GetComponent<PvpPlayerCombat>();
-        if (shooterCombat == null || shooterCombat.IsDead.Value)
+        if (!shooter.TryGetComponent(out PvpPlayerCombat shooterCombat) || shooterCombat.IsDead.Value)
             return;
 
         LobbyTeam shooterTeam = shooterCombat.Team;
@@ -329,9 +351,10 @@ public class PvpPlayerCombat : NetworkBehaviour
             out originSolidPoint,
             out originHeadHitbox);
 
-        RaycastHit[] hits = Physics.RaycastAll(
+        int hitCount = Physics.RaycastNonAlloc(
             safeOrigin,
             direction,
+            ServerShotHitBuffer,
             weapon.range,
             weapon.hitMask,
             QueryTriggerInteraction.Collide);
@@ -342,18 +365,18 @@ public class PvpPlayerCombat : NetworkBehaviour
         PvpHeadHitbox nearestHeadHitbox = originHeadHitbox;
         float nearestHeadDistance = originHeadHitbox != null ? 0f : weapon.range;
         Vector3 nearestHeadPoint = safeOrigin;
-        foreach (RaycastHit hit in hits)
+        for (int i = 0; i < hitCount; i++)
         {
+            RaycastHit hit = ServerShotHitBuffer[i];
             if (hit.collider == null)
                 continue;
             Transform hitTransform = hit.collider.transform;
             if (hitTransform == shooter.transform || hitTransform.IsChildOf(shooter.transform))
                 continue;
 
-            PvpHeadHitbox headHitbox = hit.collider.GetComponent<PvpHeadHitbox>();
             if (hit.collider.isTrigger)
             {
-                if (headHitbox != null && hit.distance < nearestHeadDistance)
+                if (hit.collider.TryGetComponent(out PvpHeadHitbox headHitbox) && hit.distance < nearestHeadDistance)
                 {
                     nearestHeadHitbox = headHitbox;
                     nearestHeadDistance = hit.distance;
@@ -370,9 +393,9 @@ public class PvpPlayerCombat : NetworkBehaviour
             }
         }
 
-        PvpPlayerCombat victim = nearestSolidCollider != null
-            ? nearestSolidCollider.GetComponentInParent<PvpPlayerCombat>()
-            : null;
+        PvpPlayerCombat victim = null;
+        if (nearestSolidCollider != null && !nearestSolidCollider.TryGetComponent(out victim))
+            victim = nearestSolidCollider.GetComponentInParent<PvpPlayerCombat>();
         bool isHeadshot = false;
         Vector3 hitPoint = nearestSolidCollider != null ? nearestSolidPoint : nearestHeadPoint;
 
@@ -382,7 +405,7 @@ public class PvpPlayerCombat : NetworkBehaviour
             Vector3 headHitPoint;
             isHeadshot = originHeadHitbox != null && originHeadHitbox.Owner == victim;
             if (!isHeadshot)
-                isHeadshot = TryGetHeadHitForVictim(hits, shooter.transform, victim, out headHitPoint);
+                isHeadshot = TryGetHeadHitForVictim(ServerShotHitBuffer, hitCount, shooter.transform, victim, out headHitPoint);
             else
                 headHitPoint = safeOrigin;
             if (isHeadshot)
@@ -446,10 +469,9 @@ public class PvpPlayerCombat : NetworkBehaviour
 
             Vector3 closestPoint = candidate.ClosestPoint(origin);
             float sqrDistance = (closestPoint - origin).sqrMagnitude;
-            PvpHeadHitbox candidateHeadHitbox = candidate.GetComponent<PvpHeadHitbox>();
             if (candidate.isTrigger)
             {
-                if (candidateHeadHitbox != null && sqrDistance < nearestHeadSqrDistance)
+                if (candidate.TryGetComponent(out PvpHeadHitbox candidateHeadHitbox) && sqrDistance < nearestHeadSqrDistance)
                 {
                     headHitbox = candidateHeadHitbox;
                     nearestHeadSqrDistance = sqrDistance;
@@ -468,6 +490,7 @@ public class PvpPlayerCombat : NetworkBehaviour
 
     private static bool TryGetHeadHitForVictim(
         RaycastHit[] hits,
+        int hitCount,
         Transform shooterTransform,
         PvpPlayerCombat victim,
         out Vector3 headHitPoint)
@@ -475,16 +498,17 @@ public class PvpPlayerCombat : NetworkBehaviour
         headHitPoint = default;
         float nearestDistance = float.MaxValue;
         bool found = false;
-        foreach (RaycastHit hit in hits)
+        for (int i = 0; i < hitCount; i++)
         {
+            RaycastHit hit = hits[i];
             if (hit.collider == null)
                 continue;
             Transform hitTransform = hit.collider.transform;
             if (hitTransform == shooterTransform || hitTransform.IsChildOf(shooterTransform))
                 continue;
 
-            PvpHeadHitbox headHitbox = hit.collider.GetComponent<PvpHeadHitbox>();
-            if (headHitbox != null && headHitbox.Owner == victim && hit.distance < nearestDistance)
+            if (hit.collider.TryGetComponent(out PvpHeadHitbox headHitbox) &&
+                headHitbox.Owner == victim && hit.distance < nearestDistance)
             {
                 nearestDistance = hit.distance;
                 headHitPoint = hit.point;
@@ -564,12 +588,10 @@ public class PvpPlayerCombat : NetworkBehaviour
             SpawnBloodImpact(hitPoint, shotDirection, isHeadshot);
 
         m_LastFallForward = shotDirection.sqrMagnitude > 0.0001f && Vector3.Dot(transform.forward, shotDirection) >= 0f;
-        if (!IsDead.Value && !m_PredictedDeadVisual && (!wasPredicted || EffectiveIsVictimOwner))
+        if (!IsDead.Value && !m_PredictedDeadVisual && (!wasPredicted || EffectiveIsVictimOwner) && _fullBody != null)
         {
             bool upperHit = isHeadshot || (hitPoint.y - transform.position.y) >= 0.9f;
-            var fullBody = GetComponent<PvpFullBodyController>();
-            if (fullBody != null)
-                fullBody.PlayHitReaction(upperHit, shotDirection);
+            _fullBody.PlayHitReaction(upperHit, shotDirection);
         }
 
         // 被爆头反馈只给受害玩家本人播放；血花仍由此 RPC 在所有客户端生成。
@@ -617,20 +639,16 @@ public class PvpPlayerCombat : NetworkBehaviour
             if (CurrentHealth.Value - GetTotalPendingDamage() <= 0.01f)
             {
                 m_PredictedDeadVisual = true;
-                var weaponRig = GetComponent<PvpWeaponRig>();
-                if (weaponRig != null) weaponRig.SetVisible(false);
-                var fullBody = GetComponent<PvpFullBodyController>();
-                if (fullBody != null) fullBody.SetDeadState(true, m_LastFallForward);
+                if (_weaponRig != null) _weaponRig.SetVisible(false);
+                if (_fullBody != null) _fullBody.SetDeadState(true, m_LastFallForward);
                 return;
             }
         }
 
-        if (!EffectiveIsVictimOwner)
+        if (!EffectiveIsVictimOwner && _fullBody != null)
         {
             bool upperHit = isHeadshot || (hitPoint.y - transform.position.y) >= 0.9f;
-            var fullBody = GetComponent<PvpFullBodyController>();
-            if (fullBody != null)
-                fullBody.PlayHitReaction(upperHit, shotDirection);
+            _fullBody.PlayHitReaction(upperHit, shotDirection);
         }
     }
 
@@ -646,21 +664,7 @@ public class PvpPlayerCombat : NetworkBehaviour
             Quaternion rotation = shotDirection.sqrMagnitude > 0.000001f
                 ? Quaternion.LookRotation(-shotDirection.normalized)
                 : Quaternion.identity;
-            GameObject bloodImpact = Instantiate(bloodPrefab, hitPoint, rotation);
-            if (!Mathf.Approximately(scale, 1f))
-                bloodImpact.transform.localScale *= scale;
-
-            ParticleSystem[] particleSystems = bloodImpact.GetComponentsInChildren<ParticleSystem>(true);
-            for (int i = 0; i < particleSystems.Length; i++)
-            {
-                ParticleSystem ps = particleSystems[i];
-                if (ps == null)
-                    continue;
-                ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
-                ps.Play(false);
-            }
-
-            Destroy(bloodImpact, Mathf.Max(0.1f, bloodImpactLifetime));
+            PvpImpactEffects.PlayPrefab(bloodPrefab, hitPoint, rotation, scale, Mathf.Max(0.1f, bloodImpactLifetime));
         }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         LastSpawnedBloodScale = scale;
@@ -691,13 +695,11 @@ public class PvpPlayerCombat : NetworkBehaviour
             return false;
 #endif
 
-        var fullBody = GetComponent<PvpFullBodyController>();
-        if (fullBody != null)
+        if (_fullBody != null)
         {
-            if (PvpFullBodyController.LocalPlayer != fullBody)
+            if (PvpFullBodyController.LocalPlayer != _fullBody)
                 return false;
-            var appearance = GetComponentInChildren<RifleGirlAppearance>(true);
-            return appearance == null || appearance.IsLocalFirstPerson || !IsDead.Value;
+            return _appearance == null || _appearance.IsLocalFirstPerson || !IsDead.Value;
         }
 
         if (PlayerController.instance != null && PlayerController.instance.enabled && m_NetworkSync != null)
@@ -754,10 +756,8 @@ public class PvpPlayerCombat : NetworkBehaviour
             if (m_PredictedDeadVisual && !IsDead.Value)
             {
                 m_PredictedDeadVisual = false;
-                var fullBody = GetComponent<PvpFullBodyController>();
-                if (fullBody != null) fullBody.SetDeadState(false, false);
-                var weaponRig = GetComponent<PvpWeaponRig>();
-                if (weaponRig != null) weaponRig.SetVisible(true);
+                if (_fullBody != null) _fullBody.SetDeadState(false, false);
+                if (_weaponRig != null) _weaponRig.SetVisible(true);
             }
             return;
         }
@@ -820,7 +820,12 @@ public class PvpPlayerCombat : NetworkBehaviour
 
     private IEnumerator RespawnAfterDelay()
     {
-        yield return new WaitForSeconds(respawnDelay);
+        if (_cachedRespawnWait == null || !Mathf.Approximately(_cachedRespawnDelay, respawnDelay))
+        {
+            _cachedRespawnDelay = respawnDelay;
+            _cachedRespawnWait = new WaitForSeconds(Mathf.Max(0f, respawnDelay));
+        }
+        yield return _cachedRespawnWait;
 
         LobbyManager lobbyManager = LobbyManager.Instance;
         LobbyState lobby = lobbyManager != null ? lobbyManager.CurrentLobby : null;
@@ -844,9 +849,8 @@ public class PvpPlayerCombat : NetworkBehaviour
             return;
 
         ApplySpawnTransform(position, rotation);
-        OwnerNetworkTransform networkTransform = GetComponent<OwnerNetworkTransform>();
-        if (networkTransform != null)
-            networkTransform.SetState(position, rotation, transform.localScale, false);
+        if (_ownerNetworkTransform != null)
+            _ownerNetworkTransform.SetState(position, rotation, transform.localScale, false);
         ForceSpawnTransformClientRpc(position, rotation);
     }
 
@@ -858,15 +862,13 @@ public class PvpPlayerCombat : NetworkBehaviour
 
     private void ApplySpawnTransform(Vector3 position, Quaternion rotation)
     {
-        CharacterController characterController = GetComponent<CharacterController>();
-        bool wasEnabled = characterController != null && characterController.enabled;
+        bool wasEnabled = _characterController != null && _characterController.enabled;
         if (wasEnabled)
-            characterController.enabled = false;
+            _characterController.enabled = false;
         transform.SetPositionAndRotation(position, rotation);
-        var fullBody = GetComponent<PvpFullBodyController>();
-        if (fullBody != null) fullBody.ResetView(rotation);
+        if (_fullBody != null) _fullBody.ResetView(rotation);
         if (wasEnabled)
-            characterController.enabled = true;
+            _characterController.enabled = true;
     }
 
     private void HandleDeadChanged(bool previousValue, bool newValue)
@@ -885,8 +887,7 @@ public class PvpPlayerCombat : NetworkBehaviour
 
     private void ApplyDeadState(bool dead)
     {
-        var fullBody = GetComponent<PvpFullBodyController>();
-        bool keepRenderersForDeathAnimation = fullBody != null;
+        bool keepRenderersForDeathAnimation = _fullBody != null;
 
         if (m_Renderers != null)
         {
@@ -908,8 +909,8 @@ public class PvpPlayerCombat : NetworkBehaviour
 
         if (dead && m_NetworkSync != null && m_NetworkSync.playerModel != null)
             m_NetworkSync.playerModel.externalMoveVelocity = Vector3.zero;
-        if (fullBody != null)
-            fullBody.SetDeadState(dead, m_LastFallForward);
+        if (_fullBody != null)
+            _fullBody.SetDeadState(dead, m_LastFallForward);
         HandleMatchStateChanged();
     }
 
@@ -918,10 +919,9 @@ public class PvpPlayerCombat : NetworkBehaviour
         if (!IsOwner)
             return;
 
-        var fullBody = GetComponent<PvpFullBodyController>();
-        if (fullBody != null)
+        if (_fullBody != null)
         {
-            fullBody.SetControlEnabled(controlEnabled);
+            _fullBody.SetControlEnabled(controlEnabled);
             return;
         }
 
