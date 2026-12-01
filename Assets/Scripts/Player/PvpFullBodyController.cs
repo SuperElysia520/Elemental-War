@@ -11,93 +11,93 @@ using FPS.Settings;
 [RequireComponent(typeof(Animator), typeof(CharacterController))]
 public sealed class PvpFullBodyController : NetworkBehaviour
 {
-    public float eyeHeight = 1.4553922f;
-    public float crouchEyeHeight = 0.94f;
-    public float crouchMoveEyeHeight = 1.15f;
-    public float eyeForwardOffset = 0.04f;
-    public float walkSpeed = 5f;
-    public float crouchSpeed = 3f;
-    public float sprintSpeed = 10f;
-    [Min(0.01f)] public float movementSmoothTime = 0.13f;
-    [Min(0.01f)] public float crouchSmoothTime = 0.13f;
-    [Range(0.5f, 0.95f)] public float crouchHeightRatio = 1.4f / 1.8f;
-    public float jumpSpeed = 6f;
-    public float gravity = -19.62f;
-    public float maxFallSpeed = 240f;
-    public bool preserveMomentum = true;
-    [Range(0f, 1f)] public float momentumLoss = 0.1f;
-    public bool slideDownSlopes = true;
-    public float slopeSlideSpeed = 1f;
-    public float stickToGroundForce = 4.905f;
-    public float leaveGroundForce = 2f;
-    public float sensitivity = 0.1f;
-    public float fieldOfView = 75f;
-    public float leanPositionOffset = 0.16f;
-    public float leanCameraRoll = 4f;
-    public float leanBodyAngle = 22f;
-    [Min(0.01f)] public float leanSmoothTime = 0.08f;
-    public float deathCameraDistance = 2.6f;
-    public float deathCameraHeight = 1.35f;
-    public float deathCameraShoulderOffset = 0.35f;
-    public Vector3 hipPosition = new Vector3(0.125f, -0.262f, 0.110f);
-    public float aimEyeRelief = 0.12f;
-    public Vector3 rightHandRotationOffset;
-    public Vector3 leftHandRotationOffset;
+    [SerializeField] [FormerlySerializedAs("eyeHeight")] private float _eyeHeight = 1.4553922f;
+    [SerializeField] [FormerlySerializedAs("crouchEyeHeight")] private float _crouchEyeHeight = 0.94f;
+    [SerializeField] [FormerlySerializedAs("crouchMoveEyeHeight")] private float _crouchMoveEyeHeight = 1.15f;
+    [SerializeField] [FormerlySerializedAs("eyeForwardOffset")] private float _eyeForwardOffset = 0.04f;
+    [SerializeField] [FormerlySerializedAs("walkSpeed")] private float _walkSpeed = 5f;
+    [SerializeField] [FormerlySerializedAs("crouchSpeed")] private float _crouchSpeed = 3f;
+    [SerializeField] [FormerlySerializedAs("sprintSpeed")] private float _sprintSpeed = 10f;
+    [SerializeField] [FormerlySerializedAs("movementSmoothTime")] [Min(0.01f)] private float _movementSmoothTime = 0.13f;
+    [SerializeField] [FormerlySerializedAs("crouchSmoothTime")] [Min(0.01f)] private float _crouchSmoothTime = 0.13f;
+    [SerializeField] [FormerlySerializedAs("crouchHeightRatio")] [Range(0.5f, 0.95f)] private float _crouchHeightRatio = 1.4f / 1.8f;
+    [SerializeField] [FormerlySerializedAs("jumpSpeed")] private float _jumpSpeed = 6f;
+    [SerializeField] [FormerlySerializedAs("gravity")] private float _gravity = -19.62f;
+    [SerializeField] [FormerlySerializedAs("maxFallSpeed")] private float _maxFallSpeed = 240f;
+    [SerializeField] [FormerlySerializedAs("preserveMomentum")] private bool _preserveMomentum = true;
+    [SerializeField] [FormerlySerializedAs("momentumLoss")] [Range(0f, 1f)] private float _momentumLoss = 0.1f;
+    [SerializeField] [FormerlySerializedAs("slideDownSlopes")] private bool _slideDownSlopes = true;
+    [SerializeField] [FormerlySerializedAs("slopeSlideSpeed")] private float _slopeSlideSpeed = 1f;
+    [SerializeField] [FormerlySerializedAs("stickToGroundForce")] private float _stickToGroundForce = 4.905f;
+    [SerializeField] [FormerlySerializedAs("leaveGroundForce")] private float _leaveGroundForce = 2f;
+    [SerializeField] [FormerlySerializedAs("sensitivity")] private float _sensitivity = 0.1f;
+    [SerializeField] [FormerlySerializedAs("fieldOfView")] private float _fieldOfView = 75f;
+    [SerializeField] [FormerlySerializedAs("leanPositionOffset")] private float _leanPositionOffset = 0.16f;
+    [SerializeField] [FormerlySerializedAs("leanCameraRoll")] private float _leanCameraRoll = 4f;
+    [SerializeField] [FormerlySerializedAs("leanBodyAngle")] private float _leanBodyAngle = 22f;
+    [SerializeField] [FormerlySerializedAs("leanSmoothTime")] [Min(0.01f)] private float _leanSmoothTime = 0.08f;
+    [SerializeField] [FormerlySerializedAs("deathCameraDistance")] private float _deathCameraDistance = 2.6f;
+    [SerializeField] [FormerlySerializedAs("deathCameraHeight")] private float _deathCameraHeight = 1.35f;
+    [SerializeField] [FormerlySerializedAs("deathCameraShoulderOffset")] private float _deathCameraShoulderOffset = 0.35f;
+    [SerializeField] [FormerlySerializedAs("hipPosition")] private Vector3 _hipPosition = new Vector3(0.125f, -0.262f, 0.110f);
+    [SerializeField] [FormerlySerializedAs("aimEyeRelief")] private float _aimEyeRelief = 0.12f;
+    [SerializeField] [FormerlySerializedAs("rightHandRotationOffset")] private Vector3 _rightHandRotationOffset;
+    [SerializeField] [FormerlySerializedAs("leftHandRotationOffset")] private Vector3 _leftHandRotationOffset;
 
-    public float EyeHeight => eyeHeight;
-    public float CrouchEyeHeight => crouchEyeHeight;
-    public float CrouchMoveEyeHeight => crouchMoveEyeHeight;
-    public float EyeForwardOffset => eyeForwardOffset;
-    public float WalkSpeed => walkSpeed;
-    public float CrouchSpeed => crouchSpeed;
-    public float SprintSpeed => sprintSpeed;
-    public float FieldOfView => fieldOfView;
-    public float LeanPositionOffset => leanPositionOffset;
-    public float LeanCameraRoll => leanCameraRoll;
-    public float LeanBodyAngle => leanBodyAngle;
-    public float DeathCameraDistance => deathCameraDistance;
-    public float DeathCameraHeight => deathCameraHeight;
-    public float DeathCameraShoulderOffset => deathCameraShoulderOffset;
-    public Vector3 HipPosition => hipPosition;
-    public float AimEyeRelief => aimEyeRelief;
-    public Vector3 RightHandRotationOffset => rightHandRotationOffset;
-    public Vector3 LeftHandRotationOffset => leftHandRotationOffset;
+    public float EyeHeight => _eyeHeight;
+    public float CrouchEyeHeight => _crouchEyeHeight;
+    public float CrouchMoveEyeHeight => _crouchMoveEyeHeight;
+    public float EyeForwardOffset => _eyeForwardOffset;
+    public float WalkSpeed => _walkSpeed;
+    public float CrouchSpeed => _crouchSpeed;
+    public float SprintSpeed => _sprintSpeed;
+    public float FieldOfView => _fieldOfView;
+    public float LeanPositionOffset => _leanPositionOffset;
+    public float LeanCameraRoll => _leanCameraRoll;
+    public float LeanBodyAngle => _leanBodyAngle;
+    public float DeathCameraDistance => _deathCameraDistance;
+    public float DeathCameraHeight => _deathCameraHeight;
+    public float DeathCameraShoulderOffset => _deathCameraShoulderOffset;
+    public Vector3 HipPosition => _hipPosition;
+    public float AimEyeRelief => _aimEyeRelief;
+    public Vector3 RightHandRotationOffset => _rightHandRotationOffset;
+    public Vector3 LeftHandRotationOffset => _leftHandRotationOffset;
 
 #if UNITY_EDITOR
     /// <summary>供编辑器角色预制体构建器一次性写入眼高、移动与双手握姿校准参数。</summary>
     public void ConfigurePrefabDefaults(float standingEye, float crouchEye, float crouchMoveEye, Vector3 leftHandEuler, Vector3 rightHandEuler)
     {
-        eyeHeight = standingEye;
-        crouchEyeHeight = crouchEye;
-        crouchMoveEyeHeight = crouchMoveEye;
-        eyeForwardOffset = 0.04f;
-        walkSpeed = 5f;
-        crouchSpeed = 3f;
-        sprintSpeed = 10f;
-        movementSmoothTime = 0.13f;
-        crouchSmoothTime = 0.13f;
-        crouchHeightRatio = 1.4f / 1.8f;
-        jumpSpeed = 6f;
-        gravity = -19.62f;
-        maxFallSpeed = 240f;
-        preserveMomentum = true;
-        momentumLoss = 0.1f;
-        slideDownSlopes = true;
-        slopeSlideSpeed = 1f;
-        stickToGroundForce = 4.905f;
-        leaveGroundForce = 2f;
-        fieldOfView = 75f;
-        leanPositionOffset = 0.16f;
-        leanCameraRoll = 4f;
-        leanBodyAngle = 22f;
-        leanSmoothTime = 0.08f;
-        deathCameraDistance = 2.6f;
-        deathCameraHeight = 1.35f;
-        deathCameraShoulderOffset = 0.35f;
-        hipPosition = new Vector3(0.125f, -0.262f, 0.110f);
-        aimEyeRelief = 0.12f;
-        leftHandRotationOffset = leftHandEuler;
-        rightHandRotationOffset = rightHandEuler;
+        _eyeHeight = standingEye;
+        _crouchEyeHeight = crouchEye;
+        _crouchMoveEyeHeight = crouchMoveEye;
+        _eyeForwardOffset = 0.04f;
+        _walkSpeed = 5f;
+        _crouchSpeed = 3f;
+        _sprintSpeed = 10f;
+        _movementSmoothTime = 0.13f;
+        _crouchSmoothTime = 0.13f;
+        _crouchHeightRatio = 1.4f / 1.8f;
+        _jumpSpeed = 6f;
+        _gravity = -19.62f;
+        _maxFallSpeed = 240f;
+        _preserveMomentum = true;
+        _momentumLoss = 0.1f;
+        _slideDownSlopes = true;
+        _slopeSlideSpeed = 1f;
+        _stickToGroundForce = 4.905f;
+        _leaveGroundForce = 2f;
+        _fieldOfView = 75f;
+        _leanPositionOffset = 0.16f;
+        _leanCameraRoll = 4f;
+        _leanBodyAngle = 22f;
+        _leanSmoothTime = 0.08f;
+        _deathCameraDistance = 2.6f;
+        _deathCameraHeight = 1.35f;
+        _deathCameraShoulderOffset = 0.35f;
+        _hipPosition = new Vector3(0.125f, -0.262f, 0.110f);
+        _aimEyeRelief = 0.12f;
+        _leftHandRotationOffset = leftHandEuler;
+        _rightHandRotationOffset = rightHandEuler;
     }
 #endif
 
@@ -231,23 +231,23 @@ public sealed class PvpFullBodyController : NetworkBehaviour
     {
         get
         {
-            float activeCrouchEye = Mathf.Lerp(crouchEyeHeight, crouchMoveEyeHeight, crouchMoveBlend);
-            return Mathf.Lerp(eyeHeight, activeCrouchEye, crouch != null ? crouch.CrouchFraction : 0f);
+            float activeCrouchEye = Mathf.Lerp(_crouchEyeHeight, _crouchMoveEyeHeight, crouchMoveBlend);
+            return Mathf.Lerp(_eyeHeight, activeCrouchEye, crouch != null ? crouch.CrouchFraction : 0f);
         }
     }
-    public Vector3 BaseEyePosition => transform.position + Vector3.up * BaseEyeHeight + transform.forward * eyeForwardOffset;
+    public Vector3 BaseEyePosition => transform.position + Vector3.up * BaseEyeHeight + transform.forward * _eyeForwardOffset;
     public Vector3 EyePosition
     {
         get
         {
             float lean = EffectiveLean;
-            return BaseEyePosition + transform.right * (lean * leanPositionOffset) + Vector3.up * (-Mathf.Abs(lean) * 0.03f);
+            return BaseEyePosition + transform.right * (lean * _leanPositionOffset) + Vector3.up * (-Mathf.Abs(lean) * 0.03f);
         }
     }
     public Quaternion AimRotation => Quaternion.Euler(
         EffectiveIsOwner ? pitch - viewRecoil.y : remotePitch,
         transform.eulerAngles.y + (EffectiveIsOwner ? viewRecoil.x : remoteYawRecoil),
-        -EffectiveLean * leanCameraRoll);
+        -EffectiveLean * _leanCameraRoll);
     public float AimFraction => ads;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -275,7 +275,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
         animator = GetComponent<Animator>();
         controller = GetComponent<CharacterController>();
         defaultStepOffset = controller.stepOffset;
-        crouch = new SettingsCrouch(controller, controller.height * crouchHeightRatio, crouchSmoothTime);
+        crouch = new SettingsCrouch(controller, controller.height * _crouchHeightRatio, _crouchSmoothTime);
         rig = GetComponent<PvpWeaponRig>();
         combat = GetComponent<PvpLoadoutCombat>();
         appearance = GetComponentInChildren<RifleGirlAppearance>(true);
@@ -345,7 +345,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
                 originalBrainEnabled = cameraBrain != null && cameraBrain.enabled;
                 if (cameraBrain != null) cameraBrain.enabled = false;
                 viewCamera.nearClipPlane = 0.035f;
-                viewCamera.fieldOfView = fieldOfView;
+                viewCamera.fieldOfView = _fieldOfView;
             }
             var old = PlayerController.instance;
             if (old != null) old.UseFullBodyCharacter(GetComponent<PlayerModel>());
@@ -556,8 +556,8 @@ public sealed class PvpFullBodyController : NetworkBehaviour
             var settings = GameSettingsService.Current;
             look = active ? input.Player.Look.ReadValue<Vector2>() : Vector2.zero;
             move = active ? Vector2.ClampMagnitude(input.Player.Move.ReadValue<Vector2>(), 1f) : Vector2.zero;
-            float fovScale = viewCamera != null ? Mathf.Clamp(viewCamera.fieldOfView / Mathf.Max(1f, fieldOfView), 0.15f, 1f) : 1f;
-            float configuredSensitivity = sensitivity * settings.sens * Mathf.Lerp(1f, settings.ads, ads);
+            float fovScale = viewCamera != null ? Mathf.Clamp(viewCamera.fieldOfView / Mathf.Max(1f, _fieldOfView), 0.15f, 1f) : 1f;
+            float configuredSensitivity = _sensitivity * settings.sens * Mathf.Lerp(1f, settings.ads, ads);
             yaw += look.x * configuredSensitivity * fovScale;
             pitch = Mathf.Clamp(pitch - look.y * configuredSensitivity * fovScale, -80f, 80f);
             transform.rotation = Quaternion.Euler(0, yaw, 0);
@@ -594,10 +594,10 @@ public sealed class PvpFullBodyController : NetworkBehaviour
                 onSlope = slopeAngle > 0.5f;
                 onMaxedSlope = slopeAngle >= controller.slopeLimit;
             }
-            if (slideDownSlopes && onMaxedSlope)
+            if (_slideDownSlopes && onMaxedSlope)
             {
                 Vector3 downSlope = Vector3.ProjectOnPlane(Vector3.down, groundNormal);
-                if (downSlope.sqrMagnitude > 0.0001f) slideVelocity += downSlope.normalized * (slopeSlideSpeed * dt);
+                if (downSlope.sqrMagnitude > 0.0001f) slideVelocity += downSlope.normalized * (_slopeSlideSpeed * dt);
             }
             else slideVelocity = Vector3.zero;
 
@@ -605,17 +605,17 @@ public sealed class PvpFullBodyController : NetworkBehaviour
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!controlsEnabled && Mathf.Abs(validationLean) > 0.01f) targetLean = validationLean * ComputeLeanClearance(validationLean > 0f ? 1 : -1);
 #endif
-            leanAmount = Mathf.SmoothDamp(leanAmount, targetLean, ref leanVelocity, leanSmoothTime, Mathf.Infinity, dt);
+            leanAmount = Mathf.SmoothDamp(leanAmount, targetLean, ref leanVelocity, _leanSmoothTime, Mathf.Infinity, dt);
             if (Mathf.Abs(leanAmount) < 0.0005f && desiredLeanDir == 0) leanAmount = 0f;
 
             bool jumped = false;
             if (grounded)
             {
-                verticalSpeed = -stickToGroundForce;
+                verticalSpeed = -_stickToGroundForce;
                 jumped = active && controller.enabled && input.Player.IsJumping.WasPressedThisFrame();
                 if (jumped)
                 {
-                    verticalSpeed = jumpSpeed;
+                    verticalSpeed = _jumpSpeed;
                     TriggerJumpProcedural();
                     if (movementAudioSettings != null)
                         PlayMovementOneShot(movementAudioSettings.jumpSound, movementAudioSettings.jumpVolume, 1.02f);
@@ -623,22 +623,22 @@ public sealed class PvpFullBodyController : NetworkBehaviour
             }
             else
             {
-                if (wasGrounded) verticalSpeed = -leaveGroundForce;
-                if (Mathf.Abs(verticalSpeed) * 3.5f < maxFallSpeed)
-                    verticalSpeed += gravity * dt;
+                if (wasGrounded) verticalSpeed = -_leaveGroundForce;
+                if (Mathf.Abs(verticalSpeed) * 3.5f < _maxFallSpeed)
+                    verticalSpeed += _gravity * dt;
             }
 
             var definition = rig.ActiveDefinition;
-            float speed = onMaxedSlope ? 0f : (sprinting ? sprintSpeed : crouch.IsCrouching ? crouchSpeed : walkSpeed);
+            float speed = onMaxedSlope ? 0f : (sprinting ? _sprintSpeed : crouch.IsCrouching ? _crouchSpeed : _walkSpeed);
             if (definition != null) speed *= aiming ? definition.aimMovementMultiplier : (wantsFire ? definition.fireMovementMultiplier : 1f);
             Vector3 forwardAxis = onSlope ? Vector3.ProjectOnPlane(transform.forward, groundNormal).normalized : transform.forward;
             Vector3 rightAxis = onSlope ? Vector3.ProjectOnPlane(transform.right, groundNormal).normalized : transform.right;
             Vector3 rawInput = forwardAxis * move.y + rightAxis * move.x;
             if (rawInput.sqrMagnitude > 0.0001f) rawInput = rawInput.normalized * (speed * move.magnitude);
-            Vector3 reducedVelocity = preserveMomentum ? velocity * (1f - momentumLoss) : rawInput;
+            Vector3 reducedVelocity = _preserveMomentum ? velocity * (1f - _momentumLoss) : rawInput;
             if (grounded) targetVelocity = rawInput;
-            velocity = slideVelocity + Vector3.SmoothDamp(velocity, grounded ? targetVelocity : reducedVelocity, ref movementSmoothing, movementSmoothTime, Mathf.Infinity, dt);
-            Vector3 horizontalVel = Vector3.ClampMagnitude(new Vector3(velocity.x, 0f, velocity.z), sprintSpeed);
+            velocity = slideVelocity + Vector3.SmoothDamp(velocity, grounded ? targetVelocity : reducedVelocity, ref movementSmoothing, _movementSmoothTime, Mathf.Infinity, dt);
+            Vector3 horizontalVel = Vector3.ClampMagnitude(new Vector3(velocity.x, 0f, velocity.z), _sprintSpeed);
             velocity.x = horizontalVel.x;
             velocity.z = horizontalVel.z;
 
@@ -664,7 +664,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
                 }
                 motionWasGrounded = grounded;
                 UpdateMovementAudio(dt);
-                if (grounded && verticalSpeed < 0f) verticalSpeed = -stickToGroundForce;
+                if (grounded && verticalSpeed < 0f) verticalSpeed = -_stickToGroundForce;
             }
             else ResetMovementAudio();
 
@@ -716,8 +716,8 @@ public sealed class PvpFullBodyController : NetworkBehaviour
         AnimateBody(dt);
         float presentSpeed = EffectiveIsOwner
             ? new Vector2(velocity.x, velocity.z).magnitude
-            : move.magnitude * (sprinting ? sprintSpeed : crouch.IsCrouching ? crouchSpeed : walkSpeed);
-        rig.TickPresentation(dt, ads, look * sensitivity, presentSpeed, sprinting, grounded, EffectiveLean, crouch != null ? crouch.CrouchFraction : 0f);
+            : move.magnitude * (sprinting ? _sprintSpeed : crouch.IsCrouching ? _crouchSpeed : _walkSpeed);
+        rig.TickPresentation(dt, ads, look * _sensitivity, presentSpeed, sprinting, grounded, EffectiveLean, crouch != null ? crouch.CrouchFraction : 0f);
         rig.TickLaser(IsLaserEnabled && !isDead, transform);
         if (crosshair != null) crosshair.SetActive(ads < 0.7f && originalCrosshairActive);
         if (crosshairPoint != null) crosshairPoint.SetActive(ads < 0.7f && originalCrosshairPointActive);
@@ -767,12 +767,12 @@ public sealed class PvpFullBodyController : NetworkBehaviour
 
     private float ComputeLeanClearance(int direction)
     {
-        if (direction == 0 || leanPositionOffset <= 0.001f) return 0f;
+        if (direction == 0 || _leanPositionOffset <= 0.001f) return 0f;
         Vector3 origin = BaseEyePosition;
         Vector3 dir = transform.right * Mathf.Sign(direction);
         const float radius = 0.18f;
         const float buffer = 0.08f;
-        float maxDist = leanPositionOffset + buffer;
+        float maxDist = _leanPositionOffset + buffer;
         int count = Physics.SphereCastNonAlloc(origin, radius, dir, probeHits, maxDist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         float nearest = maxDist;
         for (int i = 0; i < count; i++)
@@ -781,7 +781,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
             if (col == null || col.transform == transform || col.transform.IsChildOf(transform)) continue;
             if (probeHits[i].distance < nearest) nearest = probeHits[i].distance;
         }
-        return Mathf.Clamp01((nearest - buffer) / leanPositionOffset);
+        return Mathf.Clamp01((nearest - buffer) / _leanPositionOffset);
     }
 
     private byte EncodePoseState()
@@ -915,9 +915,9 @@ public sealed class PvpFullBodyController : NetworkBehaviour
             remoteMoveIntentStartTime = Time.unscaledTime;
         remoteHadMoveIntent = hasNetIntent;
 
-        float refSpeed = sprinting ? sprintSpeed
-            : remoteCrouching ? crouchSpeed
-            : walkSpeed;
+        float refSpeed = sprinting ? _sprintSpeed
+            : remoteCrouching ? _crouchSpeed
+            : _walkSpeed;
         var def = rig != null ? rig.ActiveDefinition : null;
         if (def != null && aiming) refSpeed *= Mathf.Max(0.2f, def.aimMovementMultiplier);
         refSpeed = Mathf.Max(0.5f, refSpeed);
@@ -930,7 +930,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
         if (obsMove.sqrMagnitude > 0.015f)
         {
             move = hasNetIntent ? Vector2.Lerp(obsMove, netMove, 0.35f) : obsMove;
-            if (!remoteCrouching && !aiming && obsSpeed > walkSpeed * 1.35f)
+            if (!remoteCrouching && !aiming && obsSpeed > _walkSpeed * 1.35f)
                 sprinting = true;
         }
         else if (hasNetIntent && Time.unscaledTime - remoteMoveIntentStartTime <= 0.12f)
@@ -1110,8 +1110,8 @@ public sealed class PvpFullBodyController : NetworkBehaviour
     {
         if (Mathf.Abs(lean) > 0.001f)
         {
-            ApplyBoneTilt(HumanBodyBones.Spine, -lean * leanBodyAngle * 0.45f);
-            ApplyBoneTilt(HumanBodyBones.Chest, -lean * leanBodyAngle * 0.55f);
+            ApplyBoneTilt(HumanBodyBones.Spine, -lean * _leanBodyAngle * 0.45f);
+            ApplyBoneTilt(HumanBodyBones.Chest, -lean * _leanBodyAngle * 0.55f);
         }
         if (!EffectiveIsOwner && remoteHitFlinchAngles.sqrMagnitude > 0.01f)
         {
@@ -1170,13 +1170,13 @@ public sealed class PvpFullBodyController : NetworkBehaviour
 
         Quaternion rotation = AimRotation;
         float pitchUpFactor = Mathf.InverseLerp(-18f, -65f, EffectiveIsOwner ? pitch - viewRecoil.y : remotePitch);
-        Vector3 effectiveHip = hipPosition + new Vector3(0.06f, -0.11f, 0.11f) * (pitchUpFactor * (1f - ads));
+        Vector3 effectiveHip = _hipPosition + new Vector3(0.06f, -0.11f, 0.11f) * (pitchUpFactor * (1f - ads));
         if (!EffectiveIsOwner)
             effectiveHip += remoteHitMountOffset;
         mount.SetPositionAndRotation(EyePosition + rotation * effectiveHip, rotation);
         if (rig.Sight != null && ads > 0f)
         {
-            Vector3 desiredSight = EyePosition + rotation * new Vector3(0, 0, Mathf.Max(aimEyeRelief, rig.SightEyeRelief));
+            Vector3 desiredSight = EyePosition + rotation * new Vector3(0, 0, Mathf.Max(_aimEyeRelief, rig.SightEyeRelief));
             // Align the neutral sight including deterministic ADS leveling and lean cant around proceduralPivot, while still preserving recoil kick and sway.
             var model = rig.ActiveModel;
             Vector3 pivot = model.proceduralPivot;
@@ -1193,7 +1193,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
         animator.SetIKPositionWeight(AvatarIKGoal.RightHand, 1f);
         animator.SetIKRotationWeight(AvatarIKGoal.RightHand, 1f);
         animator.SetIKPosition(AvatarIKGoal.RightHand, rig.RightGrip.position);
-        animator.SetIKRotation(AvatarIKGoal.RightHand, rig.RightGrip.rotation * Quaternion.Euler(rightHandRotationOffset));
+        animator.SetIKRotation(AvatarIKGoal.RightHand, rig.RightGrip.rotation * Quaternion.Euler(_rightHandRotationOffset));
         if (rig.LeftGrip != null)
         {
             animator.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, 0.85f);
@@ -1201,7 +1201,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
             animator.SetIKPositionWeight(AvatarIKGoal.LeftHand, 1f);
             animator.SetIKRotationWeight(AvatarIKGoal.LeftHand, 1f);
             animator.SetIKPosition(AvatarIKGoal.LeftHand, rig.LeftGrip.position);
-            animator.SetIKRotation(AvatarIKGoal.LeftHand, rig.LeftGrip.rotation * Quaternion.Euler(leftHandRotationOffset));
+            animator.SetIKRotation(AvatarIKGoal.LeftHand, rig.LeftGrip.rotation * Quaternion.Euler(_leftHandRotationOffset));
         }
         else
         {
@@ -1252,7 +1252,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
             EyePosition + motionPos,
             AimRotation * Quaternion.Euler(shake + breathRot + motionRot + hitCameraFlinch));
         var sight = rig.ActiveDefinition != null ? rig.ActiveDefinition.GetSight(rig.ActiveSightId) : null;
-        float target = Mathf.Lerp(fieldOfView, sight != null ? sight.fieldOfView : 55f, ads);
+        float target = Mathf.Lerp(_fieldOfView, sight != null ? sight.fieldOfView : 55f, ads);
         viewCamera.fieldOfView = Mathf.SmoothDamp(viewCamera.fieldOfView, target, ref cameraFovVelocity, 0.12f);
     }
 
@@ -1262,7 +1262,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
         Vector3 pivot = hips != null ? hips.position : transform.position + Vector3.up * 0.6f;
         pivot.y = Mathf.Max(pivot.y, transform.position.y + 0.35f) + 0.25f;
         Quaternion flatYaw = Quaternion.Euler(0f, yaw, 0f);
-        Vector3 desiredOffset = flatYaw * new Vector3(deathCameraShoulderOffset, deathCameraHeight, -deathCameraDistance);
+        Vector3 desiredOffset = flatYaw * new Vector3(_deathCameraShoulderOffset, _deathCameraHeight, -_deathCameraDistance);
         float maxDist = desiredOffset.magnitude;
         Vector3 dir = maxDist > 0.001f ? desiredOffset / maxDist : -transform.forward;
         const float radius = 0.2f;
@@ -1280,7 +1280,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
         viewCamera.transform.position = camPos;
         Vector3 lookDir = pivot - camPos;
         if (lookDir.sqrMagnitude > 0.0001f) viewCamera.transform.rotation = Quaternion.LookRotation(lookDir.normalized, Vector3.up);
-        viewCamera.fieldOfView = Mathf.SmoothDamp(viewCamera.fieldOfView, fieldOfView, ref cameraFovVelocity, 0.15f);
+        viewCamera.fieldOfView = Mathf.SmoothDamp(viewCamera.fieldOfView, _fieldOfView, ref cameraFovVelocity, 0.15f);
     }
 
     private void CacheActionClipLengths()

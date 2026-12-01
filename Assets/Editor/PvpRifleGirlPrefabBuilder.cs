@@ -132,8 +132,8 @@ public static class PvpRifleGirlPrefabBuilder
             driver.animator = animator;
             driver.leftGrip = model.leftGrip;
             driver.rightGrip = model.rightGrip;
-            driver.leftRotationOffset = Quaternion.Euler(body.leftHandRotationOffset);
-            driver.rightRotationOffset = Quaternion.Euler(body.rightHandRotationOffset);
+            driver.leftRotationOffset = Quaternion.Euler(body.LeftHandRotationOffset);
+            driver.rightRotationOffset = Quaternion.Euler(body.RightHandRotationOffset);
             driver.applyGoals = true;
             driver.applyElbowHints = true;
             Vector3 weaponPivot = model.proceduralPivot;
@@ -141,14 +141,14 @@ public static class PvpRifleGirlPrefabBuilder
             // 1. Standing FOV 75 hipfire first-person (16:9 aspect) - Red Dot 1 & Iron Sight
             animator.Rebind();
             animator.Play("Base Layer.Idle", 0, 0.1f);
-            driver.eye = Vector3.up * body.eyeHeight + Vector3.forward * body.eyeForwardOffset;
+            driver.eye = Vector3.up * body.EyeHeight + Vector3.forward * body.EyeForwardOffset;
             driver.aimRotation = Quaternion.identity;
             driver.leanAmount = 0f;
             Quaternion neutralRot = Quaternion.Euler(model.neutralEuler);
-            weapon.transform.SetPositionAndRotation(driver.eye + body.hipPosition + model.neutralPosition + weaponPivot - neutralRot * weaponPivot, neutralRot);
+            weapon.transform.SetPositionAndRotation(driver.eye + body.HipPosition + model.neutralPosition + weaponPivot - neutralRot * weaponPivot, neutralRot);
             animator.Update(0f);
             appearance.SetLocalFirstPerson(true);
-            preview.camera.fieldOfView = body.fieldOfView;
+            preview.camera.fieldOfView = body.FieldOfView;
             preview.camera.transform.SetPositionAndRotation(driver.eye, Quaternion.identity);
             RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-stand-fov75.png"));
 
@@ -161,7 +161,7 @@ public static class PvpRifleGirlPrefabBuilder
             animator.Play("Base Layer.Move", 0, 0.25f);
             Vector3 moveBob = new Vector3(definition.motion.walkPosition.x * 5f, definition.motion.walkPosition.y * 10f, 0f);
             Quaternion moveRot = neutralRot * Quaternion.Euler(definition.motion.walkRotation.x * 10f, 0f, definition.motion.walkRotation.z * 5f);
-            weapon.transform.SetPositionAndRotation(driver.eye + body.hipPosition + model.neutralPosition + moveBob + weaponPivot - moveRot * weaponPivot, moveRot);
+            weapon.transform.SetPositionAndRotation(driver.eye + body.HipPosition + model.neutralPosition + moveBob + weaponPivot - moveRot * weaponPivot, moveRot);
             animator.Update(0f);
             RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-move-iron-fov75.png"));
             foreach (PvpSightModel sight in model.sights) if (sight.visual != null) sight.visual.SetActive(sight.sightId == 1);
@@ -170,7 +170,7 @@ public static class PvpRifleGirlPrefabBuilder
             animator.SetFloat("MoveBlend", 1f);
             animator.Play("Base Layer.Move", 0, 0.25f);
             Quaternion sprintRot = neutralRot * Quaternion.Euler(definition.motion.sprintRotation);
-            weapon.transform.SetPositionAndRotation(driver.eye + body.hipPosition + model.neutralPosition + definition.motion.sprintPosition + weaponPivot - sprintRot * weaponPivot, sprintRot);
+            weapon.transform.SetPositionAndRotation(driver.eye + body.HipPosition + model.neutralPosition + definition.motion.sprintPosition + weaponPivot - sprintRot * weaponPivot, sprintRot);
             animator.Update(0f);
             RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-sprint.png"));
             foreach (PvpSightModel sight in model.sights) if (sight.visual != null) sight.visual.SetActive(sight.sightId == 0);
@@ -180,14 +180,14 @@ public static class PvpRifleGirlPrefabBuilder
             // 3. Right lean first-person + third-person observer (verifying spine bend + camera roll)
             animator.Play("Base Layer.Idle", 0, 0.1f);
             driver.leanAmount = 1f;
-            driver.leanBodyAngle = body.leanBodyAngle;
-            Vector3 leanEye = Vector3.up * (body.eyeHeight - 0.03f) + Vector3.forward * body.eyeForwardOffset + Vector3.right * body.leanPositionOffset;
-            Quaternion leanAim = Quaternion.Euler(0f, 0f, -body.leanCameraRoll);
+            driver.leanBodyAngle = body.LeanBodyAngle;
+            Vector3 leanEye = Vector3.up * (body.EyeHeight - 0.03f) + Vector3.forward * body.EyeForwardOffset + Vector3.right * body.LeanPositionOffset;
+            Quaternion leanAim = Quaternion.Euler(0f, 0f, -body.LeanCameraRoll);
             Quaternion leanLocalRot = neutralRot * Quaternion.Euler(0f, 0f, -definition.motion.leanHipRoll);
             Quaternion leanWeaponRot = leanAim * leanLocalRot;
             driver.eye = leanEye;
             driver.aimRotation = leanAim;
-            weapon.transform.SetPositionAndRotation(leanEye + leanAim * (body.hipPosition + model.neutralPosition + definition.motion.leanHipPositionRight + weaponPivot - leanLocalRot * weaponPivot), leanWeaponRot);
+            weapon.transform.SetPositionAndRotation(leanEye + leanAim * (body.HipPosition + model.neutralPosition + definition.motion.leanHipPositionRight + weaponPivot - leanLocalRot * weaponPivot), leanWeaponRot);
             animator.Update(0f);
             preview.camera.transform.SetPositionAndRotation(leanEye, leanAim);
             RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-lean-right.png"));
@@ -201,12 +201,12 @@ public static class PvpRifleGirlPrefabBuilder
             driver.leanAmount = 0f;
             driver.aimRotation = Quaternion.identity;
             animator.Play("Base Layer.CrouchIdle", 0, 0.1f);
-            driver.eye = Vector3.up * body.crouchEyeHeight + Vector3.forward * body.eyeForwardOffset;
+            driver.eye = Vector3.up * body.CrouchEyeHeight + Vector3.forward * body.EyeForwardOffset;
             Quaternion crouchRot = neutralRot * Quaternion.Euler(definition.motion.crouchRotation);
-            weapon.transform.SetPositionAndRotation(driver.eye + body.hipPosition + model.neutralPosition + definition.motion.crouchPosition + weaponPivot - crouchRot * weaponPivot, crouchRot);
+            weapon.transform.SetPositionAndRotation(driver.eye + body.HipPosition + model.neutralPosition + definition.motion.crouchPosition + weaponPivot - crouchRot * weaponPivot, crouchRot);
             animator.Update(0f);
             appearance.SetLocalFirstPerson(true);
-            preview.camera.fieldOfView = body.fieldOfView;
+            preview.camera.fieldOfView = body.FieldOfView;
             preview.camera.transform.SetPositionAndRotation(driver.eye, Quaternion.identity);
             RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "fp-crouch.png"));
             appearance.SetLocalFirstPerson(false);
@@ -223,8 +223,8 @@ public static class PvpRifleGirlPrefabBuilder
             Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
             Vector3 pivot = hips != null ? hips.position : new Vector3(0f, 0.5f, 0f);
             pivot.y = Mathf.Max(pivot.y, 0.35f) + 0.25f;
-            preview.camera.fieldOfView = body.fieldOfView;
-            preview.camera.transform.position = pivot + new Vector3(body.deathCameraShoulderOffset, body.deathCameraHeight, -body.deathCameraDistance);
+            preview.camera.fieldOfView = body.FieldOfView;
+            preview.camera.transform.position = pivot + new Vector3(body.DeathCameraShoulderOffset, body.DeathCameraHeight, -body.DeathCameraDistance);
             preview.camera.transform.LookAt(pivot);
             RenderFrozenSkinsWide(preview, root, Path.Combine(dir, "tp-death-back.png"));
         }
@@ -292,38 +292,13 @@ public static class PvpRifleGirlPrefabBuilder
             root.AddComponent<PvpCharacterProfile>();
             root.AddComponent<PvpWeaponRig>();
             PvpFullBodyController body = root.AddComponent<PvpFullBodyController>();
-            body.eyeHeight = MeasureIdleEyeHeight();
-            body.crouchEyeHeight = MeasureCrouchEyeHeight();
-            body.crouchMoveEyeHeight = MeasureCrouchMoveEyeHeight();
-            body.eyeForwardOffset = 0.04f;
-            body.walkSpeed = 5f;
-            body.crouchSpeed = 3f;
-            body.sprintSpeed = 10f;
-            body.movementSmoothTime = 0.13f;
-            body.crouchSmoothTime = 0.13f;
-            body.crouchHeightRatio = 1.4f / 1.8f;
-            body.jumpSpeed = 6f;
-            body.gravity = -19.62f;
-            body.maxFallSpeed = 240f;
-            body.preserveMomentum = true;
-            body.momentumLoss = 0.1f;
-            body.slideDownSlopes = true;
-            body.slopeSlideSpeed = 1f;
-            body.stickToGroundForce = 4.905f;
-            body.leaveGroundForce = 2f;
-            body.fieldOfView = 75f;
-            body.leanPositionOffset = 0.16f;
-            body.leanCameraRoll = 4f;
-            body.leanBodyAngle = 22f;
-            body.leanSmoothTime = 0.08f;
-            body.deathCameraDistance = 2.6f;
-            body.deathCameraHeight = 1.35f;
-            body.deathCameraShoulderOffset = 0.35f;
-            body.hipPosition = new Vector3(0.125f, -0.262f, 0.110f);
-            body.aimEyeRelief = 0.12f;
             MeasureHandFrameCorrections(out Quaternion leftHandOffset, out Quaternion rightHandOffset);
-            body.leftHandRotationOffset = leftHandOffset.eulerAngles;
-            body.rightHandRotationOffset = rightHandOffset.eulerAngles;
+            body.ConfigurePrefabDefaults(
+                MeasureIdleEyeHeight(),
+                MeasureCrouchEyeHeight(),
+                MeasureCrouchMoveEyeHeight(),
+                leftHandOffset.eulerAngles,
+                rightHandOffset.eulerAngles);
             root.AddComponent<PvpLoadoutCombat>();
             CopyHitFeedback(oldPrefab.GetComponent<PvpPlayerCombat>(), root.AddComponent<PvpPlayerCombat>());
             root.GetComponent<RifleGirlAppearance>().Apply(CharacterAppearanceData.Default);
@@ -500,9 +475,9 @@ public static class PvpRifleGirlPrefabBuilder
         Require(model != null && model.animator == animator && model.cc == capsule, "PlayerModel references are incomplete.");
         Require(capsule != null && capsule.height > capsule.radius * 2f,
             "Player capsule is invalid.");
-        Require(body.eyeHeight > 1f && body.eyeHeight < capsule.height, "Eye position does not fit the body capsule.");
-        Require(body.crouchEyeHeight > 0.65f && body.crouchEyeHeight < body.eyeHeight, "Crouch eye height must lie below standing eye height.");
-        Require(Mathf.Approximately(body.fieldOfView, 75f) && Mathf.Approximately(body.crouchSpeed, 3f) && Mathf.Approximately(body.sprintSpeed, 10f),
+        Require(body.EyeHeight > 1f && body.EyeHeight < capsule.height, "Eye position does not fit the body capsule.");
+        Require(body.CrouchEyeHeight > 0.65f && body.CrouchEyeHeight < body.EyeHeight, "Crouch eye height must lie below standing eye height.");
+        Require(Mathf.Approximately(body.FieldOfView, 75f) && Mathf.Approximately(body.CrouchSpeed, 3f) && Mathf.Approximately(body.SprintSpeed, 10f),
             "Demo movement and camera baseline values must be configured on the PVP body.");
         Require(model.weapon != null && model.weapon.transform.IsChildOf(root.transform) && !model.weapon.gameObject.activeSelf,
             "An inactive legacy weapon data proxy is required.");
@@ -516,7 +491,7 @@ public static class PvpRifleGirlPrefabBuilder
         return new ValidationResult
         {
             animatorCount = animators.Length, skeletonBoneCount = bones.Count, skinnedRendererCount = skins.Length,
-            capsuleHeight = capsule.height, capsuleRadius = capsule.radius, eyeHeight = body.eyeHeight,
+            capsuleHeight = capsule.height, capsuleRadius = capsule.radius, eyeHeight = body.EyeHeight,
             networkBehaviourOrder = order,
         };
     }
@@ -674,7 +649,7 @@ public static class PvpRifleGirlPrefabBuilder
         Transform rightShoulder = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
         float leftLength = ArmLength(animator, true), rightLength = ArmLength(animator, false);
         PvpFullBodyController body = root.GetComponent<PvpFullBodyController>();
-        Vector3 eye = root.transform.position + Vector3.up * body.eyeHeight + Vector3.forward * body.eyeForwardOffset;
+        Vector3 eye = root.transform.position + Vector3.up * body.EyeHeight + Vector3.forward * body.EyeForwardOffset;
         var samples = new List<ReachSample>();
         foreach (string name in new[] { "AssaultRifle", "Pistol", "Sniper" })
         {
@@ -684,10 +659,10 @@ public static class PvpRifleGirlPrefabBuilder
             Quaternion neutralRotation = Quaternion.Euler(model.neutralEuler);
             Vector3 leftLocal = model.transform.InverseTransformPoint(model.leftGrip.position);
             Vector3 rightLocal = model.transform.InverseTransformPoint(model.rightGrip.position);
-            Vector3 hipOrigin = eye + body.hipPosition + model.neutralPosition + pivot - neutralRotation * pivot;
+            Vector3 hipOrigin = eye + body.HipPosition + model.neutralPosition + pivot - neutralRotation * pivot;
             samples.Add(MeasureReach(name, "Hip", -1, hipOrigin + neutralRotation * leftLocal, hipOrigin + neutralRotation * rightLocal, leftShoulder.position, rightShoulder.position, leftLength, rightLength));
             Quaternion sprintRot = neutralRotation * Quaternion.Euler(definition.motion.sprintRotation);
-            Vector3 sprintOrigin = eye + body.hipPosition + model.neutralPosition + definition.motion.sprintPosition + pivot - sprintRot * pivot;
+            Vector3 sprintOrigin = eye + body.HipPosition + model.neutralPosition + definition.motion.sprintPosition + pivot - sprintRot * pivot;
             Vector3 sprintLeft = sprintOrigin + sprintRot * leftLocal;
             Vector3 sprintRight = sprintOrigin + sprintRot * rightLocal;
             samples.Add(MeasureReach(name, "Sprint", -1, sprintLeft, sprintRight, leftShoulder.position, rightShoulder.position, leftLength, rightLength));
@@ -695,7 +670,7 @@ public static class PvpRifleGirlPrefabBuilder
             {
                 Quaternion adsRotation = Quaternion.Euler(model.neutralEuler + model.aimEuler);
                 Vector3 sightPoint = adsRotation * model.transform.InverseTransformPoint(sight.aimPoint.position);
-                float eyeRelief = Mathf.Max(body.aimEyeRelief, sight.eyeRelief);
+                float eyeRelief = Mathf.Max(body.AimEyeRelief, sight.eyeRelief);
                 Vector3 ads = eye + Vector3.forward * eyeRelief - sightPoint;
                 Vector3 adsLeft = ads + adsRotation * leftLocal;
                 Vector3 adsRight = ads + adsRotation * rightLocal;
@@ -707,7 +682,7 @@ public static class PvpRifleGirlPrefabBuilder
         }
         animator.Play("Base Layer.CrouchIdle", 0, 0.1f);
         animator.Update(0f);
-        Vector3 crouchEye = root.transform.position + Vector3.up * body.crouchEyeHeight + Vector3.forward * body.eyeForwardOffset;
+        Vector3 crouchEye = root.transform.position + Vector3.up * body.CrouchEyeHeight + Vector3.forward * body.EyeForwardOffset;
         Transform crouchLeftShoulder = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
         Transform crouchRightShoulder = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
         foreach (string name in new[] { "AssaultRifle", "Pistol", "Sniper" })
@@ -718,10 +693,10 @@ public static class PvpRifleGirlPrefabBuilder
             Quaternion crouchRotation = Quaternion.Euler(model.neutralEuler) * Quaternion.Euler(definition.motion.crouchRotation);
             Vector3 leftLocal = model.transform.InverseTransformPoint(model.leftGrip.position);
             Vector3 rightLocal = model.transform.InverseTransformPoint(model.rightGrip.position);
-            Vector3 crouchOrigin = crouchEye + body.hipPosition + model.neutralPosition + definition.motion.crouchPosition + pivot - crouchRotation * pivot;
+            Vector3 crouchOrigin = crouchEye + body.HipPosition + model.neutralPosition + definition.motion.crouchPosition + pivot - crouchRotation * pivot;
             samples.Add(MeasureReach(name, "CrouchHip", -1, crouchOrigin + crouchRotation * leftLocal, crouchOrigin + crouchRotation * rightLocal, crouchLeftShoulder.position, crouchRightShoulder.position, leftLength, rightLength));
         }
-        var report = new ReachReport { hipPosition = body.hipPosition, aimEyeRelief = body.aimEyeRelief,
+        var report = new ReachReport { hipPosition = body.HipPosition, aimEyeRelief = body.AimEyeRelief,
             leftArmLength = leftLength, rightArmLength = rightLength, samples = samples.ToArray() };
         Directory.CreateDirectory(OutputDirectory);
         File.WriteAllText(Path.Combine(OutputDirectory, "hand-reach-validation.json"), JsonUtility.ToJson(report, true));
