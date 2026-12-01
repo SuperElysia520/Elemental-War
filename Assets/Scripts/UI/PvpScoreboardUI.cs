@@ -1,199 +1,238 @@
+using System;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-/// <summary>
-/// 绑定 GamePVP 场景中用户制作的 RecordPanel；不创建任何计分板 UI。
-/// 按住 Tab 显示，松开隐藏。
-/// </summary>
-[DisallowMultipleComponent]
-public class PvpScoreboardUI : MonoBehaviour
+internal sealed class ScoreboardRowCache
 {
-    private sealed class PlayerRow
+    public GameObject Root;
+    public Text PlayerName;
+    public Text Kills;
+    public Text Deaths;
+    public Text HeadshotRate;
+    public string CachedName;
+    public int CachedKills = int.MinValue;
+    public int CachedDeaths = int.MinValue;
+    public int CachedHeadshotPercent = int.MinValue;
+
+    public bool IsValid => Root != null && PlayerName != null && Kills != null &&
+                           Deaths != null && HeadshotRate != null;
+
+    public void Apply(PvpPlayerCombat player)
     {
-        public GameObject Root;
-        public Text PlayerName;
-        public Text Kills;
-        public Text Deaths;
-        public Text HeadshotRate;
+        string displayName = string.IsNullOrWhiteSpace(player.DisplayName) ? "玩家" : player.DisplayName;
+        if (CachedName != displayName) { CachedName = displayName; PlayerName.text = displayName; }
 
-        public bool IsValid => Root != null && PlayerName != null && Kills != null &&
-                               Deaths != null && HeadshotRate != null;
-    }
+        int kills = player.Kills.Value;
+        if (CachedKills != kills) { CachedKills = kills; Kills.text = kills.ToString(); }
 
-    private sealed class TeamSection
-    {
-        public readonly List<PlayerRow> Rows = new List<PlayerRow>(LobbyState.PvpTeamCapacity);
-        public bool IsValid => Rows.Count == LobbyState.PvpTeamCapacity;
-    }
+        int deaths = player.Deaths.Value;
+        if (CachedDeaths != deaths) { CachedDeaths = deaths; Deaths.text = deaths.ToString(); }
 
-    private readonly List<PvpPlayerCombat> m_OwnTeamPlayers =
-        new List<PvpPlayerCombat>(LobbyState.PvpTeamCapacity);
-    private readonly List<PvpPlayerCombat> m_EnemyTeamPlayers =
-        new List<PvpPlayerCombat>(LobbyState.PvpTeamCapacity);
-
-    private CanvasGroup m_CanvasGroup;
-    private TeamSection m_OwnTeamSection;
-    private TeamSection m_EnemyTeamSection;
-    private bool m_IsVisible;
-
-    public static void AttachTo(GameObject recordPanel)
-    {
-        if (recordPanel == null)
+        int headshotPercent = Mathf.RoundToInt(player.HeadshotRate);
+        if (CachedHeadshotPercent != headshotPercent)
         {
-            Debug.LogError("[PVP 计分板] GamePVP 场景中没有找到 RecordPanel");
-            return;
+            CachedHeadshotPercent = headshotPercent;
+            HeadshotRate.text = headshotPercent.ToString();
         }
-
-        if (recordPanel.GetComponent<PvpScoreboardUI>() == null)
-            recordPanel.AddComponent<PvpScoreboardUI>();
     }
+}
 
-    private void Awake()
+internal sealed class ScoreboardTeamSection
+{
+    public readonly List<ScoreboardRowCache> Rows = new List<ScoreboardRowCache>(LobbyState.PvpTeamCapacity);
+    public bool IsValid => Rows.Count == LobbyState.PvpTeamCapacity;
+
+    public static ScoreboardTeamSection Bind(Transform root, string sectionName)
     {
-        m_CanvasGroup = GetComponent<CanvasGroup>();
-        if (m_CanvasGroup == null)
-            m_CanvasGroup = gameObject.AddComponent<CanvasGroup>();
-
-        m_OwnTeamSection = BindTeamSection("BlueTeam");
-        m_EnemyTeamSection = BindTeamSection("RedTeam");
-        if (!m_OwnTeamSection.IsValid || !m_EnemyTeamSection.IsValid)
-        {
-            Debug.LogError(
-                "[PVP 计分板] RecordPanel 层级不完整。需要 MyTeam/MyTeam (1) -> List -> " +
-                "5 个 Member，每个 Member 下包含 name、kill、die、headshot 普通 Text");
-            enabled = false;
-        }
-
-        SetVisible(false);
-        HideAllRows(m_OwnTeamSection);
-        HideAllRows(m_EnemyTeamSection);
-    }
-
-    private void Update()
-    {
-        bool shouldShow = Input.GetKey(KeyCode.Tab);
-        if (shouldShow != m_IsVisible)
-            SetVisible(shouldShow);
-
-        if (m_IsVisible)
-            RefreshRows();
-    }
-
-    private TeamSection BindTeamSection(string sectionName)
-    {
-        var section = new TeamSection();
-        Transform list = transform.Find(sectionName + "/List");
-        if (list == null)
-            return section;
+        var section = new ScoreboardTeamSection();
+        Transform list = root.Find(sectionName + "/List");
+        if (list == null) return section;
 
         int rowCount = Mathf.Min(list.childCount, LobbyState.PvpTeamCapacity);
         for (int i = 0; i < rowCount; i++)
         {
             Transform rowTransform = list.GetChild(i);
-            var row = new PlayerRow
+            var row = new ScoreboardRowCache
             {
                 Root = rowTransform.gameObject,
-                PlayerName = GetRowText(rowTransform, "name"),
-                Kills = GetRowText(rowTransform, "kill"),
-                Deaths = GetRowText(rowTransform, "die"),
-                HeadshotRate = GetRowText(rowTransform, "headshot"),
+                PlayerName = FindText(rowTransform, "name"),
+                Kills = FindText(rowTransform, "kill"),
+                Deaths = FindText(rowTransform, "die"),
+                HeadshotRate = FindText(rowTransform, "headshot"),
             };
-            if (row.IsValid)
-                section.Rows.Add(row);
+            if (row.IsValid) section.Rows.Add(row);
         }
         return section;
     }
 
-    private static Text GetRowText(Transform row, string childName)
+    public void Fill(List<PvpPlayerCombat> players)
+    {
+        for (int i = 0; i < Rows.Count; i++)
+        {
+            ScoreboardRowCache row = Rows[i];
+            bool hasPlayer = i < players.Count;
+            if (row.Root.activeSelf != hasPlayer) row.Root.SetActive(hasPlayer);
+            if (hasPlayer) row.Apply(players[i]);
+        }
+    }
+
+    public void HideAll()
+    {
+        for (int i = 0; i < Rows.Count; i++)
+        {
+            if (Rows[i].Root.activeSelf) Rows[i].Root.SetActive(false);
+        }
+    }
+
+    private static Text FindText(Transform row, string childName)
     {
         Transform child = row.Find(childName);
-        return child != null ? child.GetComponent<Text>() : null;
+        return child != null && child.TryGetComponent(out Text text) ? text : null;
+    }
+}
+
+/// <summary>绑定 GamePVP 场景中的 RecordPanel；按住 Tab 显示实时战绩，松开隐藏。</summary>
+[DisallowMultipleComponent]
+public class PvpScoreboardUI : MonoBehaviour
+{
+    private const float RefreshIntervalSeconds = 0.2f;
+    private static readonly Comparison<PvpPlayerCombat> PlayerComparison = ComparePlayers;
+
+    private readonly List<PvpPlayerCombat> _ownTeamPlayers =
+        new List<PvpPlayerCombat>(LobbyState.PvpTeamCapacity);
+    private readonly List<PvpPlayerCombat> _enemyTeamPlayers =
+        new List<PvpPlayerCombat>(LobbyState.PvpTeamCapacity);
+
+    private PvpPlayerRegistry _playerRegistry;
+    private CanvasGroup _canvasGroup;
+    private ScoreboardTeamSection _ownTeamSection;
+    private ScoreboardTeamSection _enemyTeamSection;
+    private bool _isVisible;
+    private float _nextRefreshTime;
+
+    /// <summary>向场景中的计分板根节点挂载组件并注入玩家注册表，由对局场景加载入口调用。</summary>
+    public static PvpScoreboardUI AttachTo(GameObject recordPanel, PvpPlayerRegistry playerRegistry = null)
+    {
+        if (recordPanel == null)
+        {
+            Debug.LogError("[PVP 计分板] GamePVP 场景中没有找到 RecordPanel");
+            return null;
+        }
+
+        if (!recordPanel.TryGetComponent(out PvpScoreboardUI scoreboard))
+            scoreboard = recordPanel.AddComponent<PvpScoreboardUI>();
+
+        PvpPlayerRegistry resolvedRegistry = playerRegistry ??
+            (LobbyManager.Instance != null ? LobbyManager.Instance.Players : null);
+        scoreboard.Bind(resolvedRegistry);
+        return scoreboard;
+    }
+
+    /// <summary>显式绑定对局玩家注册表，由组合根在挂载计分板时调用。</summary>
+    public void Bind(PvpPlayerRegistry playerRegistry) => _playerRegistry = playerRegistry;
+
+    private void Awake()
+    {
+        if (!TryGetComponent(out _canvasGroup))
+            _canvasGroup = gameObject.AddComponent<CanvasGroup>();
+
+        _ownTeamSection = ScoreboardTeamSection.Bind(transform, "BlueTeam");
+        _enemyTeamSection = ScoreboardTeamSection.Bind(transform, "RedTeam");
+        if (!_ownTeamSection.IsValid || !_enemyTeamSection.IsValid)
+        {
+            Debug.LogError(
+                "[PVP 计分板] RecordPanel 层级不完整。需要 BlueTeam/RedTeam -> List -> " +
+                "5 个 Member，每个 Member 下包含 name、kill、die、headshot 普通 Text");
+            enabled = false;
+            return;
+        }
+
+        SetVisible(false);
+        _ownTeamSection.HideAll();
+        _enemyTeamSection.HideAll();
+    }
+
+    private void OnDisable()
+    {
+        _isVisible = false;
+        if (_canvasGroup != null) _canvasGroup.alpha = 0f;
+        _ownTeamPlayers.Clear();
+        _enemyTeamPlayers.Clear();
+    }
+
+    private void Update()
+    {
+        bool shouldShow = Keyboard.current != null && Keyboard.current.tabKey.isPressed;
+        if (shouldShow != _isVisible)
+            SetVisible(shouldShow);
+
+        if (_isVisible && Time.unscaledTime >= _nextRefreshTime)
+        {
+            _nextRefreshTime = Time.unscaledTime + RefreshIntervalSeconds;
+            RefreshRows();
+        }
     }
 
     private void SetVisible(bool visible)
     {
-        m_IsVisible = visible;
-        m_CanvasGroup.alpha = visible ? 1f : 0f;
-        m_CanvasGroup.interactable = false;
-        m_CanvasGroup.blocksRaycasts = false;
+        _isVisible = visible;
+        _canvasGroup.alpha = visible ? 1f : 0f;
+        _canvasGroup.interactable = false;
+        _canvasGroup.blocksRaycasts = false;
+        if (!visible) return;
 
-        if (visible)
-            RefreshRows();
+        _nextRefreshTime = Time.unscaledTime + RefreshIntervalSeconds;
+        RefreshRows();
     }
 
     private void RefreshRows()
     {
-        PvpPlayerCombat[] players = FindObjectsOfType<PvpPlayerCombat>();
-        PvpPlayerCombat localPlayer = null;
-        for (int i = 0; i < players.Length; i++)
+        if (_playerRegistry == null)
         {
-            if (players[i] != null && players[i].IsSpawned && players[i].IsOwner)
-            {
-                localPlayer = players[i];
-                break;
-            }
-        }
-
-        if (localPlayer == null ||
-            (localPlayer.Team != LobbyTeam.Red && localPlayer.Team != LobbyTeam.Blue))
-        {
-            HideAllRows(m_OwnTeamSection);
-            HideAllRows(m_EnemyTeamSection);
+            _ownTeamSection?.HideAll();
+            _enemyTeamSection?.HideAll();
             return;
         }
 
-        m_OwnTeamPlayers.Clear();
-        m_EnemyTeamPlayers.Clear();
-        for (int i = 0; i < players.Length; i++)
+        _playerRegistry.SyncWithNetwork(NetworkManager.Singleton);
+        if (!_playerRegistry.TryGetLocalPlayer(out PvpPlayerCombat localPlayer) ||
+            (localPlayer.Team != LobbyTeam.Red && localPlayer.Team != LobbyTeam.Blue))
         {
-            PvpPlayerCombat player = players[i];
-            if (player == null || !player.IsSpawned)
-                continue;
-
-            if (player.Team == localPlayer.Team)
-                m_OwnTeamPlayers.Add(player);
-            else if (player.Team == LobbyTeam.Red || player.Team == LobbyTeam.Blue)
-                m_EnemyTeamPlayers.Add(player);
+            _ownTeamSection.HideAll();
+            _enemyTeamSection.HideAll();
+            return;
         }
 
-        m_OwnTeamPlayers.Sort(ComparePlayers);
-        m_EnemyTeamPlayers.Sort(ComparePlayers);
-        FillSection(m_OwnTeamSection, m_OwnTeamPlayers);
-        FillSection(m_EnemyTeamSection, m_EnemyTeamPlayers);
+        PartitionTeams(localPlayer.Team);
+        _ownTeamPlayers.Sort(PlayerComparison);
+        _enemyTeamPlayers.Sort(PlayerComparison);
+        _ownTeamSection.Fill(_ownTeamPlayers);
+        _enemyTeamSection.Fill(_enemyTeamPlayers);
+    }
+
+    private void PartitionTeams(LobbyTeam localTeam)
+    {
+        _ownTeamPlayers.Clear();
+        _enemyTeamPlayers.Clear();
+        IReadOnlyList<PvpPlayerCombat> allPlayers = _playerRegistry.Players;
+        for (int i = 0; i < allPlayers.Count; i++)
+        {
+            PvpPlayerCombat player = allPlayers[i];
+            if (player == null || !player.IsSpawned) continue;
+
+            if (player.Team == localTeam)
+                _ownTeamPlayers.Add(player);
+            else if (player.Team == LobbyTeam.Red || player.Team == LobbyTeam.Blue)
+                _enemyTeamPlayers.Add(player);
+        }
     }
 
     private static int ComparePlayers(PvpPlayerCombat left, PvpPlayerCombat right)
     {
         int killComparison = right.Kills.Value.CompareTo(left.Kills.Value);
-        return killComparison != 0
-            ? killComparison
-            : left.TeamNumber.CompareTo(right.TeamNumber);
-    }
-
-    private static void FillSection(TeamSection section, List<PvpPlayerCombat> players)
-    {
-        for (int i = 0; i < section.Rows.Count; i++)
-        {
-            PlayerRow row = section.Rows[i];
-            bool hasPlayer = i < players.Count;
-            row.Root.SetActive(hasPlayer);
-            if (!hasPlayer)
-                continue;
-
-            PvpPlayerCombat player = players[i];
-            row.PlayerName.text = string.IsNullOrWhiteSpace(player.DisplayName) ? "玩家" : player.DisplayName;
-            row.Kills.text = player.Kills.Value.ToString();
-            row.Deaths.text = player.Deaths.Value.ToString();
-            row.HeadshotRate.text = Mathf.RoundToInt(player.HeadshotRate).ToString();
-        }
-    }
-
-    private static void HideAllRows(TeamSection section)
-    {
-        if (section == null)
-            return;
-        for (int i = 0; i < section.Rows.Count; i++)
-            section.Rows[i].Root.SetActive(false);
+        return killComparison != 0 ? killComparison : left.TeamNumber.CompareTo(right.TeamNumber);
     }
 }

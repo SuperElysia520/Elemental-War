@@ -118,7 +118,9 @@ public class LobbyManager : MonoBehaviour
     public int DedicatedPvpRoomCount => GetDedicatedServerRoomCount();
 
     public event Action OnLobbyChanged;
+    public PvpPlayerRegistry Players => _players;
     public string ConnectionStatus { get; private set; } = "";
+    private readonly PvpPlayerRegistry _players = new PvpPlayerRegistry();
     private bool m_RequestingTicket;
     private bool m_IsConnecting;
     private bool m_IsReturningToLobby;
@@ -686,6 +688,7 @@ public class LobbyManager : MonoBehaviour
         }
 
         ReturnPvpClientToLobbyIfNeeded("leave-request");
+        _players.Clear();
         ResetLocalConnectionState("");
         if (networkManager != null && networkManager.IsListening)
             networkManager.Shutdown();
@@ -1987,6 +1990,7 @@ public class LobbyManager : MonoBehaviour
             characterProfile.ConfigureBeforeSpawn(savedProfile);
 
         networkObject.SpawnAsPlayerObject(clientId);
+        _players.Register(pvpCombat);
         pvpCombat.PlaceAtSpawnServer(position, rotation);
         Debug.Log("[PVP] 玩家生成完成 client=" + clientId + ", team=" + assignedTeam +
                   ", character=" + prefabIndex + ", position=" + position);
@@ -2122,6 +2126,7 @@ public class LobbyManager : MonoBehaviour
             return;
         if (scene.name == GameFlowScenes.MultiplayerLobby)
         {
+            _players.Clear();
             m_PvpDisconnectedDuringLoad = false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -2139,8 +2144,48 @@ public class LobbyManager : MonoBehaviour
         if (scene.name != GameFlowScenes.PvpMatch || CurrentLobby == null || CurrentLobby.GameMode != LobbyGameMode.PVP)
             return;
 
-        PvpGameHudUI.AttachTo(GameObject.Find("GamePanel"));
-        PvpScoreboardUI.AttachTo(GameObject.Find("RecordPanel"));
+        PvpGameHudUI.AttachTo(FindSceneObjectByName(scene, "GamePanel"));
+        PvpScoreboardUI.AttachTo(FindSceneObjectByName(scene, "RecordPanel"), _players);
+    }
+
+    /// <summary>向对局玩家注册表登记已生成的 PVP 玩家实例，由玩家生成或网络出生回调调用。</summary>
+    public void RegisterPlayer(PvpPlayerCombat player)
+    {
+        _players.Register(player);
+    }
+
+    /// <summary>从对局玩家注册表移除反生成的 PVP 玩家实例，由网络反生成回调调用。</summary>
+    public void UnregisterPlayer(PvpPlayerCombat player)
+    {
+        _players.Unregister(player);
+    }
+
+    private static GameObject FindSceneObjectByName(Scene scene, string targetName)
+    {
+        if (!scene.IsValid() || !scene.isLoaded)
+            return GameObject.Find(targetName);
+        GameObject[] roots = scene.GetRootGameObjects();
+        for (int i = 0; i < roots.Length; i++)
+        {
+            Transform found = FindTransformRecursive(roots[i].transform, targetName);
+            if (found != null)
+                return found.gameObject;
+        }
+        return null;
+    }
+
+    private static Transform FindTransformRecursive(Transform current, string targetName)
+    {
+        if (current.name == targetName)
+            return current;
+        int childCount = current.childCount;
+        for (int i = 0; i < childCount; i++)
+        {
+            Transform found = FindTransformRecursive(current.GetChild(i), targetName);
+            if (found != null)
+                return found;
+        }
+        return null;
     }
 
     private void OnClientNetworkSceneEvent(SceneEvent sceneEvent)
