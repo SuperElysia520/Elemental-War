@@ -1,22 +1,32 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace FPS.UI
 {
+    /// <summary>大厅服装衣柜视图：渲染八大部位穿搭卡片、配色抽屉与全身/第一人称预览切换。</summary>
     public sealed class WardrobeView : LobbyPageView
     {
-        [Serializable] public struct Card
+        [Serializable]
+        public struct Card
         {
             public Button button;
             public RawImage icon;
             public TMP_Text name, badge;
             public Image border;
         }
-        [Serializable] public struct ItemImages { public Texture2D[] items; }
+
+        [Serializable]
+        public struct ItemImages { public Texture2D[] items; }
+
+        public static readonly Color Ink = new Color32(21, 46, 88, 255);
+        public static readonly Color Blue = new Color32(31, 103, 210, 255);
+        public static readonly Color Paper = new Color32(241, 247, 255, 255);
+        public static readonly Color Yellow = new Color32(255, 220, 60, 255);
+
         public Button[] slots, colors;
-        private Transform[] slotMarkers;
         public Card[] cards;
         public ItemImages[] thumbnails;
         public Texture2D paletteAtlas;
@@ -25,117 +35,242 @@ namespace FPS.UI
         public Button save, undo, detail, closeDetail, remove, fullBody, firstPerson;
         public GameObject details;
         public WardrobePreview preview;
+
         public ClothingSlot SelectedSlot { get; private set; } = ClothingSlot.Jacket;
-        private CharacterAppearanceData current, saved;
-        private bool editable;
         public event Action<CharacterAppearanceData> Changed;
         public event Action UndoRequested;
-        public static readonly Color Ink=new Color32(21,46,88,255), Blue=new Color32(31,103,210,255),
-            Paper=new Color32(241,247,255,255), Yellow=new Color32(255,220,60,255);
+
+        private Transform[] _slotMarkers;
+        private TMP_Text[] _slotLabels, _colorLabels;
+        private RawImage[] _colorSwatches;
+        private GameObject[] _cardBadgeRoots;
+        private Image[] _cardBadgeBackgrounds;
+        private TMP_Text _fullBodyLabel, _firstPersonLabel;
+        private UnityAction[] _slotListeners, _cardListeners, _colorListeners;
+        private CharacterAppearanceData _current, _saved;
+        private bool _editable, _listenersRegistered;
+
         protected override void Awake()
         {
             base.Awake();
-            slotMarkers=new Transform[slots.Length];
-            for(int i=0;i<slots.Length;i++) slotMarkers[i]=slots[i].transform.Find("Selected");
-            for(int i=0;i<slots.Length;i++) { var index=(ClothingSlot)i; slots[i].onClick.AddListener(()=>SelectSlot(index)); }
-            for(int i=0;i<cards.Length;i++) { int index=i; cards[i].button.onClick.AddListener(()=>Pick(index+(WardrobeItems.Optional(SelectedSlot)?1:0))); }
-            for(int i=0;i<colors.Length;i++) { int index=i; colors[i].onClick.AddListener(()=>Recolor(index)); }
-            detail.onClick.AddListener(()=>{ details.SetActive(true); Paint(); });
-            closeDetail.onClick.AddListener(()=>details.SetActive(false));
-            remove.onClick.AddListener(()=>Pick(0)); undo.onClick.AddListener(()=>UndoRequested?.Invoke());
-            fullBody.onClick.AddListener(()=>Mode(false)); firstPerson.onClick.AddListener(()=>Mode(true));
+            CacheChildNodes();
+            _slotListeners = new UnityAction[slots.Length];
+            for (int i = 0; i < slots.Length; i++) { var slot = (ClothingSlot)i; _slotListeners[i] = () => SelectSlot(slot); }
+            _cardListeners = new UnityAction[cards.Length];
+            for (int i = 0; i < cards.Length; i++) { int index = i; _cardListeners[i] = () => Pick(index + (WardrobeItems.Optional(SelectedSlot) ? 1 : 0)); }
+            _colorListeners = new UnityAction[colors.Length];
+            for (int i = 0; i < colors.Length; i++) { int index = i; _colorListeners[i] = () => Recolor(index); }
         }
-        private void OnEnable() { SelectedSlot=ClothingSlot.Jacket; if(details) details.SetActive(false); }
-        public bool CloseDetails()
-        { if (!details.activeSelf) return false; details.SetActive(false); return true; }
-        public void RenderDraft(CustomizationModel draft,PlayerProfileData profile,GameObject station,string message,bool allow,bool blocked)
+
+        private void CacheChildNodes()
         {
-            current=draft.Appearance; saved=profile!=null?profile.appearance:CharacterAppearanceData.Default;
-            editable=allow && !blocked; SetInputEnabled(!blocked);
-            feedback.text=message; save.interactable=editable && draft.IsDirty;
-            undo.interactable=editable && draft.IsDirty;
-            preview.Bind(station); preview.Apply(current); Paint();
+            _slotMarkers = new Transform[slots.Length];
+            _slotLabels = new TMP_Text[slots.Length];
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i] == null) continue;
+                _slotMarkers[i] = slots[i].transform.Find("Selected");
+                _slotLabels[i] = slots[i].GetComponentInChildren<TMP_Text>(true);
+            }
+            _cardBadgeRoots = new GameObject[cards.Length];
+            _cardBadgeBackgrounds = new Image[cards.Length];
+            for (int i = 0; i < cards.Length; i++)
+            {
+                if (cards[i].badge == null || cards[i].badge.transform.parent == null) continue;
+                Transform badgeParent = cards[i].badge.transform.parent;
+                _cardBadgeRoots[i] = badgeParent.gameObject;
+                badgeParent.TryGetComponent(out _cardBadgeBackgrounds[i]);
+            }
+            _colorLabels = new TMP_Text[colors.Length];
+            _colorSwatches = new RawImage[colors.Length];
+            for (int i = 0; i < colors.Length; i++)
+            {
+                if (colors[i] == null) continue;
+                _colorLabels[i] = colors[i].GetComponentInChildren<TMP_Text>(true);
+                _colorSwatches[i] = colors[i].GetComponentInChildren<RawImage>(true);
+            }
+            if (fullBody != null) _fullBodyLabel = fullBody.GetComponentInChildren<TMP_Text>(true);
+            if (firstPerson != null) _firstPersonLabel = firstPerson.GetComponentInChildren<TMP_Text>(true);
         }
-        public void SelectSlot(ClothingSlot value)
-        { SelectedSlot=value; details.SetActive(false); Paint(); }
-        public void Mode(bool first)
-        { preview.SetMode(first); Paint(); }
+
+        private void OnEnable()
+        {
+            RegisterListeners();
+            SelectedSlot = ClothingSlot.Jacket;
+            if (details != null) details.SetActive(false);
+        }
+
+        private void OnDisable() => UnregisterListeners();
+
+        private void RegisterListeners()
+        {
+            if (_listenersRegistered) return;
+            _listenersRegistered = true;
+            for (int i = 0; i < slots.Length && i < _slotListeners.Length; i++) if (slots[i] != null) slots[i].onClick.AddListener(_slotListeners[i]);
+            for (int i = 0; i < cards.Length && i < _cardListeners.Length; i++) if (cards[i].button != null) cards[i].button.onClick.AddListener(_cardListeners[i]);
+            for (int i = 0; i < colors.Length && i < _colorListeners.Length; i++) if (colors[i] != null) colors[i].onClick.AddListener(_colorListeners[i]);
+            if (detail != null) detail.onClick.AddListener(HandleOpenDetails);
+            if (closeDetail != null) closeDetail.onClick.AddListener(HandleCloseDetails);
+            if (remove != null) remove.onClick.AddListener(HandleRemoveItem);
+            if (undo != null) undo.onClick.AddListener(HandleUndoClicked);
+            if (fullBody != null) fullBody.onClick.AddListener(HandleFullBodyMode);
+            if (firstPerson != null) firstPerson.onClick.AddListener(HandleFirstPersonMode);
+        }
+
+        private void UnregisterListeners()
+        {
+            if (!_listenersRegistered) return;
+            _listenersRegistered = false;
+            for (int i = 0; i < slots.Length && i < _slotListeners.Length; i++) if (slots[i] != null) slots[i].onClick.RemoveListener(_slotListeners[i]);
+            for (int i = 0; i < cards.Length && i < _cardListeners.Length; i++) if (cards[i].button != null) cards[i].button.onClick.RemoveListener(_cardListeners[i]);
+            for (int i = 0; i < colors.Length && i < _colorListeners.Length; i++) if (colors[i] != null) colors[i].onClick.RemoveListener(_colorListeners[i]);
+            if (detail != null) detail.onClick.RemoveListener(HandleOpenDetails);
+            if (closeDetail != null) closeDetail.onClick.RemoveListener(HandleCloseDetails);
+            if (remove != null) remove.onClick.RemoveListener(HandleRemoveItem);
+            if (undo != null) undo.onClick.RemoveListener(HandleUndoClicked);
+            if (fullBody != null) fullBody.onClick.RemoveListener(HandleFullBodyMode);
+            if (firstPerson != null) firstPerson.onClick.RemoveListener(HandleFirstPersonMode);
+        }
+
+        private void HandleOpenDetails() { details.SetActive(true); Paint(); }
+        private void HandleCloseDetails() => details.SetActive(false);
+        private void HandleRemoveItem() => Pick(0);
+        private void HandleUndoClicked() => UndoRequested?.Invoke();
+        private void HandleFullBodyMode() => Mode(false);
+        private void HandleFirstPersonMode() => Mode(true);
+
+        /// <summary>若配色详情抽屉已展开则将其收起，供大厅返回键链优先消费调用。</summary>
+        public bool CloseDetails()
+        {
+            if (!details.activeSelf) return false;
+            details.SetActive(false);
+            return true;
+        }
+
+        /// <summary>绑定角色换装站并将当前编辑草稿渲染至衣柜界面与 3D 预览，由大厅控制器调用。</summary>
+        public void RenderDraft(CustomizationModel draft, PlayerProfileData profile, GameObject station, string message, bool allow, bool blocked)
+        {
+            _current = draft.Appearance;
+            _saved = profile != null ? profile.appearance : CharacterAppearanceData.Default;
+            _editable = allow && !blocked;
+            SetInputEnabled(!blocked);
+            feedback.text = message;
+            save.interactable = _editable && draft.IsDirty;
+            undo.interactable = _editable && draft.IsDirty;
+            preview.Bind(station);
+            preview.Apply(_current);
+            Paint();
+        }
+
+        /// <summary>切换当前选中的服装部位分类并刷新列表，由部位按钮或外部测试调用。</summary>
+        public void SelectSlot(ClothingSlot value) { SelectedSlot = value; details.SetActive(false); Paint(); }
+
+        /// <summary>切换全身或第一人称手部预览视角，由视角切换按钮调用。</summary>
+        public void Mode(bool first) { preview.SetMode(first); Paint(); }
+
+        /// <summary>在当前部位选择指定单品编号并广播草稿变更，由单品卡片或卸下按钮调用。</summary>
         public void Pick(int item)
         {
-            if (!editable) return;
-            if(item==WardrobeItems.Item(current,SelectedSlot)) return;
-            int color=item==WardrobeItems.Item(saved,SelectedSlot)?WardrobeItems.ColorId(saved,SelectedSlot):0;
-            var a=WardrobeItems.Select(current,SelectedSlot,item,color);
-            if (!a.Equals(current)) Changed?.Invoke(a);
+            if (!_editable || item == WardrobeItems.Item(_current, SelectedSlot)) return;
+            int color = item == WardrobeItems.Item(_saved, SelectedSlot) ? WardrobeItems.ColorId(_saved, SelectedSlot) : 0;
+            CharacterAppearanceData updated = WardrobeItems.Select(_current, SelectedSlot, item, color);
+            if (!updated.Equals(_current)) Changed?.Invoke(updated);
         }
+
         private void Recolor(int value)
         {
-            if (!editable) return;
-            Changed?.Invoke(WardrobeItems.Select(current,SelectedSlot,WardrobeItems.Item(current,SelectedSlot),value));
+            if (!_editable) return;
+            Changed?.Invoke(WardrobeItems.Select(_current, SelectedSlot, WardrobeItems.Item(_current, SelectedSlot), value));
         }
+
         private void Paint()
         {
-            int slot=(int)SelectedSlot, selected=WardrobeItems.Item(current,SelectedSlot);
-            int equipped=WardrobeItems.Item(saved,SelectedSlot), color=WardrobeItems.ColorId(current,SelectedSlot);
-            string[] names=WardrobeItems.Names[slot]; heading.text=WardrobeItems.Slots[slot];
-            for(int i=0;i<slots.Length;i++)
+            int slot = (int)SelectedSlot, selected = WardrobeItems.Item(_current, SelectedSlot);
+            int equipped = WardrobeItems.Item(_saved, SelectedSlot), color = WardrobeItems.ColorId(_current, SelectedSlot);
+            string[] names = WardrobeItems.Names[slot];
+            heading.text = WardrobeItems.Slots[slot];
+            for (int i = 0; i < slots.Length; i++)
             {
-                Highlight(slots[i],i==slot,Paper,Ink,new Color32(25,62,136,255),Color.white);
-                slotMarkers[i].gameObject.SetActive(i==slot);
+                HighlightButton(slots[i], _slotLabels[i], i == slot, Paper, Ink, new Color32(25, 62, 136, 255), Color.white);
+                if (_slotMarkers[i] != null) _slotMarkers[i].gameObject.SetActive(i == slot);
             }
-            for(int i=0;i<cards.Length;i++)
-            {
-                int id=i+(WardrobeItems.Optional(SelectedSlot)?1:0);
-                var card=cards[i]; card.button.gameObject.SetActive(id<names.Length);
-                if(id>=names.Length) continue;
-                card.name.text=names[id]; card.icon.texture=thumbnails[slot].items[id];
-                card.icon.uvRect=new Rect(0,0,1,1);
-                if(id==selected && color!=0) UseSample(card.icon,SelectedSlot,id,color);
-                card.icon.gameObject.SetActive(card.icon.texture!=null);
-                card.border.color=id==selected?Blue:new Color32(195,213,238,255);
-                bool trying=id==selected && (id!=equipped || color!=WardrobeItems.ColorId(saved,SelectedSlot));
-                card.badge.text=trying?"试穿中":id==equipped?"已穿戴":"";
-                card.badge.transform.parent.gameObject.SetActive(card.badge.text.Length>0);
-                card.badge.transform.parent.GetComponent<Image>().color=trying?Blue:new Color32(83,104,137,255);
-                card.button.interactable=editable;
-            }
-            selectedName.text=WardrobeItems.Optional(SelectedSlot) && selected==0?"未穿戴":names[selected];
-            innerIcon.texture=thumbnails[(int)ClothingSlot.Top].items[WardrobeItems.Item(current,ClothingSlot.Top)];
-            outerIcon.texture=thumbnails[(int)ClothingSlot.Jacket].items[WardrobeItems.Item(current,ClothingSlot.Jacket)];
-            ShowLayerColor(innerIcon,ClothingSlot.Top); ShowLayerColor(outerIcon,ClothingSlot.Jacket);
-            outerIcon.gameObject.SetActive(outerIcon.texture!=null);
-            inner.text=ItemName(ClothingSlot.Top); outer.text=WardrobeItems.Item(current,ClothingSlot.Jacket)==0?"无外套":ItemName(ClothingSlot.Jacket);
-            bool empty=WardrobeItems.Optional(SelectedSlot)&&selected==0;
-            remove.gameObject.SetActive(WardrobeItems.Optional(SelectedSlot)&&!empty); removeText.text=names[0]; remove.interactable=editable;
-            detail.interactable=!empty;
-            if(empty) details.SetActive(false);
-            detailTitle.text=names[selected]+"  /  配色";
-            for(int i=0;i<colors.Length;i++)
-            {
-                colors[i].gameObject.SetActive(i<(slot==0?4:5)); colors[i].interactable=editable;
-                if(empty || !details.activeSelf) continue;
-                var label=colors[i].GetComponentInChildren<TMP_Text>(); label.text=i==color?"已选择":"配色 "+(i+1);
-                colors[i].image.color=i==color?new Color32(188,213,255,255):Paper;
-                UseSample(colors[i].GetComponentInChildren<RawImage>(),SelectedSlot,selected,i);
-            }
-            Highlight(fullBody,!preview.FirstPerson,Blue,Color.white,Paper,Ink);
-            Highlight(firstPerson,preview.FirstPerson,Blue,Color.white,Paper,Ink);
-            dragHint.text=preview.FirstPerson?"拖动查看":"拖动旋转";
+            PaintCards(slot, selected, equipped, color, names);
+            PaintLayerSummaryAndDetails(slot, selected, color, names);
+            HighlightButton(fullBody, _fullBodyLabel, !preview.FirstPerson, Blue, Color.white, Paper, Ink);
+            HighlightButton(firstPerson, _firstPersonLabel, preview.FirstPerson, Blue, Color.white, Paper, Ink);
+            dragHint.text = preview.FirstPerson ? "拖动查看" : "拖动旋转";
         }
-        private void ShowLayerColor(RawImage icon,ClothingSlot slot)
+
+        private void PaintCards(int slot, int selected, int equipped, int color, string[] names)
         {
-            int dye=WardrobeItems.ColorId(current,slot);
-            icon.uvRect=new Rect(0,0,1,1);
-            if(icon.texture!=null && dye!=0) UseSample(icon,slot,WardrobeItems.Item(current,slot),dye);
+            for (int i = 0; i < cards.Length; i++)
+            {
+                int id = i + (WardrobeItems.Optional(SelectedSlot) ? 1 : 0);
+                Card card = cards[i];
+                card.button.gameObject.SetActive(id < names.Length);
+                if (id >= names.Length) continue;
+                card.name.text = names[id];
+                card.icon.texture = thumbnails[slot].items[id];
+                card.icon.uvRect = new Rect(0f, 0f, 1f, 1f);
+                if (id == selected && color != 0) UseSample(card.icon, SelectedSlot, id, color);
+                card.icon.gameObject.SetActive(card.icon.texture != null);
+                card.border.color = id == selected ? Blue : new Color32(195, 213, 238, 255);
+                bool trying = id == selected && (id != equipped || color != WardrobeItems.ColorId(_saved, SelectedSlot));
+                card.badge.text = trying ? "试穿中" : id == equipped ? "已穿戴" : string.Empty;
+                if (_cardBadgeRoots[i] != null) _cardBadgeRoots[i].SetActive(card.badge.text.Length > 0);
+                if (_cardBadgeBackgrounds[i] != null) _cardBadgeBackgrounds[i].color = trying ? Blue : new Color32(83, 104, 137, 255);
+                card.button.interactable = _editable;
+            }
         }
-        private void UseSample(RawImage image,ClothingSlot slot,int item,int dye)
+
+        private void PaintLayerSummaryAndDetails(int slot, int selected, int color, string[] names)
         {
-            int rows=WardrobeItems.PaletteRow(ClothingSlot.Accessory,1)+1;
-            image.texture=paletteAtlas;
-            image.uvRect=new Rect(dye/5f,(float)WardrobeItems.PaletteRow(slot,item)/rows,.2f,1f/rows);
+            selectedName.text = WardrobeItems.Optional(SelectedSlot) && selected == 0 ? "未穿戴" : names[selected];
+            innerIcon.texture = thumbnails[(int)ClothingSlot.Top].items[WardrobeItems.Item(_current, ClothingSlot.Top)];
+            outerIcon.texture = thumbnails[(int)ClothingSlot.Jacket].items[WardrobeItems.Item(_current, ClothingSlot.Jacket)];
+            ShowLayerColor(innerIcon, ClothingSlot.Top);
+            ShowLayerColor(outerIcon, ClothingSlot.Jacket);
+            outerIcon.gameObject.SetActive(outerIcon.texture != null);
+            inner.text = ItemName(ClothingSlot.Top);
+            outer.text = WardrobeItems.Item(_current, ClothingSlot.Jacket) == 0 ? "无外套" : ItemName(ClothingSlot.Jacket);
+            bool empty = WardrobeItems.Optional(SelectedSlot) && selected == 0;
+            remove.gameObject.SetActive(WardrobeItems.Optional(SelectedSlot) && !empty);
+            removeText.text = names[0];
+            remove.interactable = _editable;
+            detail.interactable = !empty;
+            if (empty) details.SetActive(false);
+            detailTitle.text = names[selected] + "  /  配色";
+            for (int i = 0; i < colors.Length; i++)
+            {
+                colors[i].gameObject.SetActive(i < (slot == 0 ? 4 : 5));
+                colors[i].interactable = _editable;
+                if (empty || !details.activeSelf) continue;
+                if (_colorLabels[i] != null) _colorLabels[i].text = i == color ? "已选择" : "配色 " + (i + 1);
+                colors[i].image.color = i == color ? new Color32(188, 213, 255, 255) : Paper;
+                if (_colorSwatches[i] != null) UseSample(_colorSwatches[i], SelectedSlot, selected, i);
+            }
         }
-        private string ItemName(ClothingSlot s)=>WardrobeItems.Names[(int)s][WardrobeItems.Item(current,s)];
-        private static void Highlight(Button b,bool on,Color active,Color text,Color idle,Color inactiveText)
-        { b.image.color=on?active:idle; b.GetComponentInChildren<TMP_Text>().color=on?text:inactiveText; }
+
+        private void ShowLayerColor(RawImage icon, ClothingSlot slot)
+        {
+            int dye = WardrobeItems.ColorId(_current, slot);
+            icon.uvRect = new Rect(0f, 0f, 1f, 1f);
+            if (icon.texture != null && dye != 0) UseSample(icon, slot, WardrobeItems.Item(_current, slot), dye);
+        }
+
+        private void UseSample(RawImage image, ClothingSlot slot, int item, int dye)
+        {
+            int rows = WardrobeItems.PaletteRow(ClothingSlot.Accessory, 1) + 1;
+            image.texture = paletteAtlas;
+            image.uvRect = new Rect(dye / 5f, (float)WardrobeItems.PaletteRow(slot, item) / rows, 0.2f, 1f / rows);
+        }
+
+        private string ItemName(ClothingSlot slot) => WardrobeItems.Names[(int)slot][WardrobeItems.Item(_current, slot)];
+
+        private static void HighlightButton(Button button, TMP_Text label, bool on, Color active, Color text, Color idle, Color inactiveText)
+        {
+            if (button != null) button.image.color = on ? active : idle;
+            if (label != null) label.color = on ? text : inactiveText;
+        }
     }
 }

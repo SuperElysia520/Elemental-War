@@ -1,6 +1,7 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace FPS.UI
@@ -86,6 +87,11 @@ namespace FPS.UI
         private Texture2D dynamicRecoilTex;
         private int cachedReticleKey = -1;
         private int cachedRecoilKey = -1;
+        private UnityAction[] _railListeners;
+        private UnityAction[] _presetListeners;
+        private UnityAction[] _weaponCardListeners;
+        private UnityAction[] _attachmentCardListeners;
+        private bool _listenersRegistered;
 
         public event Action<PvpLoadoutData> Changed;
         public event Action UndoRequested;
@@ -94,52 +100,111 @@ namespace FPS.UI
         {
             base.Awake();
             railMarkers = new Transform[railButtons.Length];
+            _railListeners = new UnityAction[railButtons.Length];
             for (int i = 0; i < railButtons.Length; i++)
             {
-                railMarkers[i] = railButtons[i].transform.Find("Selected");
+                if (railButtons[i] != null) railMarkers[i] = railButtons[i].transform.Find("Selected");
                 var tab = (WeaponArsenalTab)i;
-                railButtons[i].onClick.AddListener(() => SelectTab(tab));
+                _railListeners[i] = () => SelectTab(tab);
             }
+            _presetListeners = new UnityAction[presetButtons.Length];
             for (int i = 0; i < presetButtons.Length; i++)
             {
                 int preset = i;
-                presetButtons[i].onClick.AddListener(() => PickPreset(preset));
+                _presetListeners[i] = () => PickPreset(preset);
             }
+            _weaponCardListeners = new UnityAction[weaponCards.Length];
             for (int i = 0; i < weaponCards.Length; i++)
             {
                 int index = i;
-                weaponCards[i].button.onClick.AddListener(() => PickWeaponCard(index));
+                _weaponCardListeners[i] = () => PickWeaponCard(index);
             }
+            _attachmentCardListeners = new UnityAction[attachmentCards.Length];
             for (int i = 0; i < attachmentCards.Length; i++)
             {
                 int index = i;
-                attachmentCards[i].button.onClick.AddListener(() => PickAttachmentCard(index));
+                _attachmentCardListeners[i] = () => PickAttachmentCard(index);
             }
-            if (openGunsmithButton != null)
-                openGunsmithButton.onClick.AddListener(() => { SelectTab(WeaponArsenalTab.Optic); SetPreviewMode(ArsenalPreviewMode.GunBench); });
-            if (editPrimarySlotButton != null)
-                editPrimarySlotButton.onClick.AddListener(() => { EditingSlot = 0; Paint(); });
-            if (editSidearmSlotButton != null)
-                editSidearmSlotButton.onClick.AddListener(() => { EditingSlot = 1; Paint(); });
-
-            if (characterModeButton != null) characterModeButton.onClick.AddListener(() => SetPreviewMode(ArsenalPreviewMode.CharacterHold));
-            if (benchModeButton != null) benchModeButton.onClick.AddListener(() => SetPreviewMode(ArsenalPreviewMode.GunBench));
-            if (firstPersonModeButton != null) firstPersonModeButton.onClick.AddListener(() => SetPreviewMode(ArsenalPreviewMode.FirstPerson));
-            if (fpInspectButton != null) fpInspectButton.onClick.AddListener(() => { preview.SetFirstPersonAim(false); Paint(); });
-            if (fpAdsButton != null) fpAdsButton.onClick.AddListener(() => { preview.SetFirstPersonAim(true); Paint(); });
-
-            if (calloutOpticButton != null) calloutOpticButton.onClick.AddListener(() => SelectTab(WeaponArsenalTab.Optic));
-            if (calloutMuzzleButton != null) calloutMuzzleButton.onClick.AddListener(() => SelectTab(WeaponArsenalTab.Muzzle));
-            if (calloutUnderButton != null) calloutUnderButton.onClick.AddListener(() => SelectTab(WeaponArsenalTab.Underbarrel));
-
-            if (undoButton != null) undoButton.onClick.AddListener(() => UndoRequested?.Invoke());
         }
 
         private void OnEnable()
         {
+            RegisterListeners();
             SelectedTab = WeaponArsenalTab.Primary;
             EditingSlot = 0;
         }
+
+        private void OnDisable()
+        {
+            UnregisterListeners();
+        }
+
+        private void RegisterListeners()
+        {
+            if (_listenersRegistered) return;
+            _listenersRegistered = true;
+            for (int i = 0; i < railButtons.Length && i < _railListeners.Length; i++)
+                if (railButtons[i] != null) railButtons[i].onClick.AddListener(_railListeners[i]);
+            for (int i = 0; i < presetButtons.Length && i < _presetListeners.Length; i++)
+                if (presetButtons[i] != null) presetButtons[i].onClick.AddListener(_presetListeners[i]);
+            for (int i = 0; i < weaponCards.Length && i < _weaponCardListeners.Length; i++)
+                if (weaponCards[i].button != null) weaponCards[i].button.onClick.AddListener(_weaponCardListeners[i]);
+            for (int i = 0; i < attachmentCards.Length && i < _attachmentCardListeners.Length; i++)
+                if (attachmentCards[i].button != null) attachmentCards[i].button.onClick.AddListener(_attachmentCardListeners[i]);
+
+            if (openGunsmithButton != null) openGunsmithButton.onClick.AddListener(HandleOpenGunsmith);
+            if (editPrimarySlotButton != null) editPrimarySlotButton.onClick.AddListener(HandleEditPrimarySlot);
+            if (editSidearmSlotButton != null) editSidearmSlotButton.onClick.AddListener(HandleEditSidearmSlot);
+            if (characterModeButton != null) characterModeButton.onClick.AddListener(HandleCharacterMode);
+            if (benchModeButton != null) benchModeButton.onClick.AddListener(HandleBenchMode);
+            if (firstPersonModeButton != null) firstPersonModeButton.onClick.AddListener(HandleFirstPersonMode);
+            if (fpInspectButton != null) fpInspectButton.onClick.AddListener(HandleFirstPersonInspect);
+            if (fpAdsButton != null) fpAdsButton.onClick.AddListener(HandleFirstPersonAds);
+            if (calloutOpticButton != null) calloutOpticButton.onClick.AddListener(HandleCalloutOptic);
+            if (calloutMuzzleButton != null) calloutMuzzleButton.onClick.AddListener(HandleCalloutMuzzle);
+            if (calloutUnderButton != null) calloutUnderButton.onClick.AddListener(HandleCalloutUnderbarrel);
+            if (undoButton != null) undoButton.onClick.AddListener(HandleUndoClicked);
+        }
+
+        private void UnregisterListeners()
+        {
+            if (!_listenersRegistered) return;
+            _listenersRegistered = false;
+            for (int i = 0; i < railButtons.Length && i < _railListeners.Length; i++)
+                if (railButtons[i] != null) railButtons[i].onClick.RemoveListener(_railListeners[i]);
+            for (int i = 0; i < presetButtons.Length && i < _presetListeners.Length; i++)
+                if (presetButtons[i] != null) presetButtons[i].onClick.RemoveListener(_presetListeners[i]);
+            for (int i = 0; i < weaponCards.Length && i < _weaponCardListeners.Length; i++)
+                if (weaponCards[i].button != null) weaponCards[i].button.onClick.RemoveListener(_weaponCardListeners[i]);
+            for (int i = 0; i < attachmentCards.Length && i < _attachmentCardListeners.Length; i++)
+                if (attachmentCards[i].button != null) attachmentCards[i].button.onClick.RemoveListener(_attachmentCardListeners[i]);
+
+            if (openGunsmithButton != null) openGunsmithButton.onClick.RemoveListener(HandleOpenGunsmith);
+            if (editPrimarySlotButton != null) editPrimarySlotButton.onClick.RemoveListener(HandleEditPrimarySlot);
+            if (editSidearmSlotButton != null) editSidearmSlotButton.onClick.RemoveListener(HandleEditSidearmSlot);
+            if (characterModeButton != null) characterModeButton.onClick.RemoveListener(HandleCharacterMode);
+            if (benchModeButton != null) benchModeButton.onClick.RemoveListener(HandleBenchMode);
+            if (firstPersonModeButton != null) firstPersonModeButton.onClick.RemoveListener(HandleFirstPersonMode);
+            if (fpInspectButton != null) fpInspectButton.onClick.RemoveListener(HandleFirstPersonInspect);
+            if (fpAdsButton != null) fpAdsButton.onClick.RemoveListener(HandleFirstPersonAds);
+            if (calloutOpticButton != null) calloutOpticButton.onClick.RemoveListener(HandleCalloutOptic);
+            if (calloutMuzzleButton != null) calloutMuzzleButton.onClick.RemoveListener(HandleCalloutMuzzle);
+            if (calloutUnderButton != null) calloutUnderButton.onClick.RemoveListener(HandleCalloutUnderbarrel);
+            if (undoButton != null) undoButton.onClick.RemoveListener(HandleUndoClicked);
+        }
+
+        private void HandleOpenGunsmith() { SelectTab(WeaponArsenalTab.Optic); SetPreviewMode(ArsenalPreviewMode.GunBench); }
+        private void HandleEditPrimarySlot() { EditingSlot = 0; Paint(); }
+        private void HandleEditSidearmSlot() { EditingSlot = 1; Paint(); }
+        private void HandleCharacterMode() => SetPreviewMode(ArsenalPreviewMode.CharacterHold);
+        private void HandleBenchMode() => SetPreviewMode(ArsenalPreviewMode.GunBench);
+        private void HandleFirstPersonMode() => SetPreviewMode(ArsenalPreviewMode.FirstPerson);
+        private void HandleFirstPersonInspect() { preview.SetFirstPersonAim(false); Paint(); }
+        private void HandleFirstPersonAds() { preview.SetFirstPersonAim(true); Paint(); }
+        private void HandleCalloutOptic() => SelectTab(WeaponArsenalTab.Optic);
+        private void HandleCalloutMuzzle() => SelectTab(WeaponArsenalTab.Muzzle);
+        private void HandleCalloutUnderbarrel() => SelectTab(WeaponArsenalTab.Underbarrel);
+        private void HandleUndoClicked() => UndoRequested?.Invoke();
 
         protected override void OnDestroy()
         {
