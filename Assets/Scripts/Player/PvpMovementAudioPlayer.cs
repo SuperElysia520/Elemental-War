@@ -1,21 +1,55 @@
 using UnityEngine;
 
-/// <summary>全身角色步伐循环声、跳跃声与腾空落地冲击声播放器，由 PvpFullBodyController 驱动。</summary>
+/// <summary>角色移动音效只读配置快照（Data 层传输结构），解耦脚步播放器与旧版控制器。</summary>
+public readonly struct PvpMovementAudioConfig
+{
+    public AudioClip WalkingClip { get; }
+    public AudioClip RunningClip { get; }
+    public AudioClip JumpClip { get; }
+    public AudioClip LandingClip { get; }
+    public float WalkingVolume { get; }
+    public float RunningVolume { get; }
+    public float JumpVolume { get; }
+    public float LandingVolume { get; }
+    public float LoopFadeSpeed { get; }
+    public float MinLandingAirTime { get; }
+    public bool IsConfigured { get; }
+
+    public PvpMovementAudioConfig(
+        AudioClip walkingClip, AudioClip runningClip, AudioClip jumpClip, AudioClip landingClip,
+        float walkingVolume, float runningVolume, float jumpVolume, float landingVolume,
+        float loopFadeSpeed, float minLandingAirTime)
+    {
+        WalkingClip = walkingClip;
+        RunningClip = runningClip;
+        JumpClip = jumpClip;
+        LandingClip = landingClip;
+        WalkingVolume = walkingVolume;
+        RunningVolume = runningVolume;
+        JumpVolume = jumpVolume;
+        LandingVolume = landingVolume;
+        LoopFadeSpeed = Mathf.Max(0.01f, loopFadeSpeed);
+        MinLandingAirTime = Mathf.Max(0f, minLandingAirTime);
+        IsConfigured = walkingClip != null || runningClip != null || jumpClip != null || landingClip != null;
+    }
+}
+
+/// <summary>全身角色步伐循环声、跳跃声与腾空落地冲击声播放器，零跨控制器类依赖。</summary>
 public sealed class PvpMovementAudioPlayer
 {
+    private PvpMovementAudioConfig _config;
     private AudioSource _walkingSource;
     private AudioSource _runningSource;
     private AudioSource _oneShotSource;
-    private PlayerController _settings;
     private float _airborneTime;
     private float _lowestVerticalSpeed;
     private bool _wasGrounded;
 
-    /// <summary>本地玩家出生时挂载三路 2D 脚步与跳跃声源并重置着地跟踪，由宿主在出生时调用。</summary>
-    public void Setup(GameObject host, CharacterController controller, PlayerController settings)
+    /// <summary>本地玩家出生时注入移动音效配置快照、挂载三路 2D 声源并重置着地跟踪。</summary>
+    public void Setup(GameObject host, CharacterController controller, in PvpMovementAudioConfig config)
     {
-        _settings = settings;
-        if (_settings == null || host == null) return;
+        _config = config;
+        if (!_config.IsConfigured || host == null) return;
         if (_walkingSource == null) _walkingSource = CreateAudioSource(host, true);
         if (_runningSource == null) _runningSource = CreateAudioSource(host, true);
         if (_oneShotSource == null) _oneShotSource = CreateAudioSource(host, false);
@@ -25,19 +59,19 @@ public sealed class PvpMovementAudioPlayer
     /// <summary>播放起跳单次声效，由宿主在本地起跳帧调用。</summary>
     public void PlayJump()
     {
-        if (_settings == null) return;
-        PlayOneShot(_settings.jumpSound, _settings.jumpVolume, 1.02f);
+        if (!_config.IsConfigured) return;
+        PlayOneShot(_config.JumpClip, _config.JumpVolume, 1.02f);
     }
 
     /// <summary>每帧按地面移动速度淡入淡出行走/冲刺循环声并结算落地冲击声，由宿主 Update 调用。</summary>
     public void Tick(CharacterController controller, bool grounded, bool sprinting, bool crouching, float verticalSpeed, float deltaTime)
     {
-        if (_settings == null || controller == null) return;
+        if (!_config.IsConfigured || controller == null) return;
         Vector3 horizontal = controller.velocity;
         horizontal.y = 0f;
         bool movingOnGround = grounded && horizontal.sqrMagnitude > 0.04f;
-        UpdateLoop(_walkingSource, _settings.walkingLoopSound, movingOnGround && !sprinting ? _settings.walkingVolume : 0f, crouching ? 0.85f : 1f, deltaTime);
-        UpdateLoop(_runningSource, _settings.runningLoopSound, movingOnGround && sprinting ? _settings.runningVolume : 0f, 1.03f, deltaTime);
+        UpdateLoop(_walkingSource, _config.WalkingClip, movingOnGround && !sprinting ? _config.WalkingVolume : 0f, crouching ? 0.85f : 1f, deltaTime);
+        UpdateLoop(_runningSource, _config.RunningClip, movingOnGround && sprinting ? _config.RunningVolume : 0f, 1.03f, deltaTime);
 
         if (!grounded)
         {
@@ -47,10 +81,10 @@ public sealed class PvpMovementAudioPlayer
         }
         else if (!_wasGrounded)
         {
-            if (_airborneTime >= _settings.minimumLandingAirTime)
+            if (_airborneTime >= _config.MinLandingAirTime)
             {
                 float impact = Mathf.Lerp(0.7f, 1f, Mathf.InverseLerp(2f, 10f, -_lowestVerticalSpeed));
-                PlayOneShot(_settings.landingSound, _settings.landingVolume * impact, Random.Range(0.96f, 1.02f));
+                PlayOneShot(_config.LandingClip, _config.LandingVolume * impact, Random.Range(0.96f, 1.02f));
             }
             _airborneTime = _lowestVerticalSpeed = 0f;
         }
@@ -84,7 +118,7 @@ public sealed class PvpMovementAudioPlayer
             source.volume = 0f;
         }
         source.pitch = pitchMultiplier;
-        source.volume = Mathf.MoveTowards(source.volume, targetVolume, _settings.movementLoopFadeSpeed * deltaTime);
+        source.volume = Mathf.MoveTowards(source.volume, targetVolume, _config.LoopFadeSpeed * deltaTime);
         if (targetVolume > 0f && clip != null && !source.isPlaying) source.Play();
         else if (targetVolume <= 0f && source.volume <= 0.0001f && source.isPlaying) source.Stop();
     }
