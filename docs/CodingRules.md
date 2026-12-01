@@ -87,7 +87,10 @@
 | `Assets/Scripts/NetTest/NetTestManager.cs` | §1 浅嵌套与具名方法、§2 `OnEnable`/`OnDisable` 成对订阅与 `ReferenceEquals` 防假空、§4 `OnGUI` 零字符串拼接 |
 | `Assets/Scripts/Player/PvpHeadHitbox.cs` | §1 精简小类与契约注释、§3 受击盒叶子节点单向暴露宿主 `Owner` 与防静默失败、§4 缓存碰撞体与骨骼引用零 GC |
 | `Assets/Scripts/Player/PvpLocomotionLogic.cs` | §1 方法短小与只读属性封装、§3 纯 C# `Logic` 状态机配合 `readonly struct` 数据快照零 `MonoBehaviour` 耦合、§4 每帧零堆分配运动学解算 |
+| `Assets/Scripts/UI/Mvc/WeaponArsenalView.cs` | §1 薄视图拆分与零三元嵌套、§2 按钮 `OnEnable`/`OnDisable` 成对绑定与资源销毁、§3 `View → Logic(WeaponStatCalculator) → Data` 单向依赖 |
+| `Assets/Scripts/Lobby/LobbyManager.cs` | §1 千行上帝类拆解为薄门面与领域子服务、§2 NGO 回调与 `ReferenceEquals` 防假空退订、§3 `[FormerlySerializedAs]` 平滑私有化零丢失场景序列化 |
 
 > **填充节奏（严禁预先虚构样板，仅在对应单元提交验收后填入真实路径）**：
 > - 旧 PVE 敌人模块（原 `U03` `EnemyHealthBarUI` / `U13` `DamageHitbox`）已按确认方案在阶段 2 彻底清理移除；
-> - `U30` 已完成 → `Assets/Scripts/Player/PvpLocomotionLogic.cs`（Logic 层标准样板已就位）
+> - `U30` 已完成 → `Assets/Scripts/Player/PvpLocomotionLogic.cs`（Logic 层标准样板已就位）；
+> - `U35` / `U38` 已完成 → `Assets/Scripts/UI/Mvc/WeaponArsenalView.cs` 与 `Assets/Scripts/Lobby/LobbyManager.cs`（UI 视图层与大厅门面层样板已就位）
