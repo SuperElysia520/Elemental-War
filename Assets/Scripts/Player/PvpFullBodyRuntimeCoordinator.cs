@@ -122,6 +122,7 @@ internal sealed class PvpFullBodyRuntimeCoordinator
     internal Animator Animator;
     internal CharacterController Controller;
     internal PvpLoadoutCombat Combat;
+    internal PvpPlayerCombat Health;
     internal PvpWeaponRig Rig;
     internal RifleGirlAppearance Appearance;
     internal Transform Mount;
@@ -137,6 +138,7 @@ internal sealed class PvpFullBodyRuntimeCoordinator
         host.TryGetComponent(out Controller);
         host.TryGetComponent(out Rig);
         host.TryGetComponent(out Combat);
+        host.TryGetComponent(out Health);
         Appearance = host.GetComponentInChildren<RifleGirlAppearance>(true);
         DefaultStepOffset = Controller.stepOffset;
         Input.InitializeCrouch(Controller, Controller.height * crouchHeightRatio, crouchSmoothTime);

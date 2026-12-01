@@ -1,4 +1,5 @@
 using System.Text;
+using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>PVP 角色受击血花配置参数快照（Data 传输结构）。</summary>
@@ -16,6 +17,18 @@ internal readonly struct PvpBloodFeedbackConfig
     {
         BodyPrefab = bodyPrefab; HeadPrefab = headPrefab; HeadshotClip = headshotClip;
         BodyScale = bodyScale; HeadScale = headScale; Lifetime = lifetime; HeadshotVolume = headshotVolume;
+    }
+}
+
+/// <summary>PVP 玩家昵称字节长度安全截断器。</summary>
+internal static class PvpCombatNameSanitizer
+{
+    public static string Sanitize(string rawName)
+    {
+        string safe = string.IsNullOrWhiteSpace(rawName) ? "玩家" : rawName.Trim();
+        if (safe.Length > 24) safe = safe.Substring(0, 24);
+        while (safe.Length > 0 && Encoding.UTF8.GetByteCount(safe) > 60) safe = safe.Substring(0, safe.Length - 1);
+        return safe.Length == 0 ? "玩家" : safe;
     }
 }
 
@@ -53,14 +66,6 @@ internal sealed class PvpHitFeedbackPresenter
             _cachedRespawnWait = new WaitForSeconds(Mathf.Max(0f, delaySeconds));
         }
         return _cachedRespawnWait;
-    }
-
-    public static string SanitizeDisplayName(string rawName)
-    {
-        string safe = string.IsNullOrWhiteSpace(rawName) ? "玩家" : rawName.Trim();
-        if (safe.Length > 24) safe = safe.Substring(0, 24);
-        while (safe.Length > 0 && Encoding.UTF8.GetByteCount(safe) > 60) safe = safe.Substring(0, safe.Length - 1);
-        return safe.Length == 0 ? "玩家" : safe;
     }
 
     public void CacheComponents(GameObject host)
@@ -179,6 +184,24 @@ internal sealed class PvpHitFeedbackPresenter
             _headshotAudioSource.spatialBlend = 0f;
         }
         _headshotAudioSource.PlayOneShot(clip, volume);
+    }
+
+    public bool TryResolveTeammateNameplate(PvpPlayerCombat remoteCombat)
+    {
+        if (remoteCombat.IsOwner) return true;
+        if (NetworkManager.Singleton == null || NetworkManager.Singleton.LocalClient == null) return false;
+        NetworkObject localObj = NetworkManager.Singleton.LocalClient.PlayerObject;
+        if (localObj == null || !localObj.TryGetComponent(out PvpPlayerCombat localCombat)) return false;
+        LobbyTeam localTeam = localCombat.Team, remoteTeam = remoteCombat.Team;
+        if (localTeam == LobbyTeam.None || remoteTeam == LobbyTeam.None || remoteCombat.TeamNumber < 1 || string.IsNullOrWhiteSpace(remoteCombat.DisplayName))
+            return false;
+        if (localTeam == remoteTeam)
+        {
+            if (!remoteCombat.TryGetComponent(out PvpTeammateNameplate nameplate))
+                nameplate = remoteCombat.gameObject.AddComponent<PvpTeammateNameplate>();
+            nameplate.Initialize(remoteCombat.TeamNumber, remoteCombat.DisplayName);
+        }
+        return true;
     }
 
     private bool ShouldSuppressLocalFirstPersonBlood(PvpPlayerCombat owner, bool isVictimOwner, bool forceClientPred)

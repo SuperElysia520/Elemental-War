@@ -5,7 +5,7 @@ using UnityEngine.Serialization;
 /// <summary>单骨骼全身第一人称与远端网络同步控制器：承载 NGO 网络变量与预制体序列化配置，协调运行期各子模块。</summary>
 [DefaultExecutionOrder(-90)]
 [RequireComponent(typeof(Animator), typeof(CharacterController))]
-public sealed class PvpFullBodyController : NetworkBehaviour
+public sealed class PvpFullBodyController : NetworkBehaviour, ICrosshairStateProvider
 {
     [SerializeField, FormerlySerializedAs("eyeHeight")] private float _eyeHeight = 1.4553922f;
     [SerializeField, FormerlySerializedAs("crouchEyeHeight")] private float _crouchEyeHeight = 0.94f;
@@ -51,6 +51,8 @@ public sealed class PvpFullBodyController : NetworkBehaviour
     public static PvpFullBodyController LocalPlayer => _localCameraOwner;
     public bool LocalControlsEnabled => _rt.ControlsEnabled && !_rt.IsDead && Cursor.lockState == CursorLockMode.Locked;
     public float CrosshairActivity => _rt.Move.magnitude * 4f + (_rt.WantsFire ? 5f : 0f);
+    public bool IsCrosshairVisible => IsSpawned && LocalControlsEnabled && _rt.Ads < 0.7f && (_rt.Health == null || !_rt.Health.IsDead.Value);
+    public float CrosshairDynamicSpread => CrosshairActivity;
     public float EyeHeight => _eyeHeight; public float CrouchEyeHeight => _crouchEyeHeight; public float CrouchMoveEyeHeight => _crouchMoveEyeHeight;
     public float EyeForwardOffset => _eyeForwardOffset; public float WalkSpeed => _walkSpeed; public float CrouchSpeed => _crouchSpeed; public float SprintSpeed => _sprintSpeed;
     public float FieldOfView => _fieldOfView; public float LeanPositionOffset => _leanPositionOffset; public float LeanCameraRoll => _leanCameraRoll; public float LeanBodyAngle => _leanBodyAngle;
@@ -107,7 +109,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
 #endif
         bool localOwner = EffectiveIsOwner;
         poseState.OnValueChanged += HandleRemotePoseChanged; moveState.OnValueChanged += HandleRemoteMoveChanged;
-        if (localOwner) _localCameraOwner = this;
+        if (localOwner) { _localCameraOwner = this; CrosshairStateRegistry.SetPrimary(this); }
         _rt.SpawnSetup(this, localOwner, poseState.Value, moveState.Value, pitchState.Value, yawRecoilState.Value);
         if (localOwner) PublishNetworkState(true);
     }
@@ -194,6 +196,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour
     private void ReleaseLocalControl()
     {
         _rt.Audio.Stop(); _rt.Input.Dispose();
+        CrosshairStateRegistry.ClearPrimary(this);
         bool isCurrentOwner = _localCameraOwner == this;
         if (isCurrentOwner) _localCameraOwner = null;
         _rt.CameraRig.ReleaseLocalCamera(isCurrentOwner);

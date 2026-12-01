@@ -15,8 +15,10 @@ using FPS.Settings;
 // 在状态机 Update 执行前就绪，避免 PlayerController.Update 与 MonoManager.Update
 // 执行顺序不定导致「按下当帧为真」的跳跃输入被丢帧。
 [DefaultExecutionOrder(-100)]
-public class PlayerController : SingleMonoBase<PlayerController>
+public class PlayerController : SingleMonoBase<PlayerController>, ICrosshairStateProvider
 {
+    public bool IsCrosshairVisible => isActiveAndEnabled && currentPlayerModel != null && !isAiming && Cursor.lockState == CursorLockMode.Locked;
+    public float CrosshairDynamicSpread => moveInput.magnitude * 4f + (isFire ? 5f : 0f);
     public PlayerModel currentPlayerModel; //当前操控的角色模型
 
     [Tooltip("正常视角相机（旧第三人称，已停用）")] public CinemachineFreeLook freeLookCamera;
@@ -1016,10 +1018,12 @@ public class PlayerController : SingleMonoBase<PlayerController>
     {
         input.Enable();
         configuredInput?.Enable();
+        CrosshairStateRegistry.SetFallback(this);
     }
 
     private void OnDisable()
     {
+        CrosshairStateRegistry.ClearFallback(this);
         CancelQueuedAutoReload();
         StopMovementAudio();
         input.Disable();

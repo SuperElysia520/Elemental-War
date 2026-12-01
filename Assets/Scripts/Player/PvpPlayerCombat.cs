@@ -34,7 +34,7 @@ public class PvpPlayerCombat : NetworkBehaviour
     private readonly PvpHitFeedbackPresenter _presenter = new PvpHitFeedbackPresenter();
     private Coroutine _respawnCoroutine;
     private LobbyState _subscribedLobby;
-    private bool _isPvpSession, _lastFallForward, _validationForceClientPrediction;
+    private bool _isPvpSession, _lastFallForward, _nameplateResolved, _validationForceClientPrediction;
 
     public float MaxHealth => _maxHealth; public float RespawnDelay => _respawnDelay; public float BodyBloodScale => _bodyBloodScale;
     public GameObject BodyBloodImpactPrefab => _bodyBloodImpactPrefab; public GameObject HeadBloodImpactPrefab => _headBloodImpactPrefab; public AudioClip HeadshotReceivedSound => _headshotReceivedSound;
@@ -71,17 +71,15 @@ public class PvpPlayerCombat : NetworkBehaviour
 #endif
 
     private void Awake() => _presenter.CacheComponents(gameObject);
-
     /// <summary>在 NetworkObject.Spawn 前写入初始队伍、队内编号与安全昵称快照，由大厅生成逻辑调用。</summary>
     public void ConfigureBeforeSpawn(LobbyTeam team, int teamNumber, string displayName)
     {
         if (NetworkObject != null && NetworkObject.IsSpawned) return;
         TeamValue.Reset((byte)team);
         TeamNumberValue.Reset((byte)Mathf.Clamp(teamNumber, 1, LobbyState.PvpTeamCapacity));
-        DisplayNameValue.Reset(new FixedString64Bytes(PvpHitFeedbackPresenter.SanitizeDisplayName(displayName)));
+        DisplayNameValue.Reset(new FixedString64Bytes(PvpCombatNameSanitizer.Sanitize(displayName)));
         Kills.Reset(0); Deaths.Reset(0); HeadshotKills.Reset(0);
     }
-
     /// <summary>在网络玩家对象生成时初始化受击盒、绑定同步状态与大厅事件并重置权威战绩，由 NGO 运行时调用。</summary>
     public override void OnNetworkSpawn()
     {
@@ -92,6 +90,7 @@ public class PvpPlayerCombat : NetworkBehaviour
         _presenter.CaptureVisualAndColliderStates(gameObject);
         BindNetworkEvents(LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null);
         LobbyManager.Instance?.RegisterPlayer(this);
+        _nameplateResolved = _presenter.TryResolveTeammateNameplate(this);
         if (IsServer) InitializeServerSpawnState();
         ApplyDeadState(IsDead.Value);
     }
@@ -100,7 +99,11 @@ public class PvpPlayerCombat : NetworkBehaviour
     public override void OnNetworkDespawn() => ReleaseRuntimeLifecycleState();
     /// <summary>在组件销毁时兜底退订全部事件并交由基类释放网络变量，由 Unity 生命周期调用。</summary>
     public override void OnDestroy() { ReleaseRuntimeLifecycleState(); base.OnDestroy(); }
-    private void Update() { if (_ledger.ShouldRollbackPredictedDeath(IsDead.Value, Time.unscaledTime)) _presenter.SetPredictedDeadVisual(false, false); }
+    private void Update()
+    {
+        if (!_nameplateResolved) _nameplateResolved = _presenter.TryResolveTeammateNameplate(this);
+        if (_ledger.ShouldRollbackPredictedDeath(IsDead.Value, Time.unscaledTime)) _presenter.SetPredictedDeadVisual(false, false);
+    }
     /// <summary>由旧版 PlayerNetworkSync 的 ServerRpc 调用，在服务器上执行兼容射线伤害判定。</summary>
     public static void ProcessServerShot(PlayerNetworkSync shooter, Vector3 requestedOrigin, Vector3 requestedDirection, PlayerWeapon weapon) => PvpLegacyHitscanValidator.ProcessServerShot(shooter, requestedOrigin, requestedDirection, weapon);
 
@@ -149,11 +152,9 @@ public class PvpPlayerCombat : NetworkBehaviour
         if (_presenter.OwnerNetTransform != null) _presenter.OwnerNetTransform.SetState(position, rotation, transform.localScale, false);
         ForceSpawnTransformClientRpc(position, rotation);
     }
-
     internal void RecordServerKill(bool isHeadshot) { Kills.Value++; if (isHeadshot) HeadshotKills.Value++; }
     [ClientRpc] private void ShowHitFeedbackClientRpc(Vector3 hitPoint, Vector3 shotDirection, bool isHeadshot) => ProcessHitFeedbackPresentation(hitPoint, shotDirection, isHeadshot);
     [ClientRpc] private void ForceSpawnTransformClientRpc(Vector3 position, Quaternion rotation) => _presenter.ApplySpawnTransform(transform, position, rotation);
-
     private void ProcessHitFeedbackPresentation(Vector3 hitPoint, Vector3 shotDirection, bool isHeadshot)
     {
         bool wasPredicted = _ledger.ConsumePredictedImpact(NetworkObjectId, Time.unscaledTime);
