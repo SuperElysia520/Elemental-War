@@ -5,503 +5,309 @@ using System.Net.Sockets;
 using System.Text;
 using UnityEngine;
 
-/// <summary>
-/// 专用服务器房间发现：Dedicated PVP 服务器响应 UDP 定向状态查询（游戏端口 + 41000），
-/// 客户端查询并组装房间槽位列表。不依赖网络会话连接状态。
-/// </summary>
+internal static class LanDiscoveryNetHelper
+{
+    public static bool TryDecodeUtf8(byte[] data, out string result)
+    {
+        try { result = Encoding.UTF8.GetString(data); return true; }
+        catch { result = null; return false; }
+    }
+
+    public static bool TryResolveIpv4(string address, out IPAddress resolvedAddress)
+    {
+        resolvedAddress = null;
+        if (string.IsNullOrWhiteSpace(address)) return false;
+        string normalized = address.Trim();
+        if (IPAddress.TryParse(normalized, out IPAddress parsed))
+        {
+            if (parsed.AddressFamily != AddressFamily.InterNetwork) return false;
+            resolvedAddress = parsed;
+            return true;
+        }
+        try
+        {
+            IPAddress[] addresses = Dns.GetHostAddresses(normalized);
+            for (int i = 0; i < addresses.Length; i++)
+            {
+                if (addresses[i].AddressFamily != AddressFamily.InterNetwork) continue;
+                resolvedAddress = addresses[i];
+                return true;
+            }
+        }
+        catch (Exception e) { Debug.LogWarning("[PVP Discovery] DNS 解析失败：" + e.Message); }
+        return false;
+    }
+
+    public static IPEndPoint[] BuildQueryEndpoints(IPAddress address, int startPort, int count, int portOffset)
+    {
+        var endpoints = new IPEndPoint[count];
+        for (int i = 0; i < count; i++) endpoints[i] = new IPEndPoint(address, startPort + i + portOffset);
+        return endpoints;
+    }
+
+    public static bool HasEntryChanged(LanDiscovery.RoomEntry entry, in LanDiscovery.RoomPayload payload) =>
+        entry.roomName != payload.roomName || entry.currentPlayers != payload.currentPlayers ||
+        entry.maxPlayers != payload.maxPlayers || entry.isStarted != payload.isStarted ||
+        entry.gamePort != payload.gamePort || entry.gameMode != (LobbyGameMode)payload.gameMode ||
+        !entry.isDedicatedPvp || entry.hasRoom != payload.hasRoom || entry.canCreate != payload.canCreate ||
+        entry.serverVersion != payload.serverVersion || entry.accountProtocolVersion != payload.accountProtocolVersion;
+
+    public static void ApplyPayload(LanDiscovery.RoomEntry entry, in LanDiscovery.RoomPayload payload, IPEndPoint remote, float seenAt)
+    {
+        entry.roomName = payload.roomName; entry.currentPlayers = payload.currentPlayers;
+        entry.maxPlayers = payload.maxPlayers; entry.isStarted = payload.isStarted;
+        entry.gamePort = payload.gamePort; entry.gameMode = (LobbyGameMode)payload.gameMode;
+        if (entry.hostEndPoint == null || !Equals(entry.hostEndPoint.Address, remote.Address) || entry.hostEndPoint.Port != payload.gamePort)
+            entry.hostEndPoint = new IPEndPoint(remote.Address, payload.gamePort);
+        entry.lastSeenTime = seenAt; entry.isDedicatedPvp = true;
+        entry.hasRoom = payload.hasRoom; entry.canCreate = payload.canCreate;
+        entry.serverVersion = payload.serverVersion; entry.accountProtocolVersion = payload.accountProtocolVersion;
+    }
+}
+
+/// <summary>专用服务器房间发现组件：服务端响应 UDP 定向状态查询，客户端轮询并维护房间槽位表。</summary>
 public class LanDiscovery : MonoBehaviour
 {
     public const int DedicatedDiscoveryPortOffset = 41000;
-    // 6: 自建账号服务队伍匹配及一次性票据；双方必须同时更新。
     public const int AccountProtocolVersion = 6;
-
     private const string DedicatedQueryHeader = "FPS-PVP-DISC-QUERY";
-    private const string DedicatedResponseHeader = "FPS-PVP-DISC-RESPONSE";
+    private const string DedicatedResponsePrefix = "FPS-PVP-DISC-RESPONSE|";
 
-    [Tooltip("房间在多少秒内没有收到心跳就视为失效")]
-    public float roomTimeout = 4f;
+    private static readonly byte[] DedicatedQueryBytes = Encoding.UTF8.GetBytes(DedicatedQueryHeader);
+    private static readonly Comparison<RoomEntry> RoomNameComparison = CompareRoomEntries;
 
-    [Tooltip("公网 PVP 服务器状态查询间隔（秒）")]
-    public float dedicatedQueryInterval = 1f;
-
-    private UdpClient m_DedicatedResponderClient;
-    private UdpClient m_DedicatedQueryClient;
-    private bool m_IsDedicatedResponderRunning;
-    private bool m_IsDedicatedQuerying;
-    private float m_NextDedicatedQueryTime;
-
-    private IPAddress m_DedicatedServerAddress;
-    private int m_DedicatedServerStartPort;
-    private int m_DedicatedServerPortCount;
-
-    private string m_DedicatedRoomName = "";
-    private int m_DedicatedCurrentPlayers;
-    private int m_DedicatedMaxPlayers = 10;
-    private bool m_DedicatedIsStarted;
-    private bool m_DedicatedHasRoom;
-    private bool m_DedicatedCanCreate;
-    private int m_DedicatedGamePort;
-
-    private readonly Dictionary<string, RoomEntry> m_Rooms = new Dictionary<string, RoomEntry>();
-
-    /// <summary>客户端发现到的专用服房间槽位列表</summary>
-    public IReadOnlyList<RoomEntry> Rooms => m_RoomList;
-    private readonly List<RoomEntry> m_RoomList = new List<RoomEntry>();
-
-    public int DedicatedPvpServerCount => CountDedicatedServers(false);
-    public int DedicatedPvpIdleServerCount => CountDedicatedServers(true);
-
-    /// <summary>房间列表发生变化时回调</summary>
-    public event Action OnRoomsChanged;
+    [Tooltip("房间在多少秒内没有收到心跳就视为失效")] public float roomTimeout = 4f;
+    [Tooltip("公网 PVP 服务器状态查询间隔（秒）")] public float dedicatedQueryInterval = 1f;
 
     [Serializable]
     public struct RoomPayload
     {
-        public string roomName;
-        public int currentPlayers;
-        public int maxPlayers;
-        public bool isStarted;
-        public int gamePort;   // 游戏连接端口（UnityTransport 监听端口）
-        public byte gameMode;  // LobbyGameMode（PVP = 1）
-        public bool hasRoom;   // Dedicated PVP：该服务器槽位是否已经创建房间
-        public bool canCreate; // Dedicated PVP：该服务器槽位当前是否接受建房
-        public string serverVersion; // Dedicated PVP：用于在连接前拦截不兼容客户端
-        public int accountProtocolVersion; // Old servers omit this field and deserialize as zero.
+        public string roomName, serverVersion;
+        public int currentPlayers, maxPlayers, gamePort, accountProtocolVersion;
+        public byte gameMode;
+        public bool isStarted, hasRoom, canCreate;
     }
 
     public class RoomEntry
     {
-        public string roomName;
-        public int currentPlayers;
-        public int maxPlayers;
-        public bool isStarted;
-        public int gamePort;
+        public string roomName, serverVersion;
+        public int currentPlayers, maxPlayers, gamePort, accountProtocolVersion;
         public LobbyGameMode gameMode;
         public IPEndPoint hostEndPoint;
         public float lastSeenTime;
-        public bool isDedicatedPvp;
-        public bool hasRoom;
-        public bool canCreate;
-        public string serverVersion;
-        public int accountProtocolVersion;
+        public bool isStarted, isDedicatedPvp, hasRoom, canCreate;
     }
 
-    // ---- Dedicated PVP 服务器状态响应 API ----
+    private readonly Dictionary<string, RoomEntry> _rooms = new Dictionary<string, RoomEntry>();
+    private readonly List<RoomEntry> _roomList = new List<RoomEntry>();
+    private readonly List<string> _staleKeys = new List<string>(16);
+    private readonly StringBuilder _keyBuilder = new StringBuilder(48);
 
+    private UdpClient _responderClient, _queryClient;
+    private IPEndPoint[] _queryEndpoints = Array.Empty<IPEndPoint>();
+    private bool _isResponderRunning, _isQuerying;
+    private float _nextQueryTime;
+    private string _dedicatedRoomName = string.Empty;
+    private int _dedicatedCurrentPlayers, _dedicatedMaxPlayers = 10, _dedicatedGamePort;
+    private bool _dedicatedIsStarted, _dedicatedHasRoom, _dedicatedCanCreate;
+
+    public IReadOnlyList<RoomEntry> Rooms => _roomList;
+    public int DedicatedPvpServerCount => CountDedicatedServers(false);
+    public int DedicatedPvpIdleServerCount => CountDedicatedServers(true);
+    public event Action OnRoomsChanged;
+
+    private static int CompareRoomEntries(RoomEntry left, RoomEntry right) => string.Compare(left.roomName, right.roomName, StringComparison.Ordinal);
+
+    /// <summary>启动专用服 UDP 状态查询监听端口，由专用服引导流程在开服时调用。</summary>
     public bool StartDedicatedPvpResponder(int gamePort, int maxPlayers)
     {
         StopDedicatedPvpResponder();
-
         int queryPort = gamePort + DedicatedDiscoveryPortOffset;
         if (gamePort <= 0 || gamePort > ushort.MaxValue || queryPort > ushort.MaxValue)
         {
             Debug.LogError("[PVP Discovery] 无效的游戏端口：" + gamePort);
             return false;
         }
-
         try
         {
-            m_DedicatedResponderClient = new UdpClient(new IPEndPoint(IPAddress.Any, queryPort));
-            m_DedicatedGamePort = gamePort;
-            m_DedicatedMaxPlayers = Mathf.Max(1, maxPlayers);
-            m_DedicatedRoomName = string.Empty;
-            m_DedicatedCurrentPlayers = 0;
-            m_DedicatedIsStarted = false;
-            m_DedicatedHasRoom = false;
-            m_DedicatedCanCreate = true;
-            m_IsDedicatedResponderRunning = true;
-            Debug.Log("[PVP Discovery] 状态查询监听 0.0.0.0:" + queryPort +
-                      "，对应游戏端口 " + gamePort);
+            _responderClient = new UdpClient(new IPEndPoint(IPAddress.Any, queryPort));
+            _dedicatedGamePort = gamePort; _dedicatedMaxPlayers = Mathf.Max(1, maxPlayers);
+            _dedicatedRoomName = string.Empty; _dedicatedCurrentPlayers = 0;
+            _dedicatedIsStarted = false; _dedicatedHasRoom = false; _dedicatedCanCreate = true;
+            _isResponderRunning = true;
+            Debug.Log("[PVP Discovery] 状态查询监听 0.0.0.0:" + queryPort + "，对应游戏端口 " + gamePort);
             return true;
         }
-        catch (Exception e)
-        {
-            Debug.LogError("[PVP Discovery] 无法监听状态查询端口 " + queryPort + "：" + e.Message);
-            StopDedicatedPvpResponder();
-            return false;
-        }
+        catch (Exception e) { Debug.LogError("[PVP Discovery] 无法监听状态查询端口 " + queryPort + "：" + e.Message); StopDedicatedPvpResponder(); return false; }
     }
 
-    public void UpdateDedicatedPvpStatus(
-        string roomName,
-        int currentPlayers,
-        int maxPlayers,
-        bool isStarted,
-        bool hasRoom,
-        bool canCreate)
+    /// <summary>更新专用服当前对外广播的房间快照字段，由大厅总控在人数或状态变更时调用。</summary>
+    public void UpdateDedicatedPvpStatus(string roomName, int currentPlayers, int maxPlayers, bool isStarted, bool hasRoom, bool canCreate)
     {
-        m_DedicatedRoomName = roomName ?? string.Empty;
-        m_DedicatedCurrentPlayers = Mathf.Max(0, currentPlayers);
-        m_DedicatedMaxPlayers = Mathf.Max(1, maxPlayers);
-        m_DedicatedIsStarted = isStarted;
-        m_DedicatedHasRoom = hasRoom;
-        m_DedicatedCanCreate = canCreate;
+        _dedicatedRoomName = roomName ?? string.Empty;
+        _dedicatedCurrentPlayers = Mathf.Max(0, currentPlayers);
+        _dedicatedMaxPlayers = Mathf.Max(1, maxPlayers);
+        _dedicatedIsStarted = isStarted; _dedicatedHasRoom = hasRoom; _dedicatedCanCreate = canCreate;
     }
 
+    /// <summary>停止专用服状态查询响应套接字，由专用服销毁或重启监听时调用。</summary>
     public void StopDedicatedPvpResponder()
     {
-        m_IsDedicatedResponderRunning = false;
-        if (m_DedicatedResponderClient != null)
-        {
-            m_DedicatedResponderClient.Close();
-            m_DedicatedResponderClient = null;
-        }
+        _isResponderRunning = false;
+        if (_responderClient != null) { _responderClient.Close(); _responderClient = null; }
     }
 
-    // ---- Dedicated PVP 客户端定向查询 API ----
-
+    /// <summary>启动客户端定向轮询指定专用服端口池，由进入自定义房间浏览页时调用。</summary>
     public bool StartDedicatedPvpDiscovery(string serverAddress, int startPort, int portCount)
     {
         StopDedicatedPvpDiscovery();
-
-        if (!TryResolveIpv4(serverAddress, out IPAddress resolvedAddress))
+        if (!LanDiscoveryNetHelper.TryResolveIpv4(serverAddress, out IPAddress resolvedAddress))
         {
             Debug.LogError("[PVP Discovery] 无法解析服务器地址：" + serverAddress);
             return false;
         }
-        if (startPort <= 0 || startPort > ushort.MaxValue || portCount <= 0 ||
-            startPort + portCount - 1 + DedicatedDiscoveryPortOffset > ushort.MaxValue)
+        if (startPort <= 0 || startPort > ushort.MaxValue || portCount <= 0 || startPort + portCount - 1 + DedicatedDiscoveryPortOffset > ushort.MaxValue)
         {
             Debug.LogError("[PVP Discovery] 无效的服务器端口范围：" + startPort + "，数量=" + portCount);
             return false;
         }
-
         try
         {
-            m_DedicatedQueryClient = new UdpClient(AddressFamily.InterNetwork);
-            m_DedicatedQueryClient.Client.Bind(new IPEndPoint(IPAddress.Any, 0));
-            m_DedicatedServerAddress = resolvedAddress;
-            m_DedicatedServerStartPort = startPort;
-            m_DedicatedServerPortCount = portCount;
-            m_IsDedicatedQuerying = true;
-            m_NextDedicatedQueryTime = 0f;
+            _queryClient = new UdpClient(AddressFamily.InterNetwork);
+            _queryClient.Client.Bind(new IPEndPoint(IPAddress.Any, 0));
+            _queryEndpoints = LanDiscoveryNetHelper.BuildQueryEndpoints(resolvedAddress, startPort, portCount, DedicatedDiscoveryPortOffset);
+            _isQuerying = true; _nextQueryTime = 0f;
             RemoveDedicatedPvpRooms();
             return true;
         }
-        catch (Exception e)
-        {
-            Debug.LogError("[PVP Discovery] 启动服务器查询失败：" + e.Message);
-            StopDedicatedPvpDiscovery();
-            return false;
-        }
+        catch (Exception e) { Debug.LogError("[PVP Discovery] 启动服务器查询失败：" + e.Message); StopDedicatedPvpDiscovery(); return false; }
     }
 
-    public void RefreshDedicatedPvpDiscovery()
-    {
-        if (m_IsDedicatedQuerying)
-            m_NextDedicatedQueryTime = 0f;
-    }
+    /// <summary>立即重置下次轮询计时器以触发即时刷新，由玩家点击刷新房间列表时调用。</summary>
+    public void RefreshDedicatedPvpDiscovery() { if (_isQuerying) _nextQueryTime = 0f; }
 
+    /// <summary>停止客户端定向轮询并清空已发现的专用服槽位，由进入房间或离开浏览页时调用。</summary>
     public void StopDedicatedPvpDiscovery()
     {
-        m_IsDedicatedQuerying = false;
-        if (m_DedicatedQueryClient != null)
-        {
-            m_DedicatedQueryClient.Close();
-            m_DedicatedQueryClient = null;
-        }
-        m_DedicatedServerAddress = null;
-        m_DedicatedServerPortCount = 0;
+        _isQuerying = false;
+        if (_queryClient != null) { _queryClient.Close(); _queryClient = null; }
+        _queryEndpoints = Array.Empty<IPEndPoint>();
         RemoveDedicatedPvpRooms();
     }
 
+    /// <summary>挑选端口号最小的空闲可建房专用服槽位，供创建自定义房间流程调用。</summary>
     public bool TryGetIdleDedicatedPvpServer(out RoomEntry server)
     {
         server = null;
-        foreach (RoomEntry entry in m_Rooms.Values)
-        {
-            if (!entry.isDedicatedPvp || !entry.canCreate)
-                continue;
-            if (server == null || entry.gamePort < server.gamePort)
-                server = entry;
-        }
+        foreach (RoomEntry entry in _rooms.Values)
+            if (entry.isDedicatedPvp && entry.canCreate && (server == null || entry.gamePort < server.gamePort)) server = entry;
         return server != null;
     }
 
-    public void ClearRooms()
-    {
-        m_Rooms.Clear();
-        m_RoomList.Clear();
-        OnRoomsChanged?.Invoke();
-    }
+    /// <summary>清空全部缓存房间记录并通知监听方，供会话重置时调用。</summary>
+    public void ClearRooms() { _rooms.Clear(); _roomList.Clear(); OnRoomsChanged?.Invoke(); }
 
     private void Update()
     {
-        if (m_IsDedicatedResponderRunning)
-            ReceiveDedicatedPvpQueries();
-
-        if (m_IsDedicatedQuerying)
+        if (_isResponderRunning) ReceiveDedicatedPvpQueries();
+        if (!_isQuerying) return;
+        if (Time.unscaledTime >= _nextQueryTime)
         {
-            if (Time.unscaledTime >= m_NextDedicatedQueryTime)
-            {
-                m_NextDedicatedQueryTime = Time.unscaledTime + Mathf.Max(0.25f, dedicatedQueryInterval);
-                SendDedicatedPvpQueries();
-            }
-            ReceiveDedicatedPvpResponses();
-            PruneStaleRooms();
+            _nextQueryTime = Time.unscaledTime + Mathf.Max(0.25f, dedicatedQueryInterval);
+            SendDedicatedPvpQueries();
         }
+        ReceiveDedicatedPvpResponses();
+        PruneStaleRooms();
     }
 
     private void ReceiveDedicatedPvpQueries()
     {
-        if (m_DedicatedResponderClient == null)
-            return;
-
-        while (m_DedicatedResponderClient.Available > 0)
+        if (_responderClient == null) return;
+        while (_responderClient.Available > 0)
         {
             IPEndPoint remote = null;
-            byte[] data = m_DedicatedResponderClient.Receive(ref remote);
-            string text;
-            try
-            {
-                text = Encoding.UTF8.GetString(data);
-            }
-            catch
-            {
-                continue;
-            }
-
-            if (!string.Equals(text, DedicatedQueryHeader, StringComparison.Ordinal))
-                continue;
-
-            var payload = new RoomPayload
-            {
-                roomName = m_DedicatedRoomName,
-                currentPlayers = m_DedicatedCurrentPlayers,
-                maxPlayers = m_DedicatedMaxPlayers,
-                isStarted = m_DedicatedIsStarted,
-                gamePort = m_DedicatedGamePort,
-                gameMode = (byte)LobbyGameMode.PVP,
-                hasRoom = m_DedicatedHasRoom,
-                canCreate = m_DedicatedCanCreate,
-                serverVersion = Application.version,
-                accountProtocolVersion = AccountProtocolVersion,
-            };
-            string json = JsonUtility.ToJson(payload);
-            byte[] response = Encoding.UTF8.GetBytes(DedicatedResponseHeader + "|" + json);
-            try
-            {
-                m_DedicatedResponderClient.Send(response, response.Length, remote);
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[PVP Discovery] 返回服务器状态失败：" + e.Message);
-            }
+            byte[] data = _responderClient.Receive(ref remote);
+            if (!LanDiscoveryNetHelper.TryDecodeUtf8(data, out string text) || !string.Equals(text, DedicatedQueryHeader, StringComparison.Ordinal)) continue;
+            var payload = new RoomPayload { roomName = _dedicatedRoomName, currentPlayers = _dedicatedCurrentPlayers, maxPlayers = _dedicatedMaxPlayers, isStarted = _dedicatedIsStarted, gamePort = _dedicatedGamePort, gameMode = (byte)LobbyGameMode.PVP, hasRoom = _dedicatedHasRoom, canCreate = _dedicatedCanCreate, serverVersion = Application.version, accountProtocolVersion = AccountProtocolVersion };
+            byte[] response = Encoding.UTF8.GetBytes(DedicatedResponsePrefix + JsonUtility.ToJson(payload));
+            try { _responderClient.Send(response, response.Length, remote); }
+            catch (Exception e) { Debug.LogWarning("[PVP Discovery] 返回服务器状态失败：" + e.Message); }
         }
     }
 
     private void SendDedicatedPvpQueries()
     {
-        if (m_DedicatedQueryClient == null || m_DedicatedServerAddress == null)
-            return;
-
-        byte[] query = Encoding.UTF8.GetBytes(DedicatedQueryHeader);
-        for (int i = 0; i < m_DedicatedServerPortCount; i++)
+        if (_queryClient == null) return;
+        for (int i = 0; i < _queryEndpoints.Length; i++)
         {
-            int gamePort = m_DedicatedServerStartPort + i;
-            int queryPort = gamePort + DedicatedDiscoveryPortOffset;
-            try
-            {
-                m_DedicatedQueryClient.Send(
-                    query,
-                    query.Length,
-                    new IPEndPoint(m_DedicatedServerAddress, queryPort));
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[PVP Discovery] 查询端口 " + queryPort + " 失败：" + e.Message);
-            }
+            try { _queryClient.Send(DedicatedQueryBytes, DedicatedQueryBytes.Length, _queryEndpoints[i]); }
+            catch (Exception e) { Debug.LogWarning("[PVP Discovery] 查询端口 " + _queryEndpoints[i].Port + " 失败：" + e.Message); }
         }
     }
 
     private void ReceiveDedicatedPvpResponses()
     {
-        if (m_DedicatedQueryClient == null)
-            return;
-
-        while (m_DedicatedQueryClient.Available > 0)
+        if (_queryClient == null) return;
+        while (_queryClient.Available > 0)
         {
             IPEndPoint remote = null;
-            byte[] data;
-            try { data = m_DedicatedQueryClient.Receive(ref remote); }
-            catch (SocketException exception) when (exception.SocketErrorCode == SocketError.ConnectionReset ||
-                                                    exception.SocketErrorCode == SocketError.ConnectionRefused)
-            {
-                // Windows reports ICMP port-unreachable as a receive error on UDP queries.
-                // A closed server slot is an absent response; keep querying the remaining slots.
-                continue;
-            }
-            HandleIncoming(data, remote);
+            try { HandleIncoming(_queryClient.Receive(ref remote), remote); }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionReset || ex.SocketErrorCode == SocketError.ConnectionRefused) { }
         }
     }
 
     private void HandleIncoming(byte[] data, IPEndPoint remote)
     {
-        string text;
-        try
-        {
-            text = Encoding.UTF8.GetString(data);
-        }
-        catch
-        {
-            return;
-        }
-
-        if (!text.StartsWith(DedicatedResponseHeader + "|", StringComparison.Ordinal))
-            return;
-
-        string json = text.Substring((DedicatedResponseHeader + "|").Length);
+        if (!LanDiscoveryNetHelper.TryDecodeUtf8(data, out string text) || !text.StartsWith(DedicatedResponsePrefix, StringComparison.Ordinal)) return;
         RoomPayload payload;
-        try
-        {
-            payload = JsonUtility.FromJson<RoomPayload>(json);
-        }
-        catch
-        {
-            return;
-        }
-
-        string key = "PVP|" + remote.Address + ":" + payload.gamePort;
-        if (!m_Rooms.TryGetValue(key, out var entry))
-        {
-            entry = new RoomEntry();
-            m_Rooms[key] = entry;
-        }
-
-        bool changed =
-            entry.roomName != payload.roomName ||
-            entry.currentPlayers != payload.currentPlayers ||
-            entry.maxPlayers != payload.maxPlayers ||
-            entry.isStarted != payload.isStarted ||
-            entry.gamePort != payload.gamePort ||
-            entry.gameMode != (LobbyGameMode)payload.gameMode ||
-            !entry.isDedicatedPvp ||
-            entry.hasRoom != payload.hasRoom ||
-            entry.canCreate != payload.canCreate ||
-            entry.serverVersion != payload.serverVersion ||
-            entry.accountProtocolVersion != payload.accountProtocolVersion;
-
-        entry.roomName = payload.roomName;
-        entry.currentPlayers = payload.currentPlayers;
-        entry.maxPlayers = payload.maxPlayers;
-        entry.isStarted = payload.isStarted;
-        entry.gamePort = payload.gamePort;
-        entry.gameMode = (LobbyGameMode)payload.gameMode;
-        entry.hostEndPoint = new IPEndPoint(remote.Address, payload.gamePort);
-        entry.lastSeenTime = Time.unscaledTime;
-        entry.isDedicatedPvp = true;
-        entry.hasRoom = payload.hasRoom;
-        entry.canCreate = payload.canCreate;
-        entry.serverVersion = payload.serverVersion;
-        entry.accountProtocolVersion = payload.accountProtocolVersion;
-
+        try { payload = JsonUtility.FromJson<RoomPayload>(text.Substring(DedicatedResponsePrefix.Length)); }
+        catch { return; }
+        string key = _keyBuilder.Clear().Append("PVP|").Append(remote.Address).Append(':').Append(payload.gamePort).ToString();
+        if (!_rooms.TryGetValue(key, out RoomEntry entry)) { entry = new RoomEntry(); _rooms[key] = entry; }
+        bool changed = LanDiscoveryNetHelper.HasEntryChanged(entry, in payload);
+        LanDiscoveryNetHelper.ApplyPayload(entry, in payload, remote, Time.unscaledTime);
         RefreshRoomList();
-        if (changed)
-        {
-            OnRoomsChanged?.Invoke();
-        }
+        if (changed) OnRoomsChanged?.Invoke();
     }
 
     private void PruneStaleRooms()
     {
-        bool removed = false;
-        var staleKeys = new List<string>();
-        foreach (var kv in m_Rooms)
-        {
-            if (Time.unscaledTime - kv.Value.lastSeenTime > roomTimeout)
-                staleKeys.Add(kv.Key);
-        }
-        foreach (var key in staleKeys)
-        {
-            m_Rooms.Remove(key);
-            removed = true;
-        }
-
-        if (removed)
-        {
-            RefreshRoomList();
-            OnRoomsChanged?.Invoke();
-        }
+        if (_rooms.Count == 0) return;
+        _staleKeys.Clear();
+        float now = Time.unscaledTime;
+        foreach (KeyValuePair<string, RoomEntry> pair in _rooms)
+            if (now - pair.Value.lastSeenTime > roomTimeout) _staleKeys.Add(pair.Key);
+        if (_staleKeys.Count == 0) return;
+        for (int i = 0; i < _staleKeys.Count; i++) _rooms.Remove(_staleKeys[i]);
+        RefreshRoomList(); OnRoomsChanged?.Invoke();
     }
 
-    /// <summary>刷新 Rooms 视图列表（供自定义 PVP 房间浏览读取）</summary>
+    /// <summary>按最新房间字典重建排序后的只读列表，供自定义房间视图读取。</summary>
     public void RefreshRoomList()
     {
-        m_RoomList.Clear();
-        foreach (var kv in m_Rooms)
-        {
-            m_RoomList.Add(kv.Value);
-        }
-        m_RoomList.Sort((a, b) => string.Compare(a.roomName, b.roomName, StringComparison.Ordinal));
+        _roomList.Clear();
+        foreach (RoomEntry entry in _rooms.Values) _roomList.Add(entry);
+        _roomList.Sort(RoomNameComparison);
     }
 
     private int CountDedicatedServers(bool idleOnly)
     {
         int count = 0;
-        foreach (RoomEntry entry in m_Rooms.Values)
-        {
-            if (!entry.isDedicatedPvp)
-                continue;
-            if (idleOnly && !entry.canCreate)
-                continue;
-            count++;
-        }
+        foreach (RoomEntry entry in _rooms.Values)
+            if (entry.isDedicatedPvp && (!idleOnly || entry.canCreate)) count++;
         return count;
     }
 
     private void RemoveDedicatedPvpRooms()
     {
-        var keys = new List<string>();
-        foreach (KeyValuePair<string, RoomEntry> pair in m_Rooms)
-        {
-            if (pair.Value.isDedicatedPvp)
-                keys.Add(pair.Key);
-        }
-
-        if (keys.Count == 0)
-            return;
-
-        foreach (string key in keys)
-            m_Rooms.Remove(key);
-        RefreshRoomList();
-        OnRoomsChanged?.Invoke();
+        if (_rooms.Count == 0) return;
+        _staleKeys.Clear();
+        foreach (KeyValuePair<string, RoomEntry> pair in _rooms)
+            if (pair.Value.isDedicatedPvp) _staleKeys.Add(pair.Key);
+        if (_staleKeys.Count == 0) return;
+        for (int i = 0; i < _staleKeys.Count; i++) _rooms.Remove(_staleKeys[i]);
+        RefreshRoomList(); OnRoomsChanged?.Invoke();
     }
 
-    private static bool TryResolveIpv4(string address, out IPAddress resolvedAddress)
-    {
-        resolvedAddress = null;
-        if (string.IsNullOrWhiteSpace(address))
-            return false;
-
-        string normalizedAddress = address.Trim();
-        if (IPAddress.TryParse(normalizedAddress, out IPAddress parsedAddress))
-        {
-            if (parsedAddress.AddressFamily != AddressFamily.InterNetwork)
-                return false;
-            resolvedAddress = parsedAddress;
-            return true;
-        }
-
-        try
-        {
-            foreach (IPAddress candidate in Dns.GetHostAddresses(normalizedAddress))
-            {
-                if (candidate.AddressFamily != AddressFamily.InterNetwork)
-                    continue;
-                resolvedAddress = candidate;
-                return true;
-            }
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("[PVP Discovery] DNS 解析失败：" + e.Message);
-        }
-        return false;
-    }
-
-    private void OnDestroy()
-    {
-        StopDedicatedPvpResponder();
-        StopDedicatedPvpDiscovery();
-    }
+    private void OnDestroy() { StopDedicatedPvpResponder(); StopDedicatedPvpDiscovery(); }
 }
