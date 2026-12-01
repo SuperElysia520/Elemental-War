@@ -254,7 +254,7 @@ public static class LobbyMvcValidation
         var root = UnityEngine.Object.FindObjectOfType<LobbyUIRoot>(true);
         yield return Wait(() => root.Controller != null, "MVC composition after profile load");
         var controller = root.Controller;
-        LobbyManager.Instance.dedicatedServerAddress = "127.0.0.1"; // Runtime clone only: custom discovery remains local.
+        LobbyManager.Instance.OverrideDedicatedEndpoint("127.0.0.1"); // Runtime clone only: custom discovery remains local.
         Check(fake.LastLoadScene == "Login" && fake.LoadCalls == 2 && controller.Model.Page == LobbyPage.MainMenu, "GameLobby reuses Login's profile and first displays MainMenu without a second read");
         Check(ActivePages(root) == 1, "Exactly one page visible after startup");
         Check(loadingStages.Contains("正在读取用户数据…") && loadingStages.Contains("用户数据读取完成，正在加载大厅…") && loadingStages.Contains("加载完成，正在进入大厅…"), "Authored Status reports all three loading stages");

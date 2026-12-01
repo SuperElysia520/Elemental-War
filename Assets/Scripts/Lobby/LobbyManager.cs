@@ -6,6 +6,7 @@ using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// 联机大厅总控：PVP 使用固定端口池中的一房间一进程 Dedicated Server，
@@ -18,35 +19,34 @@ public class LobbyManager : MonoBehaviour
 
     [Header("网络")]
     [Tooltip("UnityTransport 组件引用（挂在 NetworkManager 同一物体上）")]
-    public UnityTransport transport;
+    [SerializeField, FormerlySerializedAs("transport")] private UnityTransport _transport;
 
     [Tooltip("大厅状态预制体（含 LobbyState + NetworkObject），建房后 Spawn")]
-    public GameObject lobbyStatePrefab;
+    [SerializeField, FormerlySerializedAs("lobbyStatePrefab")] private GameObject _lobbyStatePrefab;
 
     [Tooltip("PVP 最大玩家数；红蓝两队各 5 人")]
-    public int pvpMaxPlayers = 10;
+    [SerializeField, FormerlySerializedAs("pvpMaxPlayers")] private int _pvpMaxPlayers = 10;
 
     [Header("PVP Dedicated Server")]
     [Tooltip("客户端连接的专用服务器地址。本机测试使用 127.0.0.1，发布前改为云服务器公网 IP。")]
-    public string dedicatedServerAddress = "127.0.0.1";
+    [SerializeField, FormerlySerializedAs("dedicatedServerAddress")] private string _dedicatedServerAddress = "127.0.0.1";
 
     [Tooltip("PVP 专用服务器起始 UDP 端口。每个服务器进程占用一个连续端口。")]
-    public int dedicatedServerPort = 7777;
+    [SerializeField, FormerlySerializedAs("dedicatedServerPort")] private int _dedicatedServerPort = 7777;
 
     [Tooltip("同时开放的 PVP 房间槽位数量；需要启动相同数量、不同端口的服务器进程。")]
-    [Range(1, 20)]
-    public int dedicatedServerRoomCount = 10;
+    [SerializeField, FormerlySerializedAs("dedicatedServerRoomCount"), Range(1, 20)] private int _dedicatedServerRoomCount = 10;
 
     [Header("广播")]
-    public LanDiscovery discovery;
+    [SerializeField, FormerlySerializedAs("discovery")] private LanDiscovery _discovery;
 
     [Header("玩家")]
     [Tooltip("本地玩家名（默认用机器名，UI 可覆盖）")]
-    public string playerName = "";
+    [SerializeField, FormerlySerializedAs("playerName")] private string _playerName = "";
 
     [Header("联机角色生成")]
     [Tooltip("PVP 专用网络玩家预制体。")]
-    public string[] pvpPlayerPrefabResourcePaths = new string[]
+    [SerializeField, FormerlySerializedAs("pvpPlayerPrefabResourcePaths")] private string[] _pvpPlayerPrefabResourcePaths = new string[]
     {
         "Players/PVP/Lumine_PVP_Net",
         "Players/PVP/Furina_PVP_Net",
@@ -55,61 +55,60 @@ public class LobbyManager : MonoBehaviour
 
     [Header("PVP 出生")]
     [Tooltip("GamePVP 中红方基地对象名")]
-    public string redBaseObjectName = "基地-red";
+    [SerializeField, FormerlySerializedAs("redBaseObjectName")] private string _redBaseObjectName = "基地-red";
 
     [Tooltip("GamePVP 中蓝方基地对象名")]
-    public string blueBaseObjectName = "基地-blue";
+    [SerializeField, FormerlySerializedAs("blueBaseObjectName")] private string _blueBaseObjectName = "基地-blue";
 
     [Tooltip("同队相邻出生点的水平间距")]
-    public float pvpSpawnSpacing = 1.5f;
+    [SerializeField, FormerlySerializedAs("pvpSpawnSpacing")] private float _pvpSpawnSpacing = 1.5f;
 
     [Header("PVP 结算")]
     [Tooltip("胜负确定后显示结算的秒数；结束后全员回 GameLobby，并保留原房间。")]
-    [Min(1f)]
-    public float pvpSettlementDuration = 8f;
+    [SerializeField, FormerlySerializedAs("pvpSettlementDuration"), Min(1f)] private float _pvpSettlementDuration = 8f;
 
     [Tooltip("基地内部的本地坐标中心。基地根节点不在建筑中心，当前地图安全中心约为 (13.65, -8.80, 2.65)。")]
-    public Vector3 pvpBaseLocalSpawnCenter = new Vector3(13.65f, -8.80f, 2.65f);
+    [SerializeField, FormerlySerializedAs("pvpBaseLocalSpawnCenter")] private Vector3 _pvpBaseLocalSpawnCenter = new Vector3(13.65f, -8.80f, 2.65f);
 
-    public UnityTransport Transport => transport;
-    public GameObject LobbyStatePrefab => lobbyStatePrefab;
-    public int PvpMaxPlayers => pvpMaxPlayers;
-    public string DedicatedServerAddress => dedicatedServerAddress;
-    public int DedicatedServerPort => dedicatedServerPort;
-    public int DedicatedServerRoomCount => dedicatedServerRoomCount;
-    public LanDiscovery Discovery => discovery;
-    public IReadOnlyList<string> PvpPlayerPrefabResourcePaths => pvpPlayerPrefabResourcePaths;
-    public string RedBaseObjectName => redBaseObjectName;
-    public string BlueBaseObjectName => blueBaseObjectName;
-    public float PvpSpawnSpacing => pvpSpawnSpacing;
-    public float PvpSettlementDuration => pvpSettlementDuration;
-    public Vector3 PvpBaseLocalSpawnCenter => pvpBaseLocalSpawnCenter;
+    public UnityTransport Transport => _transport;
+    public GameObject LobbyStatePrefab => _lobbyStatePrefab;
+    public int PvpMaxPlayers => _pvpMaxPlayers;
+    public string DedicatedServerAddress => _dedicatedServerAddress;
+    public int DedicatedServerPort => _dedicatedServerPort;
+    public int DedicatedServerRoomCount => _dedicatedServerRoomCount;
+    public LanDiscovery Discovery => _discovery;
+    public IReadOnlyList<string> PvpPlayerPrefabResourcePaths => _pvpPlayerPrefabResourcePaths;
+    public string RedBaseObjectName => _redBaseObjectName;
+    public string BlueBaseObjectName => _blueBaseObjectName;
+    public float PvpSpawnSpacing => _pvpSpawnSpacing;
+    public float PvpSettlementDuration => _pvpSettlementDuration;
+    public Vector3 PvpBaseLocalSpawnCenter => _pvpBaseLocalSpawnCenter;
 
     /// <summary>绑定传输组件、房间状态预制体与局域网/专用服发现器，供场景构建器与验证探针调用。</summary>
     public void BindCoreComponents(UnityTransport targetTransport, GameObject statePrefab, LanDiscovery targetDiscovery = null)
     {
-        transport = targetTransport;
-        lobbyStatePrefab = statePrefab;
-        if (targetDiscovery != null) discovery = targetDiscovery;
+        _transport = targetTransport;
+        _lobbyStatePrefab = statePrefab;
+        if (targetDiscovery != null) _discovery = targetDiscovery;
     }
 
     /// <summary>覆盖专用服地址、起始端口或槽位数量，供自动化验收与本地回环探针调用。</summary>
     public void OverrideDedicatedEndpoint(string address, int port = -1, int roomCount = -1)
     {
-        if (address != null) dedicatedServerAddress = address;
-        if (port > 0) dedicatedServerPort = port;
-        if (roomCount > 0) dedicatedServerRoomCount = roomCount;
+        if (address != null) _dedicatedServerAddress = address;
+        if (port > 0) _dedicatedServerPort = port;
+        if (roomCount > 0) _dedicatedServerRoomCount = roomCount;
     }
 
     public string PlayerName
     {
         get
         {
-            if (string.IsNullOrWhiteSpace(playerName))
-                playerName = SystemInfo.deviceName;
-            return playerName;
+            if (string.IsNullOrWhiteSpace(_playerName))
+                _playerName = SystemInfo.deviceName;
+            return _playerName;
         }
-        set => playerName = string.IsNullOrWhiteSpace(value) ? SystemInfo.deviceName : value.Trim();
+        set => _playerName = string.IsNullOrWhiteSpace(value) ? SystemInfo.deviceName : value.Trim();
     }
 
     public LobbyState CurrentLobby { get; private set; }
@@ -265,10 +264,10 @@ public class LobbyManager : MonoBehaviour
 
     private void Start()
     {
-        if (transport == null)
-            transport = FindObjectOfType<UnityTransport>();
-        if (discovery == null)
-            discovery = GetComponent<LanDiscovery>();
+        if (_transport == null)
+            _transport = FindObjectOfType<UnityTransport>();
+        if (_discovery == null)
+            _discovery = GetComponent<LanDiscovery>();
 
         if (DedicatedServerBootstrap.IsDedicatedServerProcess)
         { m_CareerReporter = gameObject.AddComponent<PvpCareerReporter>(); m_CareerReporter.Initialize(GetGamePort()); }
@@ -311,8 +310,8 @@ public class LobbyManager : MonoBehaviour
         double now = networkManager.ServerTime.Time;
         if (lobby.PvpReturnToLobbyAtServerTime.Value == 0d)
         {
-            float duration = float.IsNaN(pvpSettlementDuration) || float.IsInfinity(pvpSettlementDuration)
-                ? 8f : Mathf.Max(1f, pvpSettlementDuration);
+            float duration = float.IsNaN(_pvpSettlementDuration) || float.IsInfinity(_pvpSettlementDuration)
+                ? 8f : Mathf.Max(1f, _pvpSettlementDuration);
             lobby.BeginPvpSettlement(now + duration);
         }
         if (lobby.HasPvpSettlementCountdown && now >= lobby.PvpReturnToLobbyAtServerTime.Value)
@@ -336,15 +335,15 @@ public class LobbyManager : MonoBehaviour
         NetworkManager networkManager = NetworkManager.Singleton;
         if (networkManager == null || networkManager.IsListening)
             return false;
-        if (transport == null)
-            transport = networkManager.GetComponent<UnityTransport>();
-        if (transport == null)
+        if (_transport == null)
+            _transport = networkManager.GetComponent<UnityTransport>();
+        if (_transport == null)
         {
             Debug.LogError("[Dedicated PVP] 未找到 UnityTransport");
             return false;
         }
 
-        int requestedPort = portOverride > 0 ? portOverride : dedicatedServerPort;
+        int requestedPort = portOverride > 0 ? portOverride : _dedicatedServerPort;
         int maximumGamePort = ushort.MaxValue - LanDiscovery.DedicatedDiscoveryPortOffset;
         ushort port = (ushort)Mathf.Clamp(requestedPort, 1, maximumGamePort);
 
@@ -357,10 +356,10 @@ public class LobbyManager : MonoBehaviour
         m_IsDedicatedRoomResetting = false;
         m_PendingDedicatedCreatorClientId = LobbyState.NoRoomOwner;
 
-        if (discovery != null)
-            discovery.StopDedicatedPvpDiscovery();
+        if (_discovery != null)
+            _discovery.StopDedicatedPvpDiscovery();
 
-        transport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
+        _transport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
         ConfigureNetworkForLobby(networkManager, usesAccountApproval: true);
         networkManager.OnServerStarted -= OnDedicatedServerStarted;
         networkManager.OnServerStarted += OnDedicatedServerStarted;
@@ -386,9 +385,9 @@ public class LobbyManager : MonoBehaviour
         NetworkManager networkManager = NetworkManager.Singleton;
         networkManager.OnServerStarted -= OnDedicatedServerStarted;
         SubscribeSceneLoadCompleted(networkManager);
-        if (discovery != null)
+        if (_discovery != null)
         {
-            discovery.StartDedicatedPvpResponder(GetGamePort(), Mathf.Max(2, pvpMaxPlayers));
+            _discovery.StartDedicatedPvpResponder(GetGamePort(), Mathf.Max(2, _pvpMaxPlayers));
             RefreshDedicatedPvpServerStatus();
         }
         Debug.Log("[Dedicated PVP] 服务器已启动，版本 " + Application.version +
@@ -412,13 +411,13 @@ public class LobbyManager : MonoBehaviour
 
     private LobbyState SpawnLobbyState()
     {
-        if (lobbyStatePrefab == null)
+        if (_lobbyStatePrefab == null)
         {
             Debug.LogError("[Lobby] 未配置 LobbyState 预制体");
             return null;
         }
 
-        GameObject go = Instantiate(lobbyStatePrefab);
+        GameObject go = Instantiate(_lobbyStatePrefab);
         LobbyState lobby = go.GetComponent<LobbyState>();
         NetworkObject networkObject = go.GetComponent<NetworkObject>();
         if (lobby == null || networkObject == null)
@@ -457,9 +456,9 @@ public class LobbyManager : MonoBehaviour
 
     public bool TryCreateDedicatedPvpRoom(string roomName, out string message)
     {
-        if (discovery == null || !discovery.TryGetIdleDedicatedPvpServer(out LanDiscovery.RoomEntry server))
+        if (_discovery == null || !_discovery.TryGetIdleDedicatedPvpServer(out LanDiscovery.RoomEntry server))
         {
-            message = discovery != null && discovery.DedicatedPvpServerCount > 0
+            message = _discovery != null && _discovery.DedicatedPvpServerCount > 0
                 ? "所有 PVP 房间槽位都已被占用"
                 : "尚未发现可用的 PVP 服务器，请先刷新房间列表";
             return false;
@@ -488,11 +487,11 @@ public class LobbyManager : MonoBehaviour
 
     public bool TryJoinDedicatedPvpRoom(out string message)
     {
-        if (discovery != null)
-            discovery.RefreshRoomList();
-        if (discovery != null)
+        if (_discovery != null)
+            _discovery.RefreshRoomList();
+        if (_discovery != null)
         {
-            foreach (LanDiscovery.RoomEntry room in discovery.Rooms)
+            foreach (LanDiscovery.RoomEntry room in _discovery.Rooms)
             {
                 if (room.isDedicatedPvp && room.hasRoom && !room.isStarted &&
                     room.currentPlayers < room.maxPlayers)
@@ -524,7 +523,7 @@ public class LobbyManager : MonoBehaviour
     public bool StartDedicatedPvpRoomDiscovery(out string message)
     {
         message = string.Empty;
-        if (discovery == null)
+        if (_discovery == null)
         {
             message = "未找到房间发现组件";
             return false;
@@ -537,7 +536,7 @@ public class LobbyManager : MonoBehaviour
             return false;
         }
 
-        if (!discovery.StartDedicatedPvpDiscovery(
+        if (!_discovery.StartDedicatedPvpDiscovery(
                 address,
                 GetDedicatedServerPort(),
                 GetDedicatedServerRoomCount()))
@@ -552,14 +551,14 @@ public class LobbyManager : MonoBehaviour
 
     public void RefreshDedicatedPvpRoomDiscovery()
     {
-        if (discovery != null)
-            discovery.RefreshDedicatedPvpDiscovery();
+        if (_discovery != null)
+            _discovery.RefreshDedicatedPvpDiscovery();
     }
 
     public void StopDedicatedPvpRoomDiscovery()
     {
-        if (discovery != null)
-            discovery.StopDedicatedPvpDiscovery();
+        if (_discovery != null)
+            _discovery.StopDedicatedPvpDiscovery();
     }
 
     private bool TryConnectDedicatedPvp(
@@ -587,7 +586,7 @@ public class LobbyManager : MonoBehaviour
             message = "当前已经在一个联机房间中";
             return false;
         }
-        if (transport == null)
+        if (_transport == null)
         {
             message = "未找到 UnityTransport";
             return false;
@@ -607,7 +606,7 @@ public class LobbyManager : MonoBehaviour
         m_LocalPvpAccountId = account.Profile.accountId;
         m_PvpDisconnectedDuringLoad = false;
 
-        transport.SetConnectionData(serverAddress.Trim(), port);
+        _transport.SetConnectionData(serverAddress.Trim(), port);
         ConfigureNetworkForLobby(networkManager, usesAccountApproval: true);
         int attempt = ++m_ConnectionAttempt;
         m_RequestingTicket = true;
@@ -742,7 +741,7 @@ public class LobbyManager : MonoBehaviour
     {
         if (CurrentLobby == null || CurrentLobby.GameMode != LobbyGameMode.PVP)
             return;
-        if (pvpPlayerPrefabResourcePaths == null || characterIndex >= pvpPlayerPrefabResourcePaths.Length)
+        if (_pvpPlayerPrefabResourcePaths == null || characterIndex >= _pvpPlayerPrefabResourcePaths.Length)
             return;
 
         CurrentLobby.RequestSetCharacterServerRpc(characterIndex);
@@ -918,7 +917,7 @@ public class LobbyManager : MonoBehaviour
                     message = "还有玩家未选择队伍";
                     return false;
                 }
-                if (pvpPlayerPrefabResourcePaths == null || player.CharacterIndex >= pvpPlayerPrefabResourcePaths.Length)
+                if (_pvpPlayerPrefabResourcePaths == null || player.CharacterIndex >= _pvpPlayerPrefabResourcePaths.Length)
                 {
                     message = "还有玩家未选择角色";
                     return false;
@@ -1025,7 +1024,7 @@ public class LobbyManager : MonoBehaviour
             response.Reason = "房间模式不匹配";
             return;
         }
-        if (currentPlayers >= Mathf.Max(2, pvpMaxPlayers))
+        if (currentPlayers >= Mathf.Max(2, _pvpMaxPlayers))
         {
             response.Approved = false;
             response.Reason = "房间已满";
@@ -1100,7 +1099,7 @@ public class LobbyManager : MonoBehaviour
                 return;
             }
             // Approval is asynchronous; reserve capacity for accepted clients whose connection event has not run yet.
-            if (CurrentLobby.PlayerCount + m_PendingConnections.Count >= Mathf.Max(2, pvpMaxPlayers))
+            if (CurrentLobby.PlayerCount + m_PendingConnections.Count >= Mathf.Max(2, _pvpMaxPlayers))
             {
                 RejectConnection(response, "房间已满");
                 return;
@@ -1967,11 +1966,11 @@ public class LobbyManager : MonoBehaviour
             (client.PlayerObject != null && client.PlayerObject.IsSpawned))
             return;
         int joinIndex = m_JoinOrder.IndexOf(clientId);
-        if (joinIndex < 0 || pvpPlayerPrefabResourcePaths == null || pvpPlayerPrefabResourcePaths.Length == 0)
+        if (joinIndex < 0 || _pvpPlayerPrefabResourcePaths == null || _pvpPlayerPrefabResourcePaths.Length == 0)
             return;
 
         int prefabIndex = CurrentLobby != null ? CurrentLobby.GetPlayerCharacterIndex(clientId) : -1;
-        if (prefabIndex < 0 || prefabIndex >= pvpPlayerPrefabResourcePaths.Length)
+        if (prefabIndex < 0 || prefabIndex >= _pvpPlayerPrefabResourcePaths.Length)
         {
             Debug.LogWarning("[Lobby] PVP 玩家 " + clientId + " 没有可分配的角色（index=" + prefabIndex + "）");
             return;
@@ -2076,7 +2075,7 @@ public class LobbyManager : MonoBehaviour
 
     private void ResolvePvpSpawn(LobbyTeam team, int teamSlot, out Vector3 position, out Quaternion rotation)
     {
-        string baseName = team == LobbyTeam.Blue ? blueBaseObjectName : redBaseObjectName;
+        string baseName = team == LobbyTeam.Blue ? _blueBaseObjectName : _redBaseObjectName;
         GameObject teamBase = GameObject.Find(baseName);
         int teamCount = CurrentLobby != null
             ? Mathf.Clamp(CurrentLobby.GetTeamCount(team), 1, LobbyState.PvpTeamCapacity)
@@ -2085,8 +2084,8 @@ public class LobbyManager : MonoBehaviour
 
         if (teamBase != null)
         {
-            Vector3 localSpawn = pvpBaseLocalSpawnCenter +
-                                 Vector3.right * (centeredSlot * pvpSpawnSpacing);
+            Vector3 localSpawn = _pvpBaseLocalSpawnCenter +
+                                 Vector3.right * (centeredSlot * _pvpSpawnSpacing);
             position = teamBase.transform.TransformPoint(localSpawn);
             rotation = Quaternion.LookRotation(teamBase.transform.forward, Vector3.up);
             return;
@@ -2098,7 +2097,7 @@ public class LobbyManager : MonoBehaviour
             ? new Vector3(3.43f, 0.103f, 15.93f)
             : new Vector3(4.05f, 0.103f, -21.24f);
         Vector3 lateral = (isBlue ? Vector3.left : Vector3.right) *
-                          (centeredSlot * pvpSpawnSpacing);
+                          (centeredSlot * _pvpSpawnSpacing);
         position = fallbackBase + lateral;
         rotation = Quaternion.Euler(0f, isBlue ? 180f : 0f, 0f);
         Debug.LogWarning("[Lobby] 未找到 PVP 基地对象 " + baseName + "，已使用回退出生点");
@@ -2236,41 +2235,41 @@ public class LobbyManager : MonoBehaviour
 
     private int GetGamePort()
     {
-        return transport != null ? transport.ConnectionData.Port : 7777;
+        return _transport != null ? _transport.ConnectionData.Port : 7777;
     }
 
     private string NormalizeDedicatedServerAddress()
     {
-        return string.IsNullOrWhiteSpace(dedicatedServerAddress)
+        return string.IsNullOrWhiteSpace(_dedicatedServerAddress)
             ? string.Empty
-            : dedicatedServerAddress.Trim();
+            : _dedicatedServerAddress.Trim();
     }
 
     private int GetDedicatedServerPort()
     {
         int maximumStartPort = ushort.MaxValue - LanDiscovery.DedicatedDiscoveryPortOffset;
-        return Mathf.Clamp(dedicatedServerPort, 1, maximumStartPort);
+        return Mathf.Clamp(_dedicatedServerPort, 1, maximumStartPort);
     }
 
     private int GetDedicatedServerRoomCount()
     {
         int maximumCount = ushort.MaxValue -
                            (GetDedicatedServerPort() + LanDiscovery.DedicatedDiscoveryPortOffset) + 1;
-        return Mathf.Clamp(dedicatedServerRoomCount, 1, Mathf.Max(1, maximumCount));
+        return Mathf.Clamp(_dedicatedServerRoomCount, 1, Mathf.Max(1, maximumCount));
     }
 
     private void RefreshDedicatedPvpServerStatus()
     {
-        if (!m_IsDedicatedPvpServer || discovery == null)
+        if (!m_IsDedicatedPvpServer || _discovery == null)
             return;
 
         bool hasRoom = CurrentLobby != null && CurrentLobby.GameMode == LobbyGameMode.PVP;
         bool canCreate = !hasRoom && m_MatchedAdmission == null && !m_IsDedicatedRoomResetting &&
                          m_PendingDedicatedCreatorClientId == LobbyState.NoRoomOwner;
-        discovery.UpdateDedicatedPvpStatus(
+        _discovery.UpdateDedicatedPvpStatus(
             hasRoom ? CurrentLobby.GetRoomName() : string.Empty,
             hasRoom ? CurrentLobby.PlayerCount : 0,
-            Mathf.Max(2, pvpMaxPlayers),
+            Mathf.Max(2, _pvpMaxPlayers),
             hasRoom && (CurrentLobby.IsStarted.Value || CurrentLobby.PvpIsPreparingMatch.Value),
             hasRoom,
             canCreate);

@@ -83,7 +83,7 @@ public static class UnifiedLobbyValidation
         Check(AccountClient.Instance.HasSession,"Login establishes the real account session");
         login.EnterGame();yield return Wait(()=>SceneManager.GetActiveScene().name=="GameLobby"&&ObjectFind<LobbyUIRoot>()?.Controller!=null,"Unified homepage after login");
         var root=ObjectFind<LobbyUIRoot>();var controller=root.Controller;var view=root.homeView;var party=PartyLobbyClient.Instance;
-        LobbyManager.Instance.dedicatedServerAddress="127.0.0.1";
+        LobbyManager.Instance.OverrideDedicatedEndpoint("127.0.0.1");
         Check(controller.Model.Page==LobbyPage.Home&&root.pages.Count(p=>p.gameObject.activeInHierarchy)==1,"Login lands directly on one unified homepage");
         Check(fake.Loads==1,"Initial profile is read exactly once in Login");
         Check(root.pages.All(p=>p.page!=LobbyPage.MainMenu&&p.page!=LobbyPage.Party),"No extra initial menu or party page remains");

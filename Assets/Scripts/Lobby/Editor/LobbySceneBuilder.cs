@@ -56,11 +56,8 @@ public static class LobbySceneBuilder
         networkManager.NetworkConfig = config;
 
         LobbyManager lobbyManager = networkGo.AddComponent<LobbyManager>();
-        lobbyManager.transport = transport;
-        lobbyManager.lobbyStatePrefab = lobbyPrefab;
-
         LanDiscovery discovery = networkGo.AddComponent<LanDiscovery>();
-        lobbyManager.discovery = discovery;
+        lobbyManager.BindCoreComponents(transport, lobbyPrefab, discovery);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.SaveAssets();
