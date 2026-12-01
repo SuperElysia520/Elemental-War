@@ -34,7 +34,12 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     private readonly RaycastHit[] hits = new RaycastHit[64];
     private readonly Collider[] overlaps = new Collider[32];
     private readonly List<VisualFlight> visuals = new List<VisualFlight>();
+    private readonly Stack<LineRenderer> _tracerPool = new Stack<LineRenderer>(32);
+    private const int MaxPooledTracers = 48;
     private static Material tracerMaterial;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticTracerMaterial() => tracerMaterial = null;
     private const double ClientStateSafetyMargin = 0.03d;
     private const double ServerStateTolerance = 0.08d;
     private struct Flight { public Vector3 origin, direction, position; public float age, distance; public int bornFrame; public byte muzzleId; public PvpWeaponDefinition definition; }
@@ -152,6 +157,7 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     public override void OnDestroy()
     {
         ReleaseRuntimeLifecycleState();
+        DestroyPooledTracers();
         base.OnDestroy();
     }
 
@@ -169,13 +175,56 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     {
         UnbindNetworkEvents();
         for (int i = 0; i < visuals.Count; i++)
-        {
-            if (visuals[i].line != null)
-                Destroy(visuals[i].line.gameObject);
-        }
+            ReleaseTracerLine(visuals[i].line);
         visuals.Clear();
         flights.Clear();
         presentationReloadEnd = 0;
+    }
+
+    private void DestroyPooledTracers()
+    {
+        while (_tracerPool.Count > 0)
+        {
+            LineRenderer pooled = _tracerPool.Pop();
+            if (pooled != null)
+                Destroy(pooled.gameObject);
+        }
+    }
+
+    private LineRenderer AcquireTracerLine()
+    {
+        if (tracerMaterial == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            tracerMaterial = new Material(shader) { color = new Color(1f, 0.75f, 0.35f) };
+        }
+        while (_tracerPool.Count > 0)
+        {
+            LineRenderer reusable = _tracerPool.Pop();
+            if (reusable != null)
+            {
+                reusable.gameObject.SetActive(true);
+                return reusable;
+            }
+        }
+        var created = new GameObject("PVP projectile trace").AddComponent<LineRenderer>();
+        created.sharedMaterial = tracerMaterial;
+        created.positionCount = 2;
+        created.startWidth = 0.012f;
+        created.endWidth = 0.003f;
+        return created;
+    }
+
+    private void ReleaseTracerLine(LineRenderer line)
+    {
+        if (line == null) return;
+        if (_tracerPool.Count >= MaxPooledTracers)
+        {
+            Destroy(line.gameObject);
+            return;
+        }
+        line.gameObject.SetActive(false);
+        _tracerPool.Push(line);
     }
     private void DeadChanged(bool before, bool dead)
     {
@@ -188,7 +237,7 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         if (!dead)
         {
             if (ActiveDefinition != null) ResetLocalSpray(ActiveDefinition);
-            GetComponent<PvpCharacterProfile>().ApplyAppearance();
+            if (profile != null) profile.ApplyAppearance();
         }
     }
     private void Refill()
@@ -513,13 +562,7 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         bool predictFutureImpact,
         float initialAge = 0.012f)
     {
-        if (tracerMaterial == null)
-        {
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-            tracerMaterial = new Material(shader); tracerMaterial.color = new Color(1f, 0.75f, 0.35f);
-        }
-        var line = new GameObject("PVP projectile trace").AddComponent<LineRenderer>();
-        line.sharedMaterial = tracerMaterial; line.positionCount = 2; line.startWidth = 0.012f; line.endWidth = 0.003f;
+        LineRenderer line = AcquireTracerLine();
         line.SetPosition(0, origin); line.SetPosition(1, initialTip);
         visuals.Add(new VisualFlight
         {
@@ -555,19 +598,29 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         {
             var collider = hits[h].collider;
             if (collider == null || collider.transform == transform || collider.transform.IsChildOf(transform)) continue;
-            if (collider.isTrigger && collider.GetComponent<PvpHeadHitbox>() == null) continue;
+            if (collider.isTrigger && !collider.TryGetComponent(out PvpHeadHitbox _)) continue;
             if (hits[h].distance < nearestDistance) { nearest = h; nearestDistance = hits[h].distance; }
         }
         if (nearest < 0) return false;
         bestHit = hits[nearest];
-        victim = bestHit.collider.GetComponentInParent<PvpPlayerCombat>();
-        head = bestHit.collider.GetComponent<PvpHeadHitbox>() != null;
-        if (victim != null && !head)
+        if (bestHit.collider.TryGetComponent(out PvpHeadHitbox directHead))
+        {
+            head = true;
+            victim = directHead.Owner;
+            return true;
+        }
+        if (!bestHit.collider.TryGetComponent(out victim))
+            victim = bestHit.collider.GetComponentInParent<PvpPlayerCombat>();
+        if (victim != null)
         {
             for (int h = 0; h < count; h++)
             {
-                var hb = hits[h].collider != null ? hits[h].collider.GetComponent<PvpHeadHitbox>() : null;
-                if (hb != null && hb.Owner == victim) { head = true; bestHit = hits[h]; break; }
+                if (hits[h].collider != null && hits[h].collider.TryGetComponent(out PvpHeadHitbox headBox) && headBox.Owner == victim)
+                {
+                    head = true;
+                    bestHit = hits[h];
+                    break;
+                }
             }
         }
         return true;
@@ -710,7 +763,7 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
             if (visual.bornFrame == Time.frameCount) continue;
             if (visual.terminalHit)
             {
-                if (visual.line != null) Destroy(visual.line.gameObject);
+                ReleaseTracerLine(visual.line);
                 visuals.RemoveAt(i);
                 continue;
             }
@@ -735,7 +788,7 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
             }
             if (visual.age >= visual.definition.projectileLifetime || Vector3.Distance(visual.origin, point) >= visual.definition.range)
             {
-                if (visual.line != null) Destroy(visual.line.gameObject);
+                ReleaseTracerLine(visual.line);
                 visuals.RemoveAt(i);
                 continue;
             }
@@ -754,14 +807,18 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         {
             var collider = overlaps[i];
             if (collider == null || collider.transform == transform || collider.transform.IsChildOf(transform)) continue;
-            var hb = collider.GetComponent<PvpHeadHitbox>();
             if (collider.isTrigger)
             {
-                if (hb != null && hb.Owner != null) { victim = hb.Owner; head = true; return true; }
+                if (collider.TryGetComponent(out PvpHeadHitbox headBox) && headBox.Owner != null)
+                {
+                    victim = headBox.Owner;
+                    head = true;
+                    return true;
+                }
                 continue;
             }
             hitAnySolid = true;
-            if (victim == null)
+            if (victim == null && !collider.TryGetComponent(out victim))
                 victim = collider.GetComponentInParent<PvpPlayerCombat>();
         }
         return hitAnySolid || victim != null;
