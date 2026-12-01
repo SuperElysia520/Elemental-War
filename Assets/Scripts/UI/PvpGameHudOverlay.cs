@@ -31,7 +31,7 @@ internal sealed class HudTeammateRow
             PlayerName.text = name;
         }
 
-        HealthBar.fillAmount = Mathf.Clamp01(health / Mathf.Max(1f, player.maxHealth));
+        HealthBar.fillAmount = Mathf.Clamp01(health / Mathf.Max(1f, player.MaxHealth));
     }
 }
 

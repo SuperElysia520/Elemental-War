@@ -308,7 +308,7 @@ public sealed class PvpMigrationSmokeProbe : MonoBehaviour
         var victimHealth = role == "join" ? ownHealth : remoteHealth;
         yield return WaitFor(() => !victimHealth.IsDead.Value && victimHealth.Deaths.Value == deathsBefore + 1, 15, "respawn");
         if (role == "join") localBody.SetControlEnabled(false);
-        Require(Mathf.Approximately(victimHealth.CurrentHealth.Value, victimHealth.maxHealth), "respawn-health", "Server restored full health after the normal respawn delay.");
+        Require(Mathf.Approximately(victimHealth.CurrentHealth.Value, victimHealth.MaxHealth), "respawn-health", "Server restored full health after the normal respawn delay.");
         VerifyProfiles("respawn-profile-and-visuals");
         Phase(90, "respawn-verified");
         yield return WaitPeer(90, 20);

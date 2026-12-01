@@ -4,6 +4,7 @@ using System.Text;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// 仅挂在 PVP 网络角色上的服务器权威生命/死亡/复活组件。
@@ -42,42 +43,79 @@ public class PvpPlayerCombat : NetworkBehaviour
     }
 
     [Tooltip("PVP 最大生命值")]
-    public float maxHealth = 100f;
+    [SerializeField, FormerlySerializedAs("maxHealth")] private float _maxHealth = 100f;
 
     [Tooltip("死亡后复活等待秒数")]
-    public float respawnDelay = 3f;
+    [SerializeField, FormerlySerializedAs("respawnDelay")] private float _respawnDelay = 3f;
 
     [Header("PVP 头部命中区")]
     [Tooltip("跟随 Humanoid 头部骨骼的球形命中区半径")]
-    public float headHitboxRadius = 0.14f;
+    [SerializeField, FormerlySerializedAs("headHitboxRadius")] private float _headHitboxRadius = 0.14f;
 
     [Tooltip("头部命中区相对头部骨骼的世界垂直偏移")]
-    public float headHitboxVerticalOffset = 0.06f;
+    [SerializeField, FormerlySerializedAs("headHitboxVerticalOffset")] private float _headHitboxVerticalOffset = 0.06f;
 
     [Header("PVP 命中反馈")]
     [Tooltip("身体命中时在真实命中点生成的红色血花")]
-    public GameObject bodyBloodImpactPrefab;
+    [SerializeField, FormerlySerializedAs("bodyBloodImpactPrefab")] private GameObject _bodyBloodImpactPrefab;
 
     [Tooltip("爆头时在真实命中点生成的较大红色血花")]
-    public GameObject headBloodImpactPrefab;
+    [SerializeField, FormerlySerializedAs("headBloodImpactPrefab")] private GameObject _headBloodImpactPrefab;
 
     [Min(0.1f)]
     [Tooltip("普通身体命中时的血液特效缩放倍率")]
-    public float bodyBloodScale = 1f;
+    [SerializeField, FormerlySerializedAs("bodyBloodScale")] private float _bodyBloodScale = 1f;
 
     [Min(0.1f)]
     [Tooltip("爆头命中时的血液特效缩放倍率")]
-    public float headshotBloodScale = 1.65f;
+    [SerializeField, FormerlySerializedAs("headshotBloodScale")] private float _headshotBloodScale = 1.65f;
 
     [Tooltip("血花自动销毁时间")]
-    public float bloodImpactLifetime = 3f;
+    [SerializeField, FormerlySerializedAs("bloodImpactLifetime")] private float _bloodImpactLifetime = 3f;
 
     [Tooltip("本地玩家被敌方爆头时播放的 2D 音效")]
-    public AudioClip headshotReceivedSound;
+    [SerializeField, FormerlySerializedAs("headshotReceivedSound")] private AudioClip _headshotReceivedSound;
 
     [Range(0f, 1f)]
     [Tooltip("被爆头音效音量")]
-    public float headshotReceivedVolume = 1f;
+    [SerializeField, FormerlySerializedAs("headshotReceivedVolume")] private float _headshotReceivedVolume = 1f;
+
+    public float MaxHealth => _maxHealth;
+    public float RespawnDelay => _respawnDelay;
+    public float BodyBloodScale => _bodyBloodScale;
+    public GameObject BodyBloodImpactPrefab => _bodyBloodImpactPrefab;
+    public GameObject HeadBloodImpactPrefab => _headBloodImpactPrefab;
+    public AudioClip HeadshotReceivedSound => _headshotReceivedSound;
+
+#if UNITY_EDITOR
+    /// <summary>供编辑器预制体构建器一次性写入血花预制体与爆头音效配置。</summary>
+    public void ConfigureHitFeedbackForEditor(GameObject bodyBlood, GameObject headBlood, float bodyScale, float headScale, AudioClip headshotClip, float lifetime, float volume)
+    {
+        _bodyBloodImpactPrefab = bodyBlood;
+        _headBloodImpactPrefab = headBlood;
+        _bodyBloodScale = bodyScale;
+        _headshotBloodScale = headScale;
+        _headshotReceivedSound = headshotClip;
+        _bloodImpactLifetime = lifetime;
+        _headshotReceivedVolume = volume;
+    }
+
+    /// <summary>供 RifleGirl 预制体构建器从旧版预制体复制生命与受击反馈参数。</summary>
+    public void CopySettingsForEditor(PvpPlayerCombat source, GameObject demoBlood)
+    {
+        _maxHealth = source._maxHealth;
+        _respawnDelay = source._respawnDelay;
+        _headHitboxRadius = source._headHitboxRadius;
+        _headHitboxVerticalOffset = source._headHitboxVerticalOffset;
+        _bloodImpactLifetime = source._bloodImpactLifetime;
+        _headshotReceivedSound = source._headshotReceivedSound;
+        _headshotReceivedVolume = source._headshotReceivedVolume;
+        _bodyBloodImpactPrefab = demoBlood;
+        _headBloodImpactPrefab = demoBlood;
+        _bodyBloodScale = 1f;
+        _headshotBloodScale = 1.65f;
+    }
+#endif
 
     /// <summary>开局生成前由服务器从房间快照写入，之后随玩家对象同步，不再依赖客户端大厅列表时序。</summary>
     public readonly NetworkVariable<byte> TeamValue = new NetworkVariable<byte>(
@@ -249,7 +287,7 @@ public class PvpPlayerCombat : NetworkBehaviour
 
     private void InitializeServerSpawnState()
     {
-        CurrentHealth.Value = maxHealth;
+        CurrentHealth.Value = _maxHealth;
         IsDead.Value = false;
         m_LastFallForward = false;
         RespawnAtServerTime.Value = 0d;
@@ -556,7 +594,7 @@ public class PvpPlayerCombat : NetworkBehaviour
 
         m_LastFallForward = shotDirection.sqrMagnitude > 0.0001f && Vector3.Dot(transform.forward, shotDirection) >= 0f;
         IsDead.Value = true;
-        RespawnAtServerTime.Value = NetworkManager.Singleton.ServerTime.Time + respawnDelay;
+        RespawnAtServerTime.Value = NetworkManager.Singleton.ServerTime.Time + _respawnDelay;
         Deaths.Value++;
         attacker.Kills.Value++;
         if (isHeadshot)
@@ -595,7 +633,7 @@ public class PvpPlayerCombat : NetworkBehaviour
         }
 
         // 被爆头反馈只给受害玩家本人播放；血花仍由此 RPC 在所有客户端生成。
-        if (isHeadshot && EffectiveIsVictimOwner && headshotReceivedSound != null)
+        if (isHeadshot && EffectiveIsVictimOwner && _headshotReceivedSound != null)
         {
             if (m_LocalHeadshotAudioSource == null)
             {
@@ -604,7 +642,7 @@ public class PvpPlayerCombat : NetworkBehaviour
                 m_LocalHeadshotAudioSource.loop = false;
                 m_LocalHeadshotAudioSource.spatialBlend = 0f;
             }
-            m_LocalHeadshotAudioSource.PlayOneShot(headshotReceivedSound, headshotReceivedVolume);
+            m_LocalHeadshotAudioSource.PlayOneShot(_headshotReceivedSound, _headshotReceivedVolume);
         }
     }
 
@@ -657,14 +695,14 @@ public class PvpPlayerCombat : NetworkBehaviour
         if (ShouldSuppressLocalFirstPersonBlood())
             return;
 
-        float scale = isHeadshot ? Mathf.Max(0.1f, headshotBloodScale) : Mathf.Max(0.1f, bodyBloodScale);
+        float scale = isHeadshot ? Mathf.Max(0.1f, _headshotBloodScale) : Mathf.Max(0.1f, _bodyBloodScale);
         GameObject bloodPrefab = ResolveBloodImpactPrefab(isHeadshot);
         if (bloodPrefab != null)
         {
             Quaternion rotation = shotDirection.sqrMagnitude > 0.000001f
                 ? Quaternion.LookRotation(-shotDirection.normalized)
                 : Quaternion.identity;
-            PvpImpactEffects.PlayPrefab(bloodPrefab, hitPoint, rotation, scale, Mathf.Max(0.1f, bloodImpactLifetime));
+            PvpImpactEffects.PlayPrefab(bloodPrefab, hitPoint, rotation, scale, Mathf.Max(0.1f, _bloodImpactLifetime));
         }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         LastSpawnedBloodScale = scale;
@@ -675,8 +713,8 @@ public class PvpPlayerCombat : NetworkBehaviour
     private GameObject ResolveBloodImpactPrefab(bool isHeadshot)
     {
         GameObject prefab = isHeadshot
-            ? (headBloodImpactPrefab != null ? headBloodImpactPrefab : bodyBloodImpactPrefab)
-            : (bodyBloodImpactPrefab != null ? bodyBloodImpactPrefab : headBloodImpactPrefab);
+            ? (_headBloodImpactPrefab != null ? _headBloodImpactPrefab : _bodyBloodImpactPrefab)
+            : (_bodyBloodImpactPrefab != null ? _bodyBloodImpactPrefab : _headBloodImpactPrefab);
         if (prefab != null)
             return prefab;
 
@@ -815,15 +853,15 @@ public class PvpPlayerCombat : NetworkBehaviour
             hitboxObject.layer = gameObject.layer;
             hitbox = hitboxObject.AddComponent<PvpHeadHitbox>();
         }
-        hitbox.Initialize(this, headBone, headHitboxRadius, headHitboxVerticalOffset);
+        hitbox.Initialize(this, headBone, _headHitboxRadius, _headHitboxVerticalOffset);
     }
 
     private IEnumerator RespawnAfterDelay()
     {
-        if (_cachedRespawnWait == null || !Mathf.Approximately(_cachedRespawnDelay, respawnDelay))
+        if (_cachedRespawnWait == null || !Mathf.Approximately(_cachedRespawnDelay, _respawnDelay))
         {
-            _cachedRespawnDelay = respawnDelay;
-            _cachedRespawnWait = new WaitForSeconds(Mathf.Max(0f, respawnDelay));
+            _cachedRespawnDelay = _respawnDelay;
+            _cachedRespawnWait = new WaitForSeconds(Mathf.Max(0f, _respawnDelay));
         }
         yield return _cachedRespawnWait;
 
@@ -836,7 +874,7 @@ public class PvpPlayerCombat : NetworkBehaviour
             yield break;
 
         PlaceAtSpawnServer(position, rotation);
-        CurrentHealth.Value = maxHealth;
+        CurrentHealth.Value = _maxHealth;
         RespawnAtServerTime.Value = 0d;
         IsDead.Value = false;
         m_RespawnCoroutine = null;

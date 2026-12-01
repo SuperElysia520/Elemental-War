@@ -157,7 +157,7 @@ public class PvpGameHudUI : MonoBehaviour
     private void SetSelfHealth(PvpPlayerCombat player)
     {
         float health = player != null && !player.IsDead.Value ? player.CurrentHealth.Value : 0f;
-        _selfHealthBar.fillAmount = Mathf.Clamp01(health / (player != null ? Mathf.Max(1f, player.maxHealth) : 1f));
+        _selfHealthBar.fillAmount = Mathf.Clamp01(health / (player != null ? Mathf.Max(1f, player.MaxHealth) : 1f));
         int displayHealth = Mathf.CeilToInt(Mathf.Max(0f, health));
         if (_cachedSelfHealth != displayHealth) { _cachedSelfHealth = displayHealth; _selfHealthNumber.text = displayHealth.ToString(); }
     }

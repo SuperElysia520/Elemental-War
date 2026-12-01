@@ -387,21 +387,9 @@ public static class PvpRifleGirlPrefabBuilder
     private static void CopyHitFeedback(PvpPlayerCombat source, PvpPlayerCombat target)
     {
         Require(source != null, "The previous PVP prefab has no PvpPlayerCombat feedback settings.");
-        target.maxHealth = source.maxHealth;
-        target.respawnDelay = source.respawnDelay;
-        target.headHitboxRadius = source.headHitboxRadius;
-        target.headHitboxVerticalOffset = source.headHitboxVerticalOffset;
-        target.bodyBloodImpactPrefab = source.bodyBloodImpactPrefab;
-        target.headBloodImpactPrefab = source.headBloodImpactPrefab;
-        target.bloodImpactLifetime = source.bloodImpactLifetime;
-        target.headshotReceivedSound = source.headshotReceivedSound;
-        target.headshotReceivedVolume = source.headshotReceivedVolume;
         GameObject demoBlood = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/PvpWeapons/Effects/BloodImpact.prefab");
         Require(demoBlood != null, "Build Demo weapon impact assets before the PVP player.");
-        target.bodyBloodImpactPrefab = demoBlood;
-        target.headBloodImpactPrefab = demoBlood;
-        target.bodyBloodScale = 1f;
-        target.headshotBloodScale = 1.65f;
+        target.CopySettingsForEditor(source, demoBlood);
     }
 
     [MenuItem("Tools/FPS/Validate RifleGirl PVP Prefab")]
@@ -485,7 +473,7 @@ public static class PvpRifleGirlPrefabBuilder
         Require(root.GetComponent<PvpWeaponRig>() != null && root.GetComponent<RifleGirlAppearance>() != null,
             "Shared body presentation components are missing.");
         PvpPlayerCombat health = root.GetComponent<PvpPlayerCombat>();
-        Require(health.bodyBloodImpactPrefab != null && health.headBloodImpactPrefab != null && health.headshotReceivedSound != null,
+        Require(health.BodyBloodImpactPrefab != null && health.HeadBloodImpactPrefab != null && health.HeadshotReceivedSound != null,
             "PVP hit feedback references are missing.");
         ValidateController(animator.runtimeAnimatorController as AnimatorController);
         return new ValidationResult

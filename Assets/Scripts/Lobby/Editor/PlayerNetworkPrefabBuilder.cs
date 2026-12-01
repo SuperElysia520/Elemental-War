@@ -89,13 +89,8 @@ public static class PlayerNetworkPrefabBuilder
             return;
 
         GameObject demoBlood = AssetDatabase.LoadAssetAtPath<GameObject>(DemoBloodImpactPath);
-        combat.bodyBloodImpactPrefab = demoBlood;
-        combat.headBloodImpactPrefab = demoBlood;
-        combat.bodyBloodScale = 1f;
-        combat.headshotBloodScale = 1.65f;
-        combat.headshotReceivedSound = AssetDatabase.LoadAssetAtPath<AudioClip>(HeadshotReceivedSoundPath);
-        combat.bloodImpactLifetime = 3f;
-        combat.headshotReceivedVolume = 1f;
+        AudioClip headshotClip = AssetDatabase.LoadAssetAtPath<AudioClip>(HeadshotReceivedSoundPath);
+        combat.ConfigureHitFeedbackForEditor(demoBlood, demoBlood, 1f, 1.65f, headshotClip, 3f, 1f);
     }
 
     private static NetworkPrefabsList LoadOrCreateList()

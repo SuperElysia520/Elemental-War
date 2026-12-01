@@ -551,9 +551,9 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
             Check(deathCamDist > 1.2f, "Death camera pulls back into third-person view (dist=" + deathCamDist.ToString("F2") + "m).");
             Capture("25-death-3p-camera.png");
 
-            yield return WaitUntil(() => !localHealth.IsDead.Value, localHealth.respawnDelay + 2.5f);
+            yield return WaitUntil(() => !localHealth.IsDead.Value, localHealth.RespawnDelay + 2.5f);
             yield return new WaitForSeconds(0.25f);
-            Check(!localHealth.IsDead.Value && Mathf.Approximately(localHealth.CurrentHealth.Value, localHealth.maxHealth),
+            Check(!localHealth.IsDead.Value && Mathf.Approximately(localHealth.CurrentHealth.Value, localHealth.MaxHealth),
                 "Respawn restores alive state and full 100 HP.");
             Check(localAppearance.IsLocalFirstPerson, "Respawn restores local first-person visibility.");
         }
@@ -614,7 +614,7 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
 
         // 12C. Local Fire: Frame-0 visible muzzle tracer, frame-0 hit prediction, frame-0 server damage, frame-0 kick, and ADS zero-disturbance
         ResetPlayerTransform();
-        if (enemyHealth != null) enemyHealth.CurrentHealth.Value = enemyHealth.maxHealth;
+        if (enemyHealth != null) enemyHealth.CurrentHealth.Value = enemyHealth.MaxHealth;
         FaceEnemy();
         yield return new WaitForSeconds(0.15f);
         float instantHpBefore = enemyHealth != null ? enemyHealth.CurrentHealth.Value : 100f;
@@ -812,7 +812,7 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
         yield return new WaitForEndOfFrame();
         float hitLayerWeight = remoteAnimator.GetLayerWeight(1);
         Check(remoteHealth.TotalSpawnedBloodCount == bloodBefore + 1 && hitLayerWeight >= 0.85f &&
-              Mathf.Approximately(remoteHealth.LastSpawnedBloodScale, remoteHealth.bodyBloodScale),
+              Mathf.Approximately(remoteHealth.LastSpawnedBloodScale, remoteHealth.BodyBloodScale),
             "Enemy predicted body hit triggers immediate standard-scale blood and strong 3P HitUpper flinch on frame 0 (layer1=" + hitLayerWeight.ToString("F2") + ", scale=" + remoteHealth.LastSpawnedBloodScale.ToString("F2") + ").");
         CaptureActorThirdPerson(remoteObj.transform, "31-remote-hit-flinch-frame0.png");
 
@@ -826,7 +826,7 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
         int headBloodBefore = remoteHealth.TotalSpawnedBloodCount;
         remoteHealth.ShowPredictedHitFeedback(hitPt + Vector3.up * 0.25f, -remoteObj.transform.forward, true, 62.5f);
         Check(remoteHealth.TotalSpawnedBloodCount == headBloodBefore + 1 &&
-              remoteHealth.LastSpawnedBloodScale > remoteHealth.bodyBloodScale,
+              remoteHealth.LastSpawnedBloodScale > remoteHealth.BodyBloodScale,
             "Enemy predicted headshot spawns enlarged blood mist (scale=" + remoteHealth.LastSpawnedBloodScale.ToString("F2") + ").");
         remoteHealth.SimulateValidationHitFeedbackRpc(hitPt + Vector3.up * 0.25f, -remoteObj.transform.forward, true);
 
