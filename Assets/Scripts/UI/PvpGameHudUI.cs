@@ -1,436 +1,195 @@
+using System;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>绑定用户制作的 GamePanel，补充退出对局入口与蓝白黄双槽战术武器 HUD。</summary>
+/// <summary>绑定场景中的 GamePanel，驱动计分条、队友状态、退出入口与双槽战术武器 HUD。</summary>
 [DisallowMultipleComponent]
 public class PvpGameHudUI : MonoBehaviour
 {
-    private sealed class TeammateRow
-    {
-        public GameObject Root;
-        public Text Number;
-        public Text PlayerName;
-        public Image HealthBar;
+    private static readonly Comparison<PvpPlayerCombat> TeamNumberComparison = CompareTeamNumber;
+    private readonly List<HudTeammateRow> _teammateRows = new List<HudTeammateRow>(LobbyState.PvpTeamCapacity);
+    private readonly List<PvpPlayerCombat> _teamPlayers = new List<PvpPlayerCombat>(LobbyState.PvpTeamCapacity);
 
-        public bool IsValid => Root != null && Number != null && PlayerName != null && HealthBar != null;
+    private PvpPlayerRegistry _playerRegistry;
+    private Image _blueProgressBar, _redProgressBar, _selfHealthBar;
+    private Text _blueKillCount, _redKillCount, _totalKillCount, _selfHealthNumber;
+    private PvpGameHudOverlay _overlay;
+    private PvpTacticalWeaponHudView _tacticalWeaponHud;
+    private PvpPlayerCombat _localPlayer;
+    private PvpLoadoutCombat _localLoadout;
+    private PvpWeaponRig _localRig;
+    private PvpFullBodyController _localBody;
+    private PlayerNetworkSync _localNetworkSync;
+    private PlayerModel _localPlayerModel;
+    private int _cachedBlueKills = -1, _cachedRedKills = -1, _cachedSelfHealth = -1;
+    private float _nextRosterRefreshTime;
+
+    public PvpTacticalWeaponHudView TacticalWeaponHud => _tacticalWeaponHud;
+
+    /// <summary>向场景中的 GamePanel 挂载对局 HUD 并注入玩家注册表，由对局场景加载入口调用。</summary>
+    public static PvpGameHudUI AttachTo(GameObject gamePanel, PvpPlayerRegistry playerRegistry = null)
+    {
+        if (gamePanel == null) { Debug.LogError("[PVP HUD] GamePVP 场景中没有找到 GamePanel"); return null; }
+        if (!gamePanel.TryGetComponent(out PvpGameHudUI hud)) hud = gamePanel.AddComponent<PvpGameHudUI>();
+        hud.Bind(playerRegistry ?? (LobbyManager.Instance != null ? LobbyManager.Instance.Players : null));
+        return hud;
     }
 
-    private readonly List<TeammateRow> m_TeammateRows =
-        new List<TeammateRow>(LobbyState.PvpTeamCapacity);
-    private readonly List<PvpPlayerCombat> m_TeamPlayers =
-        new List<PvpPlayerCombat>(LobbyState.PvpTeamCapacity);
+    /// <summary>显式绑定对局玩家注册表，由组合根在挂载 HUD 时调用。</summary>
+    public void Bind(PvpPlayerRegistry playerRegistry) => _playerRegistry = playerRegistry;
 
-    private Image m_BlueProgressBar;
-    private Image m_RedProgressBar;
-    private Text m_BlueKillCount;
-    private Text m_RedKillCount;
-    private Text m_TotalKillCount;
-    private Image m_SelfHealthBar;
-    private Text m_SelfHealthNumber;
-    private GameObject m_LegacyWeaponPanelRoot;
-    private Text m_RemainingBullets;
-    private Text m_ScopeDescription;
-    private Text m_WeaponName;
-    private Image m_WeaponIcon;
-    private PvpTacticalWeaponHudView m_TacticalWeaponHud;
-    private PvpPlayerCombat m_LocalPlayer;
-    private int m_LastDisplayedBullets = -1;
-    private float m_NextRosterRefreshTime;
-    private Button m_LeaveMatchButton;
-    private Text m_SettlementText;
-    private int m_LastSettlementSeconds = -1;
-    private LobbyTeam m_LastSettlementWinner;
-    private bool m_LastSettlementUnavailable;
-
-    public PvpTacticalWeaponHudView TacticalWeaponHud => m_TacticalWeaponHud;
-
-    public static void AttachTo(GameObject gamePanel)
-    {
-        if (gamePanel == null)
-        {
-            Debug.LogError("[PVP HUD] GamePVP 场景中没有找到 GamePanel");
-            return;
-        }
-
-        if (gamePanel.GetComponent<PvpGameHudUI>() == null)
-            gamePanel.AddComponent<PvpGameHudUI>();
-    }
+    private static int CompareTeamNumber(PvpPlayerCombat left, PvpPlayerCombat right) => left.TeamNumber.CompareTo(right.TeamNumber);
 
     private void Awake()
     {
-        m_BlueProgressBar = GetImage("ScoringPanel/BlueProgressBar");
-        m_BlueKillCount = GetText("ScoringPanel/BlueProgressBar/KillCount");
-        m_TotalKillCount = GetText("ScoringPanel/TotalKillCount");
-        if (m_TotalKillCount == null)
-            m_TotalKillCount = GetText("ScoringPanel/TotaKillCount");
-        m_RedProgressBar = GetImage("ScoringPanel/RedProgressBar");
-        m_RedKillCount = GetText("ScoringPanel/RedProgressBar/KillCount");
-        m_SelfHealthBar = GetImage("SelfHealthBarPanel/Health");
-        m_SelfHealthNumber = GetText("SelfHealthBarPanel/HealthNumber");
-        Transform weaponPanel = transform.Find("WeaponPanel");
-        m_LegacyWeaponPanelRoot = weaponPanel != null ? weaponPanel.gameObject : null;
-        m_RemainingBullets = GetText("WeaponPanel/RemainingBullets");
-        m_ScopeDescription = GetText("WeaponPanel/ScopeMagnification");
-        m_WeaponIcon = GetImage("WeaponPanel/WeaponIcon");
+        _blueProgressBar = PvpGameHudOverlay.FindImage(transform, "ScoringPanel/BlueProgressBar");
+        _blueKillCount = PvpGameHudOverlay.FindText(transform, "ScoringPanel/BlueProgressBar/KillCount");
+        _totalKillCount = PvpGameHudOverlay.FindText(transform, "ScoringPanel/TotalKillCount") ?? PvpGameHudOverlay.FindText(transform, "ScoringPanel/TotaKillCount");
+        _redProgressBar = PvpGameHudOverlay.FindImage(transform, "ScoringPanel/RedProgressBar");
+        _redKillCount = PvpGameHudOverlay.FindText(transform, "ScoringPanel/RedProgressBar/KillCount");
+        _selfHealthBar = PvpGameHudOverlay.FindImage(transform, "SelfHealthBarPanel/Health");
+        _selfHealthNumber = PvpGameHudOverlay.FindText(transform, "SelfHealthBarPanel/HealthNumber");
         BindTeammateRows();
-
-        if (m_BlueProgressBar == null || m_BlueKillCount == null || m_TotalKillCount == null ||
-            m_RedProgressBar == null || m_RedKillCount == null || m_SelfHealthBar == null ||
-            m_SelfHealthNumber == null || m_TeammateRows.Count != LobbyState.PvpTeamCapacity)
+        if (!HasRequiredBindings())
         {
-            Debug.LogError(
-                "[PVP HUD] GamePanel 层级不完整，请保持 ScoringPanel、SelfHealthBarPanel、" +
-                "TeamLifePanel 以及截图中的子节点命名");
+            Debug.LogError("[PVP HUD] GamePanel 层级不完整，请保持 ScoringPanel、SelfHealthBarPanel、TeamLifePanel 命名");
             enabled = false;
             return;
         }
-
-        m_TotalKillCount.text = LobbyState.PvpKillTarget.ToString();
-        SetScore(0, 0);
-        SetSelfHealth(null);
-        HideAllTeammateRows();
-        CreateLeaveMatchButton();
-        CreateSettlementText();
+        _totalKillCount.text = LobbyState.PvpKillTarget.ToString();
+        SetScore(0, 0); SetSelfHealth(null);
+        for (int i = 0; i < _teammateRows.Count; i++) _teammateRows[i].Root.SetActive(false);
+        _overlay = new PvpGameHudOverlay(transform, _selfHealthNumber.font);
         CreateTacticalWeaponHud();
+    }
+
+    private bool HasRequiredBindings() =>
+        _blueProgressBar != null && _blueKillCount != null && _totalKillCount != null &&
+        _redProgressBar != null && _redKillCount != null && _selfHealthBar != null &&
+        _selfHealthNumber != null && _teammateRows.Count == LobbyState.PvpTeamCapacity;
+
+    private void CreateTacticalWeaponHud()
+    {
+        PvpTacticalWeaponHudView prefab = Resources.Load<PvpTacticalWeaponHudView>("UI/PvpTacticalWeaponHud");
+        if (prefab == null) return;
+        _tacticalWeaponHud = Instantiate(prefab);
+        _tacticalWeaponHud.name = "PvpTacticalWeaponHud";
+        _tacticalWeaponHud.gameObject.SetActive(false);
     }
 
     private void OnEnable()
     {
-        if (m_TacticalWeaponHud != null && m_LocalPlayer != null && !m_LocalPlayer.IsDead.Value)
-            m_TacticalWeaponHud.gameObject.SetActive(true);
+        if (_overlay?.LeaveButton != null) { _overlay.LeaveButton.onClick.RemoveListener(HandleLeaveClicked); _overlay.LeaveButton.onClick.AddListener(HandleLeaveClicked); }
+        if (_tacticalWeaponHud != null && _localPlayer != null && !_localPlayer.IsDead.Value) _tacticalWeaponHud.gameObject.SetActive(true);
     }
 
     private void OnDisable()
     {
-        if (m_TacticalWeaponHud != null)
-            m_TacticalWeaponHud.gameObject.SetActive(false);
+        if (_overlay?.LeaveButton != null) _overlay.LeaveButton.onClick.RemoveListener(HandleLeaveClicked);
+        if (_tacticalWeaponHud != null) _tacticalWeaponHud.gameObject.SetActive(false);
+        _teamPlayers.Clear();
     }
 
-    private void OnDestroy()
-    {
-        if (m_TacticalWeaponHud != null)
-            Destroy(m_TacticalWeaponHud.gameObject);
-    }
-
-    private void CreateTacticalWeaponHud()
-    {
-        var prefab = Resources.Load<PvpTacticalWeaponHudView>("UI/PvpTacticalWeaponHud");
-        if (prefab == null) return;
-        m_TacticalWeaponHud = Instantiate(prefab);
-        m_TacticalWeaponHud.name = "PvpTacticalWeaponHud";
-        m_TacticalWeaponHud.gameObject.SetActive(false);
-    }
+    private void OnDestroy() { if (_tacticalWeaponHud != null) Destroy(_tacticalWeaponHud.gameObject); }
+    private void HandleLeaveClicked() => _overlay?.OnLeaveClicked();
 
     private void Update()
     {
-        UpdateScore();
-        UpdateSettlement();
-
-        if (m_LocalPlayer == null || Time.unscaledTime >= m_NextRosterRefreshTime)
-        {
-            RefreshTeamRoster();
-            m_NextRosterRefreshTime = Time.unscaledTime + 0.25f;
-        }
-
-        SetSelfHealth(m_LocalPlayer);
-        UpdateTeammateRows();
-        UpdateRemainingBullets();
-        if (m_LeaveMatchButton != null)
-            m_LeaveMatchButton.interactable = Cursor.lockState != CursorLockMode.Locked &&
-                LobbyManager.Instance != null && !LobbyManager.Instance.IsReturningToLobby;
-    }
-
-    private void CreateLeaveMatchButton()
-    {
-        var root = new GameObject("LeavePvpMatch", typeof(RectTransform), typeof(Image), typeof(Button));
-        root.transform.SetParent(transform, false);
-        var rect = root.GetComponent<RectTransform>();
-        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
-        rect.anchoredPosition = new Vector2(-24f, -24f);
-        rect.sizeDelta = new Vector2(238f, 44f);
-        var background = root.GetComponent<Image>();
-        background.color = new Color(0.075f, 0.1f, 0.15f, 0.92f);
-        m_LeaveMatchButton = root.GetComponent<Button>();
-        m_LeaveMatchButton.targetGraphic = background;
-        m_LeaveMatchButton.interactable = false;
-        var textObject = new GameObject("Label", typeof(RectTransform), typeof(Text));
-        textObject.transform.SetParent(root.transform, false);
-        var labelRect = textObject.GetComponent<RectTransform>();
-        labelRect.anchorMin = Vector2.zero;
-        labelRect.anchorMax = Vector2.one;
-        labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
-        var label = textObject.GetComponent<Text>();
-        label.font = m_SelfHealthNumber.font;
-        label.fontSize = 18;
-        label.alignment = TextAnchor.MiddleCenter;
-        label.color = Color.white;
-        label.raycastTarget = false;
-        label.text = "退出对局（Esc 解锁鼠标）";
-        m_LeaveMatchButton.onClick.AddListener(() =>
-        {
-            if (LobbyManager.Instance == null || LobbyManager.Instance.IsReturningToLobby) return;
-            m_LeaveMatchButton.interactable = false;
-            label.text = "正在返回大厅…";
-            LobbyManager.Instance.LeaveRoom();
-        });
-    }
-
-    private void CreateSettlementText()
-    {
-        m_SettlementText = GetText("SettlementPanel/ResultText");
-        if (m_SettlementText == null)
-        {
-            var root = new GameObject("PvpSettlementResult", typeof(RectTransform), typeof(Text), typeof(Outline));
-            root.transform.SetParent(transform, false);
-            var rect = root.GetComponent<RectTransform>();
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 1f);
-            rect.anchoredPosition = new Vector2(0f, -112f);
-            rect.sizeDelta = new Vector2(780f, 90f);
-            m_SettlementText = root.GetComponent<Text>();
-            m_SettlementText.font = m_SelfHealthNumber.font;
-            m_SettlementText.fontSize = 26;
-            m_SettlementText.alignment = TextAnchor.MiddleCenter;
-            m_SettlementText.color = Color.white;
-            m_SettlementText.raycastTarget = false;
-            root.GetComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.85f);
-        }
-        m_SettlementText.gameObject.SetActive(false);
-    }
-
-    private void UpdateSettlement()
-    {
-        if (m_SettlementText == null) return;
         LobbyState lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
-        bool hasResult = lobby != null && lobby.GameMode == LobbyGameMode.PVP && lobby.IsPvpMatchOver;
-        m_SettlementText.gameObject.SetActive(hasResult);
-        if (!hasResult)
-        {
-            m_LastSettlementWinner = LobbyTeam.None;
-            m_LastSettlementSeconds = -1;
-            return;
-        }
-        int seconds = lobby.GetPvpReturnSecondsRemaining();
-        bool unavailable = lobby.PvpReturnToLobbyAtServerTime.Value < 0d;
-        if (m_LastSettlementWinner == lobby.WinnerTeam && m_LastSettlementSeconds == seconds &&
-            m_LastSettlementUnavailable == unavailable)
-            return;
-        m_LastSettlementWinner = lobby.WinnerTeam;
-        m_LastSettlementSeconds = seconds;
-        m_LastSettlementUnavailable = unavailable;
-        string result = (lobby.WinnerTeam == LobbyTeam.Red ? "红队获胜" : "蓝队获胜") +
-                        "   " + lobby.RedKills.Value + " : " + lobby.BlueKills.Value;
-        string destination = unavailable ? "无法返回大厅，请检查 GameLobby 场景配置。" :
-            seconds > 0 ? seconds + " 秒后全员返回大厅（保留原房间）" : "正在返回大厅…";
-        m_SettlementText.text = result + "\n" + destination;
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
-    }
-
-    private Image GetImage(string path)
-    {
-        Transform child = transform.Find(path);
-        return child != null ? child.GetComponent<Image>() : null;
-    }
-
-    private Text GetText(string path)
-    {
-        Transform child = transform.Find(path);
-        return child != null ? child.GetComponent<Text>() : null;
+        if (lobby == null || lobby.GameMode != LobbyGameMode.PVP) SetScore(0, 0);
+        else SetScore(lobby.BlueKills.Value, lobby.RedKills.Value);
+        _overlay?.UpdateSettlement(lobby);
+        if (_localPlayer == null || Time.unscaledTime >= _nextRosterRefreshTime) { RefreshTeamRoster(); _nextRosterRefreshTime = Time.unscaledTime + 0.25f; }
+        SetSelfHealth(_localPlayer);
+        UpdateTeammateRows();
+        UpdateWeaponHud();
+        _overlay?.UpdateLeaveInteractable();
     }
 
     private void BindTeammateRows()
     {
-        Transform teamLifePanel = transform.Find("TeamLifePanel");
-        if (teamLifePanel == null)
-            return;
-
-        int rowCount = Mathf.Min(teamLifePanel.childCount, LobbyState.PvpTeamCapacity);
+        Transform panel = transform.Find("TeamLifePanel");
+        if (panel == null) return;
+        int rowCount = Mathf.Min(panel.childCount, LobbyState.PvpTeamCapacity);
         for (int i = 0; i < rowCount; i++)
         {
-            Transform rowTransform = teamLifePanel.GetChild(i);
-            var row = new TeammateRow
-            {
-                Root = rowTransform.gameObject,
-                Number = GetTextFromRow(rowTransform, "Serial Number/number"),
-                HealthBar = GetImageFromRow(rowTransform, "HealthBar"),
-                PlayerName = GetTextFromRow(rowTransform, "Name"),
-            };
-            if (row.IsValid)
-                m_TeammateRows.Add(row);
+            Transform rowRoot = panel.GetChild(i);
+            var row = new HudTeammateRow { Root = rowRoot.gameObject, Number = PvpGameHudOverlay.FindText(rowRoot, "Serial Number/number"), HealthBar = PvpGameHudOverlay.FindImage(rowRoot, "HealthBar"), PlayerName = PvpGameHudOverlay.FindText(rowRoot, "Name") };
+            if (row.IsValid) _teammateRows.Add(row);
         }
-    }
-
-    private static Text GetTextFromRow(Transform row, string path)
-    {
-        Transform child = row.Find(path);
-        return child != null ? child.GetComponent<Text>() : null;
-    }
-
-    private static Image GetImageFromRow(Transform row, string path)
-    {
-        Transform child = row.Find(path);
-        return child != null ? child.GetComponent<Image>() : null;
-    }
-
-    private void UpdateScore()
-    {
-        LobbyState lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
-        if (lobby == null || lobby.GameMode != LobbyGameMode.PVP)
-        {
-            SetScore(0, 0);
-            return;
-        }
-
-        SetScore(lobby.BlueKills.Value, lobby.RedKills.Value);
     }
 
     private void SetScore(int blueKills, int redKills)
     {
         int target = LobbyState.PvpKillTarget;
-        blueKills = Mathf.Clamp(blueKills, 0, target);
-        redKills = Mathf.Clamp(redKills, 0, target);
-        m_BlueKillCount.text = blueKills.ToString();
-        m_RedKillCount.text = redKills.ToString();
-        m_BlueProgressBar.fillAmount = target > 0 ? (float)blueKills / target : 0f;
-        m_RedProgressBar.fillAmount = target > 0 ? (float)redKills / target : 0f;
+        blueKills = Mathf.Clamp(blueKills, 0, target); redKills = Mathf.Clamp(redKills, 0, target);
+        if (_cachedBlueKills != blueKills) { _cachedBlueKills = blueKills; _blueKillCount.text = blueKills.ToString(); }
+        if (_cachedRedKills != redKills) { _cachedRedKills = redKills; _redKillCount.text = redKills.ToString(); }
+        _blueProgressBar.fillAmount = target > 0 ? (float)blueKills / target : 0f;
+        _redProgressBar.fillAmount = target > 0 ? (float)redKills / target : 0f;
     }
 
     private void RefreshTeamRoster()
     {
-        PvpPlayerCombat[] allPlayers = FindObjectsOfType<PvpPlayerCombat>();
-        m_LocalPlayer = null;
-        for (int i = 0; i < allPlayers.Length; i++)
-        {
-            PvpPlayerCombat player = allPlayers[i];
-            if (player != null && player.IsSpawned && player.IsOwner)
-            {
-                m_LocalPlayer = player;
-                break;
-            }
-        }
+        if (_playerRegistry == null && LobbyManager.Instance != null) _playerRegistry = LobbyManager.Instance.Players;
+        if (_playerRegistry == null) { CacheLocalPlayer(null); _teamPlayers.Clear(); return; }
+        _playerRegistry.SyncWithNetwork(NetworkManager.Singleton);
+        _playerRegistry.TryGetLocalPlayer(out PvpPlayerCombat foundLocal);
+        if (foundLocal != _localPlayer) CacheLocalPlayer(foundLocal);
+        _teamPlayers.Clear();
+        if (_localPlayer == null) return;
+        IReadOnlyList<PvpPlayerCombat> allPlayers = _playerRegistry.Players;
+        for (int i = 0; i < allPlayers.Count; i++)
+            if (allPlayers[i] != null && allPlayers[i].IsSpawned && allPlayers[i].Team == _localPlayer.Team) _teamPlayers.Add(allPlayers[i]);
+        _teamPlayers.Sort(TeamNumberComparison);
+    }
 
-        m_TeamPlayers.Clear();
-        if (m_LocalPlayer == null)
-            return;
-
-        for (int i = 0; i < allPlayers.Length; i++)
-        {
-            PvpPlayerCombat player = allPlayers[i];
-            if (player != null && player.IsSpawned && player.Team == m_LocalPlayer.Team)
-                m_TeamPlayers.Add(player);
-        }
-
-        m_TeamPlayers.Sort((left, right) => left.TeamNumber.CompareTo(right.TeamNumber));
+    private void CacheLocalPlayer(PvpPlayerCombat player)
+    {
+        _localPlayer = player;
+        if (player == null) { _localLoadout = null; _localRig = null; _localBody = null; _localNetworkSync = null; _localPlayerModel = null; return; }
+        player.TryGetComponent(out _localLoadout); player.TryGetComponent(out _localRig);
+        player.TryGetComponent(out _localBody); player.TryGetComponent(out _localNetworkSync); player.TryGetComponent(out _localPlayerModel);
     }
 
     private void SetSelfHealth(PvpPlayerCombat player)
     {
         float health = player != null && !player.IsDead.Value ? player.CurrentHealth.Value : 0f;
-        float maxHealth = player != null ? Mathf.Max(1f, player.maxHealth) : 1f;
-        m_SelfHealthBar.fillAmount = Mathf.Clamp01(health / maxHealth);
-        m_SelfHealthNumber.text = Mathf.CeilToInt(Mathf.Max(0f, health)).ToString();
+        _selfHealthBar.fillAmount = Mathf.Clamp01(health / (player != null ? Mathf.Max(1f, player.maxHealth) : 1f));
+        int displayHealth = Mathf.CeilToInt(Mathf.Max(0f, health));
+        if (_cachedSelfHealth != displayHealth) { _cachedSelfHealth = displayHealth; _selfHealthNumber.text = displayHealth.ToString(); }
     }
 
     private void UpdateTeammateRows()
     {
-        for (int i = 0; i < m_TeammateRows.Count; i++)
+        for (int i = 0; i < _teammateRows.Count; i++)
         {
-            TeammateRow row = m_TeammateRows[i];
-            bool hasPlayer = i < m_TeamPlayers.Count && m_TeamPlayers[i] != null;
-            row.Root.SetActive(hasPlayer);
-            if (!hasPlayer)
-                continue;
-
-            PvpPlayerCombat player = m_TeamPlayers[i];
-            float health = player.IsDead.Value ? 0f : player.CurrentHealth.Value;
-            float maxHealth = Mathf.Max(1f, player.maxHealth);
-            row.Number.text = Mathf.Clamp(player.TeamNumber, 1, LobbyState.PvpTeamCapacity).ToString();
-            row.PlayerName.text = string.IsNullOrWhiteSpace(player.DisplayName) ? "玩家" : player.DisplayName;
-            row.HealthBar.fillAmount = Mathf.Clamp01(health / maxHealth);
+            bool hasPlayer = i < _teamPlayers.Count && _teamPlayers[i] != null;
+            if (_teammateRows[i].Root.activeSelf != hasPlayer) _teammateRows[i].Root.SetActive(hasPlayer);
+            if (hasPlayer) _teammateRows[i].Apply(_teamPlayers[i]);
         }
     }
 
-    private void HideAllTeammateRows()
+    private void UpdateWeaponHud()
     {
-        for (int i = 0; i < m_TeammateRows.Count; i++)
-            m_TeammateRows[i].Root.SetActive(false);
-    }
-
-    private void UpdateRemainingBullets()
-    {
-        if (m_LocalPlayer == null)
+        if (_localPlayer == null) { if (_tacticalWeaponHud != null && _tacticalWeaponHud.gameObject.activeSelf) _tacticalWeaponHud.gameObject.SetActive(false); return; }
+        if (_localLoadout != null)
         {
-            if (m_TacticalWeaponHud != null && m_TacticalWeaponHud.gameObject.activeSelf)
-                m_TacticalWeaponHud.gameObject.SetActive(false);
-            return;
-        }
-
-        var loadout = m_LocalPlayer.GetComponent<PvpLoadoutCombat>();
-        if (loadout != null)
-        {
-            var rig = m_LocalPlayer.GetComponent<PvpWeaponRig>();
-            var body = m_LocalPlayer.GetComponent<PvpFullBodyController>();
-            if (m_TacticalWeaponHud != null)
+            if (_tacticalWeaponHud != null)
             {
-                if (m_LegacyWeaponPanelRoot != null && m_LegacyWeaponPanelRoot.activeSelf)
-                    m_LegacyWeaponPanelRoot.SetActive(false);
-                bool showHud = isActiveAndEnabled && gameObject.activeInHierarchy && !m_LocalPlayer.IsDead.Value;
-                if (m_TacticalWeaponHud.gameObject.activeSelf != showHud)
-                    m_TacticalWeaponHud.gameObject.SetActive(showHud);
-                if (showHud)
-                    m_TacticalWeaponHud.Refresh(loadout, rig, body);
+                _overlay.SetLegacyWeaponVisible(false);
+                bool show = isActiveAndEnabled && gameObject.activeInHierarchy && !_localPlayer.IsDead.Value;
+                if (_tacticalWeaponHud.gameObject.activeSelf != show) _tacticalWeaponHud.gameObject.SetActive(show);
+                if (show) _tacticalWeaponHud.Refresh(_localLoadout, _localRig, _localBody);
                 return;
             }
-
-            if (m_RemainingBullets == null) return;
-            var definition = loadout.ActiveDefinition;
-            int ammo = loadout.CurrentAmmo;
-            int cap = definition != null ? definition.magazineCapacity : ammo;
-            string ammoText = definition != null && ammo > cap ? cap + "+1" : ammo.ToString();
-            string text = loadout.IsReloading ? "换弹中" : ammoText + " / " + loadout.ReserveAmmo;
-            if (m_RemainingBullets.text != text) m_RemainingBullets.text = text;
-            if (m_ScopeDescription != null && definition != null && rig != null)
-            {
-                var sight = definition.GetSight(rig.ActiveSightId);
-                string desc = sight != null ? sight.displayName : "机瞄";
-                if (definition.selectiveFire) desc += loadout.IsAutomatic ? " · 全自动" : " · 单发";
-                m_ScopeDescription.text = desc;
-            }
-            if (m_WeaponIcon != null && m_WeaponName == null)
-            {
-                m_WeaponIcon.enabled = false;
-                var labelObject = new GameObject("EquippedWeaponName", typeof(RectTransform), typeof(Text));
-                labelObject.transform.SetParent(m_WeaponIcon.transform, false);
-                m_WeaponName = labelObject.GetComponent<Text>();
-                m_WeaponName.rectTransform.anchorMin = Vector2.zero;
-                m_WeaponName.rectTransform.anchorMax = Vector2.one;
-                m_WeaponName.rectTransform.offsetMin = m_WeaponName.rectTransform.offsetMax = Vector2.zero;
-                m_WeaponName.font = m_RemainingBullets.font;
-                m_WeaponName.fontSize = 24;
-                m_WeaponName.color = Color.white;
-                m_WeaponName.alignment = TextAnchor.MiddleCenter;
-                m_WeaponName.raycastTarget = false;
-            }
-            if (m_WeaponName != null && definition != null)
-                m_WeaponName.text = definition.weaponId == 0 ? "突击步枪" : definition.weaponId == 1 ? "手枪" : "狙击枪";
+            _overlay.RefreshLoadoutFallback(_localLoadout, _localRig);
             return;
         }
-
-        if (m_TacticalWeaponHud != null && m_TacticalWeaponHud.gameObject.activeSelf)
-            m_TacticalWeaponHud.gameObject.SetActive(false);
-        if (m_LegacyWeaponPanelRoot != null && !m_LegacyWeaponPanelRoot.activeSelf)
-            m_LegacyWeaponPanelRoot.SetActive(true);
-        if (m_RemainingBullets == null) return;
-
-        PlayerNetworkSync networkSync = m_LocalPlayer.GetComponent<PlayerNetworkSync>();
-        PlayerWeapon weapon = networkSync != null && networkSync.playerModel != null
-            ? networkSync.playerModel.weapon
-            : m_LocalPlayer.GetComponent<PlayerModel>()?.weapon;
-        if (weapon == null || weapon.CurrentAmmo == m_LastDisplayedBullets)
-            return;
-
-        m_LastDisplayedBullets = weapon.CurrentAmmo;
-        m_RemainingBullets.text = m_LastDisplayedBullets + " / 无限";
+        if (_tacticalWeaponHud != null && _tacticalWeaponHud.gameObject.activeSelf) _tacticalWeaponHud.gameObject.SetActive(false);
+        PlayerWeapon weapon = _localNetworkSync != null && _localNetworkSync.playerModel != null ? _localNetworkSync.playerModel.weapon : _localPlayerModel?.weapon;
+        _overlay.RefreshLegacyWeapon(weapon);
     }
 }
