@@ -508,8 +508,8 @@ public static class WeaponArsenalBuilder
             AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/PvpWeapons/Models/Sniper.prefab")
         };
         var pvp = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Players/PVP/RifleGirl_PVP_Net.prefab").GetComponent<PvpFullBodyController>();
-        v.preview.eyeHeight = pvp.eyeHeight;
-        v.preview.fieldOfView = pvp.fieldOfView;
+        v.preview.eyeHeight = pvp.EyeHeight;
+        v.preview.fieldOfView = pvp.FieldOfView;
 
         // Top Header
         Panel(stage, "Header", 0, 0, 1920, 76, new Color32(24, 69, 153, 255));

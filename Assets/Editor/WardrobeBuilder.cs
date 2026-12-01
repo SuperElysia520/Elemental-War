@@ -148,7 +148,7 @@ public static class WardrobeBuilder
         v.preview.riflePrefab=AssetDatabase.LoadAssetAtPath<GameObject>(RifleGirlAssetBuilder.SourceRoot+"/RifleGirl/Prefab/Prefab_Parts/Weapon_Rifle.prefab");
         v.preview.rifleIdle=AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Resource/Animations/RifleGirl/AimIdle.anim");
         var pvp=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Players/PVP/RifleGirl_PVP_Net.prefab").GetComponent<PvpFullBodyController>();
-        v.preview.eyeHeight=pvp.eyeHeight; v.preview.fieldOfView=pvp.fieldOfView;
+        v.preview.eyeHeight=pvp.EyeHeight; v.preview.fieldOfView=pvp.FieldOfView;
         Panel(stage,"Header",0,0,1920,76,new Color32(24,69,153,255));
         var stripe=Panel(stage,"HeaderStripe",1800,-24,22,130,new Color32(54,112,198,255)); stripe.rectTransform.localRotation=Quaternion.Euler(0,0,-26);
         var end=Panel(stage,"SignalStripe",1877,-24,30,130,WardrobeView.Yellow); end.rectTransform.localRotation=Quaternion.Euler(0,0,-26);

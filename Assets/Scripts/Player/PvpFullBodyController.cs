@@ -2,6 +2,7 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.AI;
+using UnityEngine.Serialization;
 using Cinemachine;
 using FPS.Settings;
 
@@ -42,6 +43,63 @@ public sealed class PvpFullBodyController : NetworkBehaviour
     public float aimEyeRelief = 0.12f;
     public Vector3 rightHandRotationOffset;
     public Vector3 leftHandRotationOffset;
+
+    public float EyeHeight => eyeHeight;
+    public float CrouchEyeHeight => crouchEyeHeight;
+    public float CrouchMoveEyeHeight => crouchMoveEyeHeight;
+    public float EyeForwardOffset => eyeForwardOffset;
+    public float WalkSpeed => walkSpeed;
+    public float CrouchSpeed => crouchSpeed;
+    public float SprintSpeed => sprintSpeed;
+    public float FieldOfView => fieldOfView;
+    public float LeanPositionOffset => leanPositionOffset;
+    public float LeanCameraRoll => leanCameraRoll;
+    public float LeanBodyAngle => leanBodyAngle;
+    public float DeathCameraDistance => deathCameraDistance;
+    public float DeathCameraHeight => deathCameraHeight;
+    public float DeathCameraShoulderOffset => deathCameraShoulderOffset;
+    public Vector3 HipPosition => hipPosition;
+    public float AimEyeRelief => aimEyeRelief;
+    public Vector3 RightHandRotationOffset => rightHandRotationOffset;
+    public Vector3 LeftHandRotationOffset => leftHandRotationOffset;
+
+#if UNITY_EDITOR
+    /// <summary>供编辑器角色预制体构建器一次性写入眼高、移动与双手握姿校准参数。</summary>
+    public void ConfigurePrefabDefaults(float standingEye, float crouchEye, float crouchMoveEye, Vector3 leftHandEuler, Vector3 rightHandEuler)
+    {
+        eyeHeight = standingEye;
+        crouchEyeHeight = crouchEye;
+        crouchMoveEyeHeight = crouchMoveEye;
+        eyeForwardOffset = 0.04f;
+        walkSpeed = 5f;
+        crouchSpeed = 3f;
+        sprintSpeed = 10f;
+        movementSmoothTime = 0.13f;
+        crouchSmoothTime = 0.13f;
+        crouchHeightRatio = 1.4f / 1.8f;
+        jumpSpeed = 6f;
+        gravity = -19.62f;
+        maxFallSpeed = 240f;
+        preserveMomentum = true;
+        momentumLoss = 0.1f;
+        slideDownSlopes = true;
+        slopeSlideSpeed = 1f;
+        stickToGroundForce = 4.905f;
+        leaveGroundForce = 2f;
+        fieldOfView = 75f;
+        leanPositionOffset = 0.16f;
+        leanCameraRoll = 4f;
+        leanBodyAngle = 22f;
+        leanSmoothTime = 0.08f;
+        deathCameraDistance = 2.6f;
+        deathCameraHeight = 1.35f;
+        deathCameraShoulderOffset = 0.35f;
+        hipPosition = new Vector3(0.125f, -0.262f, 0.110f);
+        aimEyeRelief = 0.12f;
+        leftHandRotationOffset = leftHandEuler;
+        rightHandRotationOffset = rightHandEuler;
+    }
+#endif
 
     // Keep exact 4 NetworkVariables for binary wire compatibility with existing dedicated servers.
     // poseState bits: 1=aiming, 2=sprinting, 4=grounded, 8=crouching, 16=reserved, 32=leanLeft, 64=leanRight.
