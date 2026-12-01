@@ -197,7 +197,6 @@ public sealed class PvpMigrationSmokeProbe : MonoBehaviour
         Require(localBody != null, "full-body-controller", "Local network character owns its full-body controller.");
         localBody.SetControlEnabled(false);
         VerifyProfiles("spawn-profile-and-visuals");
-        Require(FindObjectsOfType<FirstPersonViewmodel>().Length == 0, "single-body-first-person", "No separate arms viewmodel is active.");
         CaptureFrame(Path.Combine(outputDirectory, role + "-spawn.png"), null, false);
         Phase(40, "characters-verified");
         yield return WaitPeer(40, 30);

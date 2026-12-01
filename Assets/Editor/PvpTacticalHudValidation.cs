@@ -259,11 +259,6 @@ public static class PvpTacticalHudValidation
         localObject.GetComponent<NetworkObject>().SpawnAsPlayerObject(NetworkManager.Singleton.LocalClientId);
         health.PlaceAtSpawnServer(spawnPos, spawnRot);
 
-        if (PlayerController.instance != null)
-            PlayerController.instance.UseFullBodyCharacter(localObject.GetComponent<PlayerModel>());
-        foreach (var vm in Object.FindObjectsOfType<FirstPersonViewmodel>(true))
-            Object.Destroy(vm.gameObject);
-
         combat = localObject.GetComponent<PvpLoadoutCombat>();
         rig = localObject.GetComponent<PvpWeaponRig>();
         body = localObject.GetComponent<PvpFullBodyController>();

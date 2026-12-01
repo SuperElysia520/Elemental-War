@@ -1,6 +1,47 @@
 using UnityEngine;
 
-/// <summary>角色移动音效只读配置快照（Data 层传输结构），解耦脚步播放器与旧版控制器。</summary>
+/// <summary>角色预制体可序列化的步伐、起跳与着地声效配置（Data 层配置结构）。</summary>
+[System.Serializable]
+public struct PvpMovementAudioSettings
+{
+    [SerializeField] private AudioClip _walkingLoopSound;
+    [SerializeField] private AudioClip _runningLoopSound;
+    [SerializeField] private AudioClip _jumpSound;
+    [SerializeField] private AudioClip _landingSound;
+    [SerializeField, Range(0f, 1f)] private float _walkingVolume;
+    [SerializeField, Range(0f, 1f)] private float _runningVolume;
+    [SerializeField, Range(0f, 1f)] private float _jumpVolume;
+    [SerializeField, Range(0f, 1f)] private float _landingVolume;
+    [SerializeField, Min(0.1f)] private float _loopFadeSpeed;
+    [SerializeField, Min(0f)] private float _minLandingAirTime;
+
+    public static PvpMovementAudioSettings DefaultVolumes => new PvpMovementAudioSettings
+    {
+        _walkingVolume = 0.32f,
+        _runningVolume = 0.48f,
+        _jumpVolume = 0.5f,
+        _landingVolume = 0.6f,
+        _loopFadeSpeed = 6f,
+        _minLandingAirTime = 0.12f,
+    };
+
+    public static PvpMovementAudioSettings Create(AudioClip walk, AudioClip run, AudioClip jump, AudioClip land)
+    {
+        PvpMovementAudioSettings settings = DefaultVolumes;
+        settings._walkingLoopSound = walk;
+        settings._runningLoopSound = run;
+        settings._jumpSound = jump;
+        settings._landingSound = land;
+        return settings;
+    }
+
+    public PvpMovementAudioConfig ToConfig() => new PvpMovementAudioConfig(
+        _walkingLoopSound, _runningLoopSound, _jumpSound, _landingSound,
+        _walkingVolume, _runningVolume, _jumpVolume, _landingVolume,
+        _loopFadeSpeed > 0f ? _loopFadeSpeed : 6f, _minLandingAirTime);
+}
+
+/// <summary>角色移动音效只读配置快照（Data 层传输结构）。</summary>
 public readonly struct PvpMovementAudioConfig
 {
     public AudioClip WalkingClip { get; }

@@ -21,8 +21,6 @@ public class PvpGameHudUI : MonoBehaviour
     private PvpLoadoutCombat _localLoadout;
     private PvpWeaponRig _localRig;
     private PvpFullBodyController _localBody;
-    private PlayerNetworkSync _localNetworkSync;
-    private PlayerModel _localPlayerModel;
     private int _cachedBlueKills = -1, _cachedRedKills = -1, _cachedSelfHealth = -1;
     private float _nextRosterRefreshTime;
 
@@ -149,9 +147,9 @@ public class PvpGameHudUI : MonoBehaviour
     private void CacheLocalPlayer(PvpPlayerCombat player)
     {
         _localPlayer = player;
-        if (player == null) { _localLoadout = null; _localRig = null; _localBody = null; _localNetworkSync = null; _localPlayerModel = null; return; }
+        if (player == null) { _localLoadout = null; _localRig = null; _localBody = null; return; }
         player.TryGetComponent(out _localLoadout); player.TryGetComponent(out _localRig);
-        player.TryGetComponent(out _localBody); player.TryGetComponent(out _localNetworkSync); player.TryGetComponent(out _localPlayerModel);
+        player.TryGetComponent(out _localBody);
     }
 
     private void SetSelfHealth(PvpPlayerCombat player)
@@ -189,7 +187,6 @@ public class PvpGameHudUI : MonoBehaviour
             return;
         }
         if (_tacticalWeaponHud != null && _tacticalWeaponHud.gameObject.activeSelf) _tacticalWeaponHud.gameObject.SetActive(false);
-        PlayerWeapon weapon = _localNetworkSync != null && _localNetworkSync.playerModel != null ? _localNetworkSync.playerModel.weapon : _localPlayerModel?.weapon;
-        _overlay.RefreshLegacyWeapon(weapon);
+        _overlay.SetLegacyWeaponVisible(false);
     }
 }

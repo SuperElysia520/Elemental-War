@@ -47,7 +47,6 @@ internal sealed class PvpGameHudOverlay
     private Text _settlementText;
     private Text _leaveLabel;
     private Button _leaveButton;
-    private int _lastLegacyBullets = -1;
     private int _lastSettlementSeconds = -1;
     private LobbyTeam _lastSettlementWinner;
     private bool _lastSettlementUnavailable;
@@ -124,14 +123,6 @@ internal sealed class PvpGameHudOverlay
         string ammoText = _builder.ToString();
         if (_remainingBullets.text != ammoText) _remainingBullets.text = ammoText;
         UpdateFallbackScopeAndName(loadout, rig, def);
-    }
-
-    public void RefreshLegacyWeapon(PlayerWeapon weapon)
-    {
-        SetLegacyWeaponVisible(true);
-        if (_remainingBullets == null || weapon == null || weapon.CurrentAmmo == _lastLegacyBullets) return;
-        _lastLegacyBullets = weapon.CurrentAmmo;
-        _remainingBullets.text = _builder.Clear().Append(_lastLegacyBullets).Append(" / 无限").ToString();
     }
 
     private void UpdateFallbackScopeAndName(PvpLoadoutCombat loadout, PvpWeaponRig rig, PvpWeaponDefinition def)

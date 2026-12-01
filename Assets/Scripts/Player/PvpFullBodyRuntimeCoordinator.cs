@@ -164,13 +164,8 @@ internal sealed class PvpFullBodyRuntimeCoordinator
             Input.SetupLocalInput();
             Yaw = owner.transform.eulerAngles.y;
             CameraRig.AcquireLocalCamera(owner.gameObject.scene, owner.FieldOfView);
-            PlayerController legacy = PlayerController.instance;
-            if (legacy != null)
-            {
-                if (owner.TryGetComponent(out PlayerModel model)) legacy.UseFullBodyCharacter(model);
-                PvpMovementAudioConfig audioCfg = new PvpMovementAudioConfig(legacy.walkingLoopSound, legacy.runningLoopSound, legacy.jumpSound, legacy.landingSound, legacy.walkingVolume, legacy.runningVolume, legacy.jumpVolume, legacy.landingVolume, legacy.movementLoopFadeSpeed, legacy.minimumLandingAirTime);
-                Audio.Setup(owner.gameObject, Controller, in audioCfg);
-            }
+            PvpMovementAudioConfig audioCfg = owner.MovementAudioConfig;
+            Audio.Setup(owner.gameObject, Controller, in audioCfg);
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }

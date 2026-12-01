@@ -93,14 +93,6 @@ public static class PvpMigrationWorkbench
                 case "build-server": Invoke("PvpMigrationBuildValidation", "BuildServer"); break;
                 case "build-lobby-client": Invoke("PvpMigrationBuildValidation", "BuildLobbyClient"); break;
                 case "build-lobby-server": Invoke("PvpMigrationBuildValidation", "BuildLobbyServer"); break;
-                case "setup-main-menu-character": Invoke("MainMenuCharacterSetup", "Apply"); break;
-                case "capture-main-menu": Invoke("MainMenuCharacterSetup", "CapturePreview"); break;
-                case "save-main-menu":
-                    if (EditorApplication.isPlayingOrWillChangePlaymode || SceneManager.GetActiveScene().path != "Assets/Scenes/GameStart.unity")
-                        throw new InvalidOperationException("Only the open, stopped GameStart scene may be saved.");
-                    if (!EditorSceneManager.SaveScene(SceneManager.GetActiveScene()))
-                        throw new InvalidOperationException("Main menu scene could not be saved.");
-                    break;
                 case "setup-login-scene": Invoke("LoginSceneSetup", "Apply"); break;
                 case "bind-login-loading": Invoke("LoginSceneSetup", "BindLoadingProgress"); break;
                 case "bind-login-profile-loading": Invoke("LoginSceneSetup", "IntegrateProfileLoading"); break;

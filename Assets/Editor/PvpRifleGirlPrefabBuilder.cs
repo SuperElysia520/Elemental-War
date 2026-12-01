@@ -14,7 +14,12 @@ public static class PvpRifleGirlPrefabBuilder
 {
     public const string PrefabPath = "Assets/Resources/Players/PVP/RifleGirl_PVP_Net.prefab";
     private const string NetworkListPath = "Assets/DefaultNetworkPrefabs.asset";
-    private const string PreviousPlayerPath = "Assets/Resources/Players/PVP/Lumine_PVP_Net.prefab";
+    private const string WalkingAudioPath = "Assets/Plugins/Low Poly FPS Pack/Components/Audio/Movement/walking_loop.wav";
+    private const string RunningAudioPath = "Assets/Plugins/Low Poly FPS Pack/Components/Audio/Movement/running_loop.wav";
+    private const string JumpAudioPath = "Assets/Plugins/Low Poly FPS Pack/Components/Audio/Misc/swish-1.wav";
+    private const string LandAudioPath = "Assets/Plugins/Low Poly FPS Pack/Components/Audio/Impacts/thud.wav";
+    private const string HeadshotAudioPath = "Assets/Resource/Audio/爆头击杀.mp3";
+    private const string BloodImpactPath = "Assets/Resources/PvpWeapons/Effects/BloodImpact.prefab";
     private static readonly string OutputDirectory = Path.GetFullPath(Path.Combine(Application.dataPath, "../tmp/PvpMigration"));
     private static readonly HumanBodyBones[] RequiredBones =
     {
@@ -26,7 +31,7 @@ public static class PvpRifleGirlPrefabBuilder
     };
     private static readonly Type[] NetworkOrder =
     {
-        typeof(OwnerNetworkTransform), typeof(PlayerNetworkSync), typeof(PvpCharacterProfile),
+        typeof(OwnerNetworkTransform), typeof(PvpCharacterProfile),
         typeof(PvpFullBodyController), typeof(PvpLoadoutCombat), typeof(PvpPlayerCombat),
     };
 
@@ -238,8 +243,14 @@ public static class PvpRifleGirlPrefabBuilder
         Require(AssetDatabase.LoadAssetAtPath<GameObject>(RifleGirlAssetBuilder.BodyPrefabPath) != null,
             "Build RifleGirl body assets first.");
         EnsureFolder("Assets/Resources/Players/PVP");
-        GameObject oldPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PreviousPlayerPath);
-        Require(oldPrefab != null, "The existing Lumine PVP prefab is required for hit feedback settings.");
+        AudioClip walkClip = AssetDatabase.LoadAssetAtPath<AudioClip>(WalkingAudioPath);
+        AudioClip runClip = AssetDatabase.LoadAssetAtPath<AudioClip>(RunningAudioPath);
+        AudioClip jumpClip = AssetDatabase.LoadAssetAtPath<AudioClip>(JumpAudioPath);
+        AudioClip landClip = AssetDatabase.LoadAssetAtPath<AudioClip>(LandAudioPath);
+        AudioClip headshotClip = AssetDatabase.LoadAssetAtPath<AudioClip>(HeadshotAudioPath);
+        GameObject demoBlood = AssetDatabase.LoadAssetAtPath<GameObject>(BloodImpactPath);
+        Require(walkClip != null && runClip != null && jumpClip != null && landClip != null, "Movement audio clips are missing.");
+        Require(demoBlood != null && headshotClip != null, "Build Demo weapon impact assets and headshot cue before the PVP player.");
         NetworkPrefabsList list = AssetDatabase.LoadAssetAtPath<NetworkPrefabsList>(NetworkListPath);
         Require(list != null, "The project's DefaultNetworkPrefabs list is missing.");
         var preservedPrefabs = new List<GameObject>();
@@ -280,15 +291,6 @@ public static class PvpRifleGirlPrefabBuilder
             networkTransform.PositionThreshold = 0.001f;
             networkTransform.RotAngleThreshold = 0.01f;
 
-            PlayerModel model = root.AddComponent<PlayerModel>();
-            model.animator = animator;
-            model.cc = capsule;
-            model.moveSpeed = 5f;
-            model.sprintSpeed = 10f;
-            model.gravity = -19.62f;
-            model.useExternalMove = true;
-            model.weapon = CreateCompatibilityWeapon(root, oldPrefab);
-            root.AddComponent<PlayerNetworkSync>().playerModel = model;
             root.AddComponent<PvpCharacterProfile>();
             root.AddComponent<PvpWeaponRig>();
             PvpFullBodyController body = root.AddComponent<PvpFullBodyController>();
@@ -298,9 +300,10 @@ public static class PvpRifleGirlPrefabBuilder
                 MeasureCrouchEyeHeight(),
                 MeasureCrouchMoveEyeHeight(),
                 leftHandOffset.eulerAngles,
-                rightHandOffset.eulerAngles);
+                rightHandOffset.eulerAngles,
+                walkClip, runClip, jumpClip, landClip);
             root.AddComponent<PvpLoadoutCombat>();
-            CopyHitFeedback(oldPrefab.GetComponent<PvpPlayerCombat>(), root.AddComponent<PvpPlayerCombat>());
+            root.AddComponent<PvpPlayerCombat>().ConfigureHitFeedbackForEditor(demoBlood, demoBlood, 1f, 1.65f, headshotClip, 3f, 1f);
             root.GetComponent<RifleGirlAppearance>().Apply(CharacterAppearanceData.Default);
             ValidateStructure(root);
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool savedSuccessfully);
@@ -332,22 +335,6 @@ public static class PvpRifleGirlPrefabBuilder
             Require(!dependencies.Contains(path), "Rebuild the source body before removing the obsolete foot mask: " + path);
             Require(AssetDatabase.DeleteAsset(path), "Could not delete obsolete generated mesh: " + path);
         }
-    }
-
-    private static PlayerWeapon CreateCompatibilityWeapon(GameObject root, GameObject oldPrefab)
-    {
-        var holder = new GameObject("LegacyWeaponData");
-        holder.SetActive(false);
-        holder.layer = root.layer;
-        holder.transform.SetParent(root.transform, false);
-        PlayerWeapon proxy = holder.AddComponent<PlayerWeapon>();
-        PlayerWeapon source = oldPrefab.GetComponentInChildren<PlayerWeapon>(true);
-        if (source != null) EditorUtility.CopySerialized(source, proxy);
-        proxy.enabled = false;
-        proxy.bulletSpawnPoint = holder.transform;
-        // Runtime PvpLoadoutCombat replaces definition values and muzzle. This inactive
-        // component only keeps existing damage/HUD consumers compatible; it never fires.
-        return proxy;
     }
 
     private static float MeasureIdleEyeHeight()
@@ -382,14 +369,6 @@ public static class PvpRifleGirlPrefabBuilder
             return height;
         }
         finally { PrefabUtility.UnloadPrefabContents(sample); }
-    }
-
-    private static void CopyHitFeedback(PvpPlayerCombat source, PvpPlayerCombat target)
-    {
-        Require(source != null, "The previous PVP prefab has no PvpPlayerCombat feedback settings.");
-        GameObject demoBlood = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/PvpWeapons/Effects/BloodImpact.prefab");
-        Require(demoBlood != null, "Build Demo weapon impact assets before the PVP player.");
-        target.CopySettingsForEditor(source, demoBlood);
     }
 
     [MenuItem("Tools/FPS/Validate RifleGirl PVP Prefab")]
@@ -457,19 +436,15 @@ public static class PvpRifleGirlPrefabBuilder
             order[i] = networkBehaviours[i].GetType().Name;
             Require(networkBehaviours[i].GetType() == NetworkOrder[i], "Network spawn order mismatch at " + order[i]);
         }
-        PlayerModel model = root.GetComponent<PlayerModel>();
         CharacterController capsule = root.GetComponent<CharacterController>();
         PvpFullBodyController body = root.GetComponent<PvpFullBodyController>();
-        Require(model != null && model.animator == animator && model.cc == capsule, "PlayerModel references are incomplete.");
         Require(capsule != null && capsule.height > capsule.radius * 2f,
             "Player capsule is invalid.");
         Require(body.EyeHeight > 1f && body.EyeHeight < capsule.height, "Eye position does not fit the body capsule.");
         Require(body.CrouchEyeHeight > 0.65f && body.CrouchEyeHeight < body.EyeHeight, "Crouch eye height must lie below standing eye height.");
         Require(Mathf.Approximately(body.FieldOfView, 75f) && Mathf.Approximately(body.CrouchSpeed, 3f) && Mathf.Approximately(body.SprintSpeed, 10f),
             "Demo movement and camera baseline values must be configured on the PVP body.");
-        Require(model.weapon != null && model.weapon.transform.IsChildOf(root.transform) && !model.weapon.gameObject.activeSelf,
-            "An inactive legacy weapon data proxy is required.");
-        Require(root.GetComponent<PlayerNetworkSync>().playerModel == model, "Network sync must reference this PlayerModel.");
+        Require(body.MovementAudioConfig.IsConfigured, "Movement audio clips must be configured on PvpFullBodyController.");
         Require(root.GetComponent<PvpWeaponRig>() != null && root.GetComponent<RifleGirlAppearance>() != null,
             "Shared body presentation components are missing.");
         PvpPlayerCombat health = root.GetComponent<PvpPlayerCombat>();

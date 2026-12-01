@@ -860,17 +860,6 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
 
     private void SetupHostSession()
     {
-        // Hide offline single-player scene actors exactly as HideInMultiplayer does when joining from GameLobby.
-        foreach (var offline in FindObjectsOfType<HideInMultiplayer>(true))
-        {
-            if (offline.GetComponent<NetworkObject>() != null) continue;
-            var pm = offline.GetComponent<PlayerModel>();
-            if (pm != null) { pm.Stop(); pm.enabled = false; }
-            offline.gameObject.SetActive(false);
-        }
-        foreach (var vm in FindObjectsOfType<FirstPersonViewmodel>(true))
-            DestroyImmediate(vm.gameObject);
-
         // Clean out any leftover NetworkManager / LobbyManager in scene
         foreach (var existing in FindObjectsOfType<NetworkManager>()) DestroyImmediate(existing.gameObject);
         foreach (var existing in FindObjectsOfType<LobbyManager>()) DestroyImmediate(existing.gameObject);
@@ -933,33 +922,26 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
         localAnimator = localObject.GetComponent<Animator>();
         localController = localObject.GetComponent<CharacterController>();
 
-        // Spawn enemy dummy 6m directly ahead
+        // Spawn enemy dummy 6m directly ahead using RifleGirl forced into remote presentation mode
         Vector3 enemyPos = spawnPos + spawnRot * Vector3.forward * 6f;
         if (Physics.Raycast(enemyPos + Vector3.up * 3f, Vector3.down, out RaycastHit enemyFloor, 8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             enemyPos.y = enemyFloor.point.y + 0.02f;
         Quaternion enemyRot = spawnRot * Quaternion.Euler(0f, 180f, 0f);
-        GameObject enemyPrefab = Resources.Load<GameObject>("Players/PVP/Lumine_PVP_Net");
-        if (enemyPrefab != null)
+        if (rifleGirlPrefab != null)
         {
-            enemyObject = Instantiate(enemyPrefab, enemyPos, enemyRot);
-            foreach (var cam in enemyObject.GetComponentsInChildren<Camera>(true)) cam.enabled = false;
-            foreach (var listener in enemyObject.GetComponentsInChildren<AudioListener>(true)) listener.enabled = false;
-            var enemyPlayerModel = enemyObject.GetComponent<PlayerModel>();
-            if (enemyPlayerModel != null) { enemyPlayerModel.Stop(); enemyPlayerModel.enabled = false; }
-            var enemyNav = enemyObject.GetComponent<UnityEngine.AI.NavMeshAgent>();
-            if (enemyNav != null) enemyNav.enabled = false;
+            enemyObject = Instantiate(rifleGirlPrefab, enemyPos, enemyRot);
+            enemyObject.GetComponent<PvpFullBodyController>()?.SetValidationForceRemote(true);
+            enemyObject.GetComponent<PvpLoadoutCombat>()?.SetValidationForceRemote(true);
+            var enemyProfile = enemyObject.GetComponent<PvpCharacterProfile>();
+            enemyProfile?.ConfigureBeforeSpawn(new PlayerProfileData
+            {
+                appearance = CharacterAppearanceData.Default,
+                loadout = PvpLoadoutData.Default,
+            });
             enemyHealth = enemyObject.GetComponent<PvpPlayerCombat>();
             enemyHealth.ConfigureBeforeSpawn(LobbyTeam.Blue, 1, "BlueTarget");
             enemyObject.GetComponent<NetworkObject>().Spawn();
             enemyHealth.PlaceAtSpawnServer(enemyPos, enemyRot);
-            // Re-lock PlayerController to our local RifleGirl full-body character because single-process Host
-            // gives OwnerClientId == 0 to both spawned prefabs and Lumine's PlayerNetworkSync re-enables legacy PlayerController.
-            if (PlayerController.instance != null)
-                PlayerController.instance.UseFullBodyCharacter(localObject.GetComponent<PlayerModel>());
-            var enemyModelAfterSpawn = enemyObject.GetComponent<PlayerModel>();
-            if (enemyModelAfterSpawn != null) { enemyModelAfterSpawn.Stop(); enemyModelAfterSpawn.enabled = false; }
-            foreach (var vm in FindObjectsOfType<FirstPersonViewmodel>(true))
-                Destroy(vm.gameObject);
         }
     }
 

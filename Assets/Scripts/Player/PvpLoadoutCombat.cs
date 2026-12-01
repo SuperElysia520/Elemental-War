@@ -57,7 +57,7 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     /// <summary>查询指定槽位装配的下挂配件编号，供战术 HUD 调用。</summary>
     public byte GetSlotUnderbarrelId(byte targetSlot) => _rt.Profile != null ? WeaponLoadoutRules.UnderbarrelForSlot(_rt.Profile.Loadout.Value, targetSlot) : (byte)0;
 
-    private void Awake() { _rt.InitializeComponents(gameObject); _envImpactCallback = SendImpactClientRpc; }
+    private void Awake() { _rt.InitializeComponents(gameObject); _envImpactCallback = BroadcastEnvironmentImpact; }
 
     /// <summary>在网络对象生成时绑定槽位与死亡网络变量回调并初始化弹药装填，由 NGO 运行时调用。</summary>
     public override void OnNetworkSpawn()
@@ -152,7 +152,7 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
 
     [ClientRpc] private void ShotClientRpc(byte weaponId, byte muzzleId, Vector3 origin, Vector3 direction) => _rt.HandleRemoteShot(transform, EffectiveIsOwner, weaponId, muzzleId, origin, direction, Now);
     [ClientRpc] private void ImpactClientRpc(Vector3 point, Vector3 normal) => HandleImpactPresentation(point, normal);
-    private void SendImpactClientRpc(Vector3 point, Vector3 normal) => ImpactClientRpc(point, normal);
+    private void BroadcastEnvironmentImpact(Vector3 point, Vector3 normal) => ImpactClientRpc(point, normal);
     private void HandleImpactPresentation(Vector3 point, Vector3 normal) { if (!Application.isBatchMode && !EffectiveIsOwner) _rt.TracerView.HandleRemoteEnvironmentImpact(point, normal); }
 
     private void Update()

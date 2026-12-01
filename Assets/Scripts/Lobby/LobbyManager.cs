@@ -26,9 +26,7 @@ public class LobbyManager : MonoBehaviour
     [SerializeField, FormerlySerializedAs("playerName")] private string _playerName = "";
     [SerializeField, FormerlySerializedAs("pvpPlayerPrefabResourcePaths")] private string[] _pvpPlayerPrefabResourcePaths =
     {
-        "Players/PVP/Lumine_PVP_Net",
-        "Players/PVP/Furina_PVP_Net",
-        "Players/PVP/Aether_PVP_Net",
+        "Players/PVP/RifleGirl_PVP_Net",
     };
 
     [Header("PVP 出生与结算")]

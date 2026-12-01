@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>双武器配装表现与本地预测协调器：封装本地开火预测、换弹进度对齐、槽位切换与旧版代理同步。</summary>
+/// <summary>双武器配装表现与本地预测协调器：封装本地开火预测、换弹进度对齐与槽位切换。</summary>
 internal sealed class PvpLoadoutPresentationCoordinator
 {
     internal readonly Queue<int> PredictedShots = new Queue<int>();
@@ -15,7 +15,6 @@ internal sealed class PvpLoadoutPresentationCoordinator
     internal PvpFullBodyController Body;
     internal PvpPlayerCombat Health;
     internal PvpCharacterProfile Profile;
-    internal PlayerWeapon LegacyWeapon;
     internal double PresentationReloadEnd;
     internal float NextLocalShot;
     internal int Sequence;
@@ -27,7 +26,6 @@ internal sealed class PvpLoadoutPresentationCoordinator
         host.TryGetComponent(out Body);
         host.TryGetComponent(out Profile);
         host.TryGetComponent(out Health);
-        LegacyWeapon = host.GetComponentInChildren<PlayerWeapon>(true);
     }
 
     public int ComputeCurrentAmmo(byte activeSlot, int primaryAmmo, int secondaryAmmo, int ackSeq, bool isLocalOwner)
@@ -124,7 +122,6 @@ internal sealed class PvpLoadoutPresentationCoordinator
     public void ApplySlot(byte activeSlot, PvpWeaponDefinition def)
     {
         Rig.SelectSlot(activeSlot);
-        SyncLegacyWeapon(def);
         if (def != null) Body.PlayEquipAnimation(def.equipDuration);
     }
 
@@ -154,20 +151,5 @@ internal sealed class PvpLoadoutPresentationCoordinator
             ? netManager.NetworkConfig.NetworkTransport.GetCurrentRtt(ownerClientId)
             : 0UL;
         return Mathf.Clamp((rttMs > 0 ? rttMs * 0.0005f : 0.035f) + Mathf.Max(Time.deltaTime, 0.02f), 0.04f, 0.095f);
-    }
-
-    private void SyncLegacyWeapon(PvpWeaponDefinition definition)
-    {
-        if (LegacyWeapon == null) return;
-        LegacyWeapon.bulletSpawnPoint = Rig != null ? Rig.Muzzle : null;
-        if (definition == null) return;
-        LegacyWeapon.damage = definition.damage;
-        LegacyWeapon.range = definition.range;
-        LegacyWeapon.bulletInterval = definition.ShotInterval;
-        LegacyWeapon.magazineSize = definition.magazineCapacity;
-        LegacyWeapon.fallbackReloadDuration = definition.reloadDuration;
-        LegacyWeapon.singleShotSound = definition.fireClip;
-        LegacyWeapon.emptyReloadSound = definition.emptyReloadClip;
-        LegacyWeapon.partialReloadSound = definition.reloadClip;
     }
 }

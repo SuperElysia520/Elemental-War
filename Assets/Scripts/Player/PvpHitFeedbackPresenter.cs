@@ -40,12 +40,12 @@ internal sealed class PvpHitFeedbackPresenter
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticFallback() => _fallbackBloodPrefab = null;
 
-    internal PlayerNetworkSync NetworkSync;
     internal PvpFullBodyController FullBody;
     internal PvpWeaponRig WeaponRig;
     internal RifleGirlAppearance Appearance;
     internal CharacterController CharacterController;
     internal OwnerNetworkTransform OwnerNetTransform;
+    internal Animator Animator;
 
     private Renderer[] _renderers;
     private bool[] _rendererStates;
@@ -70,19 +70,17 @@ internal sealed class PvpHitFeedbackPresenter
 
     public void CacheComponents(GameObject host)
     {
-        host.TryGetComponent(out NetworkSync);
         host.TryGetComponent(out FullBody);
         host.TryGetComponent(out WeaponRig);
         host.TryGetComponent(out CharacterController);
         host.TryGetComponent(out OwnerNetTransform);
+        if (!host.TryGetComponent(out Animator)) Animator = host.GetComponentInChildren<Animator>(true);
         Appearance = host.GetComponentInChildren<RifleGirlAppearance>(true);
     }
 
     public void EnsureHeadHitbox(PvpPlayerCombat owner, float radius, float verticalOffset)
     {
-        Animator animator = NetworkSync != null && NetworkSync.playerModel != null
-            ? NetworkSync.playerModel.animator
-            : owner.GetComponentInChildren<Animator>(true);
+        Animator animator = Animator != null ? Animator : owner.GetComponentInChildren<Animator>(true);
         if (animator == null || animator.avatar == null || !animator.avatar.isValid || !animator.isHuman)
         {
             Debug.LogError("[PVP] 无法创建头部命中区：角色 Animator 不是有效的 Humanoid，角色=" + owner.name);
@@ -130,8 +128,6 @@ internal sealed class PvpHitFeedbackPresenter
             for (int i = 0; i < _colliders.Length; i++)
                 if (_colliders[i] != null) _colliders[i].enabled = !dead && _colliderStates[i];
         }
-        if (dead && NetworkSync != null && NetworkSync.playerModel != null)
-            NetworkSync.playerModel.externalMoveVelocity = Vector3.zero;
         if (FullBody != null) FullBody.SetDeadState(dead, fallForward);
     }
 
@@ -143,11 +139,7 @@ internal sealed class PvpHitFeedbackPresenter
 
     public void SetOwnerControlEnabled(bool isOwner, bool controlEnabled)
     {
-        if (!isOwner) return;
-        if (FullBody != null) { FullBody.SetControlEnabled(controlEnabled); return; }
-        PlayerController legacy = PlayerController.instance;
-        if (legacy != null && NetworkSync != null && legacy.currentPlayerModel == NetworkSync.playerModel)
-            legacy.enabled = controlEnabled;
+        if (isOwner && FullBody != null) FullBody.SetControlEnabled(controlEnabled);
     }
 
     public void ApplySpawnTransform(Transform root, Vector3 position, Quaternion rotation)
@@ -213,8 +205,6 @@ internal sealed class PvpHitFeedbackPresenter
             if (PvpFullBodyController.LocalPlayer != FullBody) return false;
             return Appearance == null || Appearance.IsLocalFirstPerson || !owner.IsDead.Value;
         }
-        if (PlayerController.instance != null && PlayerController.instance.enabled && NetworkSync != null)
-            return PlayerController.instance.currentPlayerModel == NetworkSync.playerModel && !owner.IsDead.Value;
         return isVictimOwner && owner.NetworkObject != null && owner.NetworkObject.IsPlayerObject && !owner.IsDead.Value;
     }
 

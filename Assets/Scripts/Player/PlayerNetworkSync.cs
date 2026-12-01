@@ -158,7 +158,7 @@ public class PlayerNetworkSync : NetworkBehaviour
             double now = NetworkManager.Singleton.ServerTime.Time;
             if (now - _lastAcceptedServerShotTime < playerModel.weapon.bulletInterval * 0.8f) return;
             _lastAcceptedServerShotTime = now;
-            PvpPlayerCombat.ProcessServerShot(this, shotOrigin, direction, playerModel.weapon);
+            PvpLegacyHitscanValidator.ProcessServerShot(this, shotOrigin, direction, playerModel.weapon);
         }
         float visualRange = playerModel != null && playerModel.weapon != null ? Mathf.Max(1f, playerModel.weapon.range) : 250f;
         Vector3 sanitizedTarget = SanitizeVisualTarget(shotOrigin, direction, visualTarget, visualRange);

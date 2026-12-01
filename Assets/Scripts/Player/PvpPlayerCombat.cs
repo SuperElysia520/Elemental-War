@@ -53,15 +53,6 @@ public class PvpPlayerCombat : NetworkBehaviour
         _bodyBloodImpactPrefab = bodyBlood; _headBloodImpactPrefab = headBlood; _bodyBloodScale = bodyScale;
         _headshotBloodScale = headScale; _headshotReceivedSound = headshotClip; _bloodImpactLifetime = lifetime; _headshotReceivedVolume = volume;
     }
-
-    /// <summary>供 RifleGirl 预制体构建器从旧版预制体复制生命与受击反馈参数。</summary>
-    public void CopySettingsForEditor(PvpPlayerCombat source, GameObject demoBlood)
-    {
-        _maxHealth = source._maxHealth; _respawnDelay = source._respawnDelay;
-        _headHitboxRadius = source._headHitboxRadius; _headHitboxVerticalOffset = source._headHitboxVerticalOffset;
-        _bloodImpactLifetime = source._bloodImpactLifetime; _headshotReceivedSound = source._headshotReceivedSound; _headshotReceivedVolume = source._headshotReceivedVolume;
-        _bodyBloodImpactPrefab = demoBlood; _headBloodImpactPrefab = demoBlood; _bodyBloodScale = 1f; _headshotBloodScale = 1.65f;
-    }
 #endif
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     internal int TotalSpawnedBloodCount => _presenter.TotalSpawnedBloodCount;
@@ -104,10 +95,8 @@ public class PvpPlayerCombat : NetworkBehaviour
         if (!_nameplateResolved) _nameplateResolved = _presenter.TryResolveTeammateNameplate(this);
         if (_ledger.ShouldRollbackPredictedDeath(IsDead.Value, Time.unscaledTime)) _presenter.SetPredictedDeadVisual(false, false);
     }
-    /// <summary>由旧版 PlayerNetworkSync 的 ServerRpc 调用，在服务器上执行兼容射线伤害判定。</summary>
-    public static void ProcessServerShot(PlayerNetworkSync shooter, Vector3 requestedOrigin, Vector3 requestedDirection, PlayerWeapon weapon) => PvpLegacyHitscanValidator.ProcessServerShot(shooter, requestedOrigin, requestedDirection, weapon);
 
-    /// <summary>服务端结算弹丸或射线权威伤害、击杀计数、生涯快照与延时复活，由武器弹道系统调用。</summary>
+    /// <summary>服务端结算弹丸权威伤害、击杀计数、生涯快照与延时复活，由武器弹道系统调用。</summary>
     public void ApplyProjectileDamage(PvpPlayerCombat attacker, float damage, bool isHeadshot, Vector3 hitPoint, Vector3 shotDirection)
     {
         if (!IsServer || !_isPvpSession || IsDead.Value || damage <= 0f || attacker == null || attacker == this || !attacker.IsSpawned) return;

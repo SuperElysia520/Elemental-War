@@ -39,6 +39,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour, ICrosshairStatePro
     [SerializeField, FormerlySerializedAs("aimEyeRelief")] private float _aimEyeRelief = 0.12f;
     [SerializeField, FormerlySerializedAs("rightHandRotationOffset")] private Vector3 _rightHandRotationOffset;
     [SerializeField, FormerlySerializedAs("leftHandRotationOffset")] private Vector3 _leftHandRotationOffset;
+    [SerializeField] private PvpMovementAudioSettings _movementAudio = PvpMovementAudioSettings.DefaultVolumes;
 
     private readonly NetworkVariable<float> pitchState = new NetworkVariable<float>(writePerm: NetworkVariableWritePermission.Owner);
     private readonly NetworkVariable<Vector2> moveState = new NetworkVariable<Vector2>(writePerm: NetworkVariableWritePermission.Owner);
@@ -71,19 +72,20 @@ public sealed class PvpFullBodyController : NetworkBehaviour, ICrosshairStatePro
     public Vector3 BaseEyePosition => transform.position + Vector3.up * BaseEyeHeight + transform.forward * _eyeForwardOffset;
     public Vector3 EyePosition => BaseEyePosition + transform.right * (EffectiveLean * _leanPositionOffset) + Vector3.up * (-Mathf.Abs(EffectiveLean) * 0.03f);
     public Quaternion AimRotation => Quaternion.Euler(EffectiveIsOwner ? _rt.Pitch - _rt.CameraRig.ViewRecoil.y : _rt.RemoteMotion.Pitch, transform.eulerAngles.y + (EffectiveIsOwner ? _rt.CameraRig.ViewRecoil.x : _rt.RemoteMotion.YawRecoil), -EffectiveLean * _leanCameraRoll);
+    public PvpMovementAudioConfig MovementAudioConfig => _movementAudio.ToConfig();
     private bool EffectiveIsOwner => IsOwner && !_validationForceRemote;
 
 #if UNITY_EDITOR
-    /// <summary>供编辑器角色预制体构建器一次性写入眼高、移动与双手握姿校准参数。</summary>
-    public void ConfigurePrefabDefaults(float standingEye, float crouchEye, float crouchMoveEye, Vector3 leftHandEuler, Vector3 rightHandEuler)
+    /// <summary>供编辑器角色预制体构建器一次性写入眼高、移动、双手握姿与移动声效校准参数。</summary>
+    public void ConfigurePrefabDefaults(float standingEye, float crouchEye, float crouchMoveEye, Vector3 leftHandEuler, Vector3 rightHandEuler, AudioClip walkClip = null, AudioClip runClip = null, AudioClip jumpClip = null, AudioClip landClip = null)
     {
         _eyeHeight = standingEye; _crouchEyeHeight = crouchEye; _crouchMoveEyeHeight = crouchMoveEye; _eyeForwardOffset = 0.04f;
         _walkSpeed = 5f; _crouchSpeed = 3f; _sprintSpeed = 10f; _movementSmoothTime = _crouchSmoothTime = 0.13f; _crouchHeightRatio = 1.4f / 1.8f;
-        _jumpSpeed = 6f; _gravity = -19.62f; _maxFallSpeed = 240f; _preserveMomentum = true; _momentumLoss = 0.1f;
-        _slideDownSlopes = true; _slopeSlideSpeed = 1f; _stickToGroundForce = 4.905f; _leaveGroundForce = 2f; _fieldOfView = 75f;
-        _leanPositionOffset = 0.16f; _leanCameraRoll = 4f; _leanBodyAngle = 22f; _leanSmoothTime = 0.08f;
-        _deathCameraDistance = 2.6f; _deathCameraHeight = 1.35f; _deathCameraShoulderOffset = 0.35f;
-        _hipPosition = new Vector3(0.125f, -0.262f, 0.110f); _aimEyeRelief = 0.12f; _leftHandRotationOffset = leftHandEuler; _rightHandRotationOffset = rightHandEuler;
+        _jumpSpeed = 6f; _gravity = -19.62f; _maxFallSpeed = 240f; _preserveMomentum = true; _momentumLoss = 0.1f; _fieldOfView = 75f;
+        _slideDownSlopes = true; _slopeSlideSpeed = 1f; _stickToGroundForce = 4.905f; _leaveGroundForce = 2f;
+        _leanPositionOffset = 0.16f; _leanCameraRoll = 4f; _leanBodyAngle = 22f; _leanSmoothTime = 0.08f; _aimEyeRelief = 0.12f;
+        _deathCameraDistance = 2.6f; _deathCameraHeight = 1.35f; _deathCameraShoulderOffset = 0.35f; _hipPosition = new Vector3(0.125f, -0.262f, 0.110f);
+        _leftHandRotationOffset = leftHandEuler; _rightHandRotationOffset = rightHandEuler; _movementAudio = PvpMovementAudioSettings.Create(walkClip, runClip, jumpClip, landClip);
     }
 #endif
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -182,8 +184,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour, ICrosshairStatePro
     {
         if (!IsSpawned || layerIndex != _rt.AnimView.HandsIkLayer || !_rt.Animator.isHuman) return;
         float activePitch = EffectiveIsOwner ? _rt.Pitch - _rt.CameraRig.ViewRecoil.y : _rt.RemoteMotion.Pitch;
-        PvpBodyIkContext ctx = new PvpBodyIkContext(transform, _rt.Mount, _rt.Rig, EyePosition, AimRotation, _hipPosition, _rightHandRotationOffset, _leftHandRotationOffset, _aimEyeRelief, _leanBodyAngle, EffectiveLean, activePitch, _rt.Ads, EffectiveIsOwner, _rt.IsDead);
-        _rt.AnimView.SolveIk(in ctx);
+        _rt.AnimView.SolveIk(new PvpBodyIkContext(transform, _rt.Mount, _rt.Rig, EyePosition, AimRotation, _hipPosition, _rightHandRotationOffset, _leftHandRotationOffset, _aimEyeRelief, _leanBodyAngle, EffectiveLean, activePitch, _rt.Ads, EffectiveIsOwner, _rt.IsDead));
     }
 
     private void LateUpdate()
@@ -195,12 +196,10 @@ public sealed class PvpFullBodyController : NetworkBehaviour, ICrosshairStatePro
 
     private void ReleaseLocalControl()
     {
-        _rt.Audio.Stop(); _rt.Input.Dispose();
-        CrosshairStateRegistry.ClearPrimary(this);
+        _rt.Audio.Stop(); _rt.Input.Dispose(); CrosshairStateRegistry.ClearPrimary(this);
         bool isCurrentOwner = _localCameraOwner == this;
-        if (isCurrentOwner) _localCameraOwner = null;
+        if (isCurrentOwner) { _localCameraOwner = null; Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
         _rt.CameraRig.ReleaseLocalCamera(isCurrentOwner);
-        if (isCurrentOwner) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
     }
 
     private float ResolveAliveLean() => EffectiveIsOwner ? _rt.Locomotion.LeanAmount : _rt.RemoteMotion.Lean;
