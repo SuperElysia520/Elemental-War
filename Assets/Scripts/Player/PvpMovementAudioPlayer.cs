@@ -151,6 +151,7 @@ public sealed class PvpMovementAudioPlayer
     private void UpdateLoop(AudioSource source, AudioClip clip, float targetVolume, float pitchMultiplier, float deltaTime)
     {
         if (source == null) return;
+        targetVolume *= FPS.Settings.GameSettingsService.CombatSfxScale;
         if (clip == null) targetVolume = 0f;
         else if (source.clip != clip)
         {
@@ -166,10 +167,11 @@ public sealed class PvpMovementAudioPlayer
 
     private void PlayOneShot(AudioClip clip, float volume, float pitchMultiplier)
     {
-        if (clip == null || _oneShotSource == null || volume <= 0f) return;
+        float scaledVolume = volume * FPS.Settings.GameSettingsService.CombatSfxScale;
+        if (clip == null || _oneShotSource == null || scaledVolume <= 0f) return;
         _oneShotSource.volume = 1f;
         _oneShotSource.pitch = pitchMultiplier;
-        _oneShotSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+        _oneShotSource.PlayOneShot(clip, Mathf.Clamp01(scaledVolume));
     }
 
     private static AudioSource CreateAudioSource(GameObject host, bool loop)

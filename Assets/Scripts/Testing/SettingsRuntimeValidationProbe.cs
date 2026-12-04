@@ -109,8 +109,10 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
         Check(view.GetComponentsInChildren<TMPro.TMP_Text>(true).Length==0&&view.GetComponentsInChildren<TMPro.TMP_Dropdown>(true).Length==0,"Settings contains no TMP text or TMP dropdown components, including hidden dialogs and option templates.");
         Check(view.GetComponentsInChildren<UnityEngine.UI.Text>(true).All(t=>t.font!=null),"Every legacy Text has an actual Font source.");
         var original=GameSettingsService.Current.Copy();float originalVolume=AudioListener.volume;
+        view.SelectTab(1);
         var masterSlider=view.rows.First(r=>r.settingId=="master").slider;masterSlider.value=19;
         Check(view.Draft.master==19&&view.HasUnsavedChanges,"The authored volume slider still changes the settings draft through its event.");view.Revert();
+        view.SelectTab(0);
         var syncToggle=view.rows.First(r=>r.settingId=="vsync").toggle;syncToggle.isOn=!original.vsync;
         Check(view.Draft.vsync!=original.vsync,"The authored toggle still changes the settings draft through its event.");view.Revert();
         view.Change("master",17f);
@@ -127,9 +129,14 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
         yield return null;
         view.modalConfirm.onClick.Invoke();Check(view.Draft.kb_forward=="<Keyboard>/s"&&view.Draft.kb_back=="<Keyboard>/f","Confirm swaps both actions without duplicate bindings.");
         view.Revert();
-        view.StartCapture("kb_forward");view.CaptureBinding("<Keyboard>/v");Check(view.IsCapturing,"Fixed weapon-mode key cannot silently conflict with a rebind.");
+        view.StartCapture("kb_forward");view.CaptureBinding("<Keyboard>/escape");Check(view.IsCapturing,"System Escape key cannot be bound.");
         yield return null;
         view.RequestClose();Check(!view.IsCapturing,"Back cancels key capture before closing the settings.");
+        view.StartCapture("kb_fireMode");view.CaptureBinding("<Keyboard>/b");Check(view.Draft.kb_fireMode=="<Keyboard>/b","Fire mode key is dynamically bindable.");view.Revert();
+        view.StartCapture("kb_primaryWeapon");view.CaptureBinding("<Keyboard>/4");Check(view.Draft.kb_primaryWeapon=="<Keyboard>/4","Primary weapon slot is dynamically bindable.");view.Revert();
+        view.StartCapture("kb_secondaryWeapon");view.CaptureBinding("<Keyboard>/5");Check(view.Draft.kb_secondaryWeapon=="<Keyboard>/5","Secondary weapon slot is dynamically bindable.");view.Revert();
+        view.StartCapture("kb_quickSwitch");view.CaptureBinding("<Mouse>/forwardButton");Check(view.Draft.kb_quickSwitch=="<Mouse>/forwardButton","Quick weapon switch is dynamically bindable.");view.Revert();
+        view.StartCapture("kb_scoreboard");view.CaptureBinding("<Keyboard>/capsLock");Check(view.Draft.kb_scoreboard=="<Keyboard>/capsLock","Scoreboard key is dynamically bindable.");view.Revert();
         view.RequestReset();Check(view.modal.activeSelf,"Restore defaults requires confirmation.");yield return null;view.modalConfirm.onClick.Invoke();Check(view.HasUnsavedChanges&&GameSettingsService.Current.master==42,"Restore defaults remains a draft until Apply.");view.Revert();
         yield return null;
         _closeRequested = false;
@@ -171,7 +178,14 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
         KeyState(Key.E);configured.Tick(true);KeyState();configured.Tick(true);Check(configured.LeanDirection==1,"Pressing lean-right switches toggle lean directly.");
         KeyState(Key.E);configured.Tick(true);KeyState();configured.Tick(true);Check(configured.LeanDirection==0,"A second lean-right press clears toggle lean.");
         configured.Tick(false);Check(!configured.Aim&&!configured.Sprint&&!configured.Crouch&&configured.LeanDirection==0,"Losing player control clears all toggle latches.");
-        sample.aimMode=0;sample.leanMode=0;Check(GameSettingsService.Save(sample,out _),"Hold-mode change applies to live input.");
+        sample.aimMode=0;sample.leanMode=0;sample.scoreboardMode=1;Check(GameSettingsService.Save(sample,out _),"Hold-mode and scoreboard toggle-mode changes apply to live input.");
+        KeyState(Key.Tab);configured.Tick(true);Check(configured.Scoreboard,"Toggle scoreboard activates on key-down.");
+        KeyState();configured.Tick(true);Check(configured.Scoreboard,"Toggle scoreboard stays open after key release.");
+        KeyState(Key.Tab);configured.Tick(true);Check(!configured.Scoreboard,"Second press closes toggle scoreboard.");
+        KeyState();configured.Tick(true);
+        KeyState(Key.V);Check(configured.FireModePressed,"Configured fire-mode binding fires on press.");KeyState();
+        KeyState(Key.Digit1);Check(configured.PrimaryWeaponPressed,"Configured primary weapon binding fires on press.");KeyState();
+        KeyState(Key.Digit2);Check(configured.SecondaryWeaponPressed,"Configured secondary weapon binding fires on press.");KeyState();
         KeyState(Key.T);configured.Tick(true);Check(configured.Aim,"Hold aim activates while pressed.");KeyState();configured.Tick(true);Check(!configured.Aim,"Hold aim ends on release.");
         KeyState(Key.Q);configured.Tick(true);Check(configured.LeanDirection==-1,"Hold lean-left activates while pressed.");KeyState();configured.Tick(true);Check(configured.LeanDirection==0,"Hold lean ends on release.");
         var capsuleRoot=new GameObject("ValidationCapsule",typeof(CharacterController));var capsule=capsuleRoot.GetComponent<CharacterController>();capsule.height=2;capsule.center=new Vector3(0,1,0);capsule.radius=.3f;
@@ -181,7 +195,7 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
         view.gameObject.SetActive(false);view.gameObject.SetActive(true);
         Check(view.Draft.Differences(GameSettingsService.Current)==0,"Reopening settings loads the latest saved configuration.");
         Directory.CreateDirectory("tmp/SettingsLegacy20261118");
-        for(int tab=0;tab<5;tab++)
+        for(int tab=0;tab<SettingsSchema.Titles.Length;tab++)
         {
             view.SelectTab(tab);yield return null;Canvas.ForceUpdateCanvases();
             Check(view.tabPages.Count(p=>p.activeSelf)==1,"Only the selected page is active: "+SettingsSchema.English[tab]);
@@ -193,6 +207,20 @@ public sealed class SettingsRuntimeValidationProbe : MonoBehaviour
             File.AppendAllText("tmp/SettingsLegacy20261118/runtime-typography.txt",page+": "+view.titleText.text+"; visible characters="+view.titleText.cachedTextGenerator.characterCountVisible+"\n");
             yield return null;
         }
+        view.SelectTab(SettingsSchema.PRIVACY_TAB_INDEX);yield return null;
+        Check(view.PrivacyView!=null&&view.PrivacyView.DisplayedUidText.Contains("****"),"Privacy account card masks UID by default.");
+        view.PrivacyView.ToggleUidMaskButton.onClick.Invoke();
+        Check(!view.PrivacyView.DisplayedUidText.Contains("****"),"UID mask toggle reveals full UID.");
+        view.PrivacyView.ToggleUidMaskButton.onClick.Invoke();
+        view.PrivacyView.SwitchAccountButton.onClick.Invoke();
+        Check(view.modal.activeSelf&&view.modalTitle.text.Contains("切换"),"Switch Account opens confirmation modal.");
+        view.CancelModal();
+        view.PrivacyView.QuitGameButton.onClick.Invoke();
+        Check(view.modal.activeSelf&&view.modalTitle.text.Contains("退出"),"Quit Game opens confirmation modal.");
+        view.CancelModal();
+        view.Change("priv_anonSelf",true);view.Change("priv_publicLoadout",false);view.Apply();
+        Check(GameSettingsService.Current.priv_anonSelf&&!GameSettingsService.Current.priv_publicLoadout,"Privacy preferences persist on Apply.");
+        view.Change("priv_anonSelf",false);view.Change("priv_publicLoadout",true);view.Apply();
         view.SelectTab(3);yield return null;
         var keys=view.scrollViews[3];Check(keys.content.rect.height>keys.viewport.rect.height,"The full list of key bindings is scrollable.");keys.verticalNormalizedPosition=0;yield return null;
         var leanLeftRow=view.rows.First(r=>r.settingId=="kb_leanLeft");var leanRightRow=view.rows.First(r=>r.settingId=="kb_leanRight");

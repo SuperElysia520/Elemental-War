@@ -130,7 +130,8 @@ public sealed class PvpWeaponCueAndCasingPlayer
             float basePitch = definition.firePitch + Random.Range(-definition.firePitchRandomness, definition.firePitchRandomness);
             _shotAudio.pitch = Mathf.Max(0.1f, suppressed ? basePitch * 1.18f : basePitch);
             _shotAudio.maxDistance = definition.audioMaxDistance * WeaponLoadoutRules.EffectiveAudioDistanceMultiplier(muzzleId);
-            _shotAudio.PlayOneShot(definition.fireClip, suppressed ? definition.fireVolume * 0.62f : definition.fireVolume);
+            float combatScale = FPS.Settings.GameSettingsService.CombatSfxScale;
+            _shotAudio.PlayOneShot(definition.fireClip, (suppressed ? definition.fireVolume * 0.62f : definition.fireVolume) * combatScale);
         }
         PlayMechanicalClip(model, model.fireAnimation, 0f);
         if (definition.fireCues != null && definition.fireCues.Length > 0)
@@ -149,7 +150,7 @@ public sealed class PvpWeaponCueAndCasingPlayer
         AudioClip clip = definition.equipCues[0].clip;
         if (clip == null) return;
         _actionAudio.pitch = 1.35f;
-        _actionAudio.PlayOneShot(clip, 0.45f);
+        _actionAudio.PlayOneShot(clip, 0.45f * FPS.Settings.GameSettingsService.CombatSfxScale);
     }
 
     /// <summary>启动换弹机械骨骼动画、主音效与快进对齐的分段卡点音效，由 PvpWeaponRig.BeginReload 调用。</summary>
@@ -165,7 +166,7 @@ public sealed class PvpWeaponCueAndCasingPlayer
         }
         _actionAudio.pitch = definition.reloadPitch;
         AudioClip mainClip = empty ? definition.emptyReloadClip : definition.reloadClip;
-        if (mainClip != null) _actionAudio.PlayOneShot(mainClip);
+        if (mainClip != null) _actionAudio.PlayOneShot(mainClip, FPS.Settings.GameSettingsService.CombatSfxScale);
         StartCues(empty ? definition.emptyReloadCues : definition.reloadCues);
         _cueTime = reloadTime;
         while (_activeCues != null && _nextCue < _activeCues.Length && _activeCues[_nextCue].time < _cueTime)
@@ -192,7 +193,8 @@ public sealed class PvpWeaponCueAndCasingPlayer
             while (_nextCue < _activeCues.Length && _activeCues[_nextCue].time <= _cueTime)
             {
                 PvpAudioCue cue = _activeCues[_nextCue++];
-                if (cue.clip != null && _actionAudio != null) _actionAudio.PlayOneShot(cue.clip);
+                if (cue.clip != null && _actionAudio != null)
+                    _actionAudio.PlayOneShot(cue.clip, FPS.Settings.GameSettingsService.CombatSfxScale);
             }
         }
         _casingPool.TickExpiry(currentTime);

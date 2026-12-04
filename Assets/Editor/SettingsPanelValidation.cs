@@ -25,8 +25,11 @@ public static partial class SettingsPanelBuilder
             var view=go.GetComponent<SettingsPanelView>();
             int expectedRows=SettingsSchema.Rows.Length;
             int expectedKeys=SettingsSchema.Rows.Count(r=>r.kind==SettingKind.Key);
+            int expectedTabs=SettingsSchema.Titles.Length;
             Check(report,view!=null&&view.rows.Length==expectedRows,"All "+expectedRows+" settings rows are authored in the prefab.");
-            Check(report,view.tabPages.Length==5,"Five complete settings pages.");
+            Check(report,view.tabPages.Length==expectedTabs&&view.tabButtons.Length==expectedTabs,expectedTabs+" complete settings pages.");
+            Check(report,view.quickButtons.Length==0&&go.transform.Find("Stage/Navigation/QuickCaption")==null,"Bottom-left quick presets are removed.");
+            Check(report,view.PrivacyView!=null&&view.PrivacyView.SwitchAccountButton!=null&&view.PrivacyView.QuitGameButton!=null,"Privacy & Account view and session buttons are connected.");
             Check(report,go.GetComponentsInChildren<TMP_Text>(true).Length==0 && go.GetComponentsInChildren<TMP_Dropdown>(true).Length==0,"No TMP text or TMP dropdown components remain in settings.");
             Check(report,view.rows.Where(r=>SettingsSchema.Find(r.settingId).kind==SettingKind.Select).All(r=>r.dropdown!=null&&r.dropdown.captionText!=null&&r.dropdown.itemText!=null&&r.dropdown.template!=null),"Both legacy dropdowns retain their template and text references.");
             Check(report,view.tabLabels.All(t=>t!=null)&&view.rows.SelectMany(r=>r.choiceLabels).All(t=>t!=null),"Legacy tab and choice labels are connected.");
@@ -218,10 +221,17 @@ public static partial class SettingsPanelBuilder
             root.GetComponent<UnityEngine.UI.CanvasScaler>().enabled=false;
             var view=root.GetComponent<SettingsPanelView>();view.InitializeEditorPreview();
             Directory.CreateDirectory(Output);
-            for(int tab=0;tab<5;tab++)
+            for(int tab=0;tab<SettingsSchema.Titles.Length;tab++)
             {
                 view.SelectTab(tab);view.Refresh();
-                CaptureCamera(camera,1920,1080,Output+"/"+SettingsSchema.English[tab].ToLowerInvariant().Replace(" ","-")+".png");
+                string slug=SettingsSchema.English[tab].ToLowerInvariant().Replace(" ","-");
+                CaptureCamera(camera,1920,1080,Output+"/"+slug+".png");
+                if(tab==2||tab==3||tab==5)
+                {
+                    view.scrollViews[tab].verticalNormalizedPosition=0f;
+                    Canvas.ForceUpdateCanvases();
+                    CaptureCamera(camera,1920,1080,Output+"/"+slug+"-bottom.png");
+                }
             }
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }

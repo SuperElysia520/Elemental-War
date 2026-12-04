@@ -49,6 +49,43 @@ internal sealed class PvpTracerLinePool
     }
 }
 
+/// <summary>本地开火预测与曳光弹生成上下文参数包。</summary>
+internal readonly struct PvpLocalShotContext
+{
+    public Transform OwnerRoot { get; }
+    public PvpPlayerCombat Attacker { get; }
+    public PvpWeaponDefinition Definition { get; }
+    public byte MuzzleId { get; }
+    public bool CanFight { get; }
+
+    public PvpLocalShotContext(Transform ownerRoot, PvpPlayerCombat attacker, PvpWeaponDefinition definition, ushort muzzleAndFight)
+    {
+        OwnerRoot = ownerRoot;
+        Attacker = attacker;
+        Definition = definition;
+        MuzzleId = (byte)(muzzleAndFight & 0xFF);
+        CanFight = (muzzleAndFight & 0x100) != 0;
+    }
+
+    public static ushort PackFlags(byte muzzleId, bool canFight) =>
+        (ushort)(muzzleId | (canFight ? 0x100 : 0));
+}
+
+/// <summary>本地开火眼点、枪口点与采样方向向量组。</summary>
+internal readonly struct PvpLocalShotVectors
+{
+    public Vector3 EyePosition { get; }
+    public Vector3 MuzzlePosition { get; }
+    public Vector3 SampledDirection { get; }
+
+    public PvpLocalShotVectors(Vector3 eyePosition, Vector3 muzzlePosition, Vector3 sampledDirection)
+    {
+        EyePosition = eyePosition;
+        MuzzlePosition = muzzlePosition;
+        SampledDirection = sampledDirection;
+    }
+}
+
 /// <summary>客户端曳光弹视觉飞行帧状态。</summary>
 internal struct PvpVisualFlight
 {
@@ -80,40 +117,39 @@ internal sealed class PvpTracerAndPredictionView
         _visuals.Clear();
     }
 
-    public void Dispose()
+    public void Dispose() { ReleaseActiveTracers(); _pool.DestroyAll(); }
+
+    public void SpawnLocalShotAndPredict(in PvpLocalShotContext ctx, PvpServerBallisticSimulator sim, in PvpResolvedShotRay shotRay, in PvpLocalShotVectors vectors)
     {
-        ReleaseActiveTracers();
-        _pool.DestroyAll();
+        Vector3 eyePos = vectors.EyePosition, muzzlePos = vectors.MuzzlePosition;
+        Vector3 normDir = vectors.SampledDirection.sqrMagnitude > 0.0001f ? vectors.SampledDirection.normalized : ctx.OwnerRoot.forward;
+        if (!shotRay.IsPointBlankEyeOrigin && TryPredictBarrelBlock(in ctx, sim, eyePos, muzzlePos, normDir)) return;
+        if (sim.TryResolvePointBlankOverlap(ctx.OwnerRoot, shotRay.Origin, ctx.Definition.hitRadius, out PvpPlayerCombat overlapVictim, out bool overlapHead))
+        {
+            TriggerPredictedImpact(ctx.Attacker, ctx.CanFight, ctx.Definition, overlapVictim, overlapHead, shotRay.Origin, -normDir, normDir, 0f);
+            return;
+        }
+        if (TraceImmediateBallisticHit(ctx.OwnerRoot, sim, shotRay.Origin, normDir, ctx.Definition, ctx.MuzzleId, 0.14f, out RaycastHit hit, out PvpPlayerCombat victim, out bool head, out float hitDist, out float hitTime))
+        {
+            TriggerPredictedImpact(ctx.Attacker, ctx.CanFight, ctx.Definition, victim, head, hit.point, hit.normal, normDir, hitDist);
+            if (shotRay.IsPointBlankEyeOrigin && hitDist < PvpCloseQuartersBallisticLogic.POINT_BLANK_TRACER_HIDE_DIST) return;
+            float speed = WeaponLoadoutRules.EffectiveMuzzleVelocity(ctx.Definition, ctx.MuzzleId);
+            float initialAge = Mathf.Clamp(8f / Mathf.Max(1f, speed), 0.010f, 0.032f);
+            Vector3 tracerStart = shotRay.IsPointBlankEyeOrigin ? muzzlePos : shotRay.Origin;
+            Vector3 initialTip = hitTime <= initialAge ? hit.point : PvpServerBallisticSimulator.EvaluatePosition(tracerStart, normDir, ctx.Definition, ctx.MuzzleId, initialAge);
+            SpawnTracerClamped(ctx.Definition, ctx.MuzzleId, tracerStart, normDir, initialTip, hitTime <= initialAge, false, initialAge);
+            return;
+        }
+        SpawnStandardTracer(ctx.OwnerRoot, ctx.Attacker, ctx.CanFight, sim, ctx.Definition, ctx.MuzzleId, muzzlePos, normDir, true);
     }
 
-    public void SpawnLocalShotAndPredict(
-        Transform ownerRoot, PvpPlayerCombat attacker, bool canFight, PvpServerBallisticSimulator sim,
-        PvpWeaponDefinition definition, byte muzzleId, Vector3 eyePos, Vector3 muzzlePos, Vector3 direction)
+    private bool TryPredictBarrelBlock(in PvpLocalShotContext ctx, PvpServerBallisticSimulator sim, Vector3 eyePos, Vector3 muzzlePos, Vector3 normDir)
     {
-        Vector3 normDir = direction.sqrMagnitude > 0.0001f ? direction.normalized : ownerRoot.forward;
-        if ((muzzlePos - eyePos).sqrMagnitude > 0.0001f &&
-            sim.CastCombatSegment(ownerRoot, eyePos, muzzlePos, definition.hitRadius, out RaycastHit barrelHit, out PvpPlayerCombat barrelVictim, out bool barrelHead))
-        {
-            TriggerPredictedImpact(attacker, canFight, definition, barrelVictim, barrelHead, barrelHit.point, barrelHit.normal, normDir, 0f);
-            SpawnTracerClamped(definition, muzzleId, eyePos, normDir, barrelHit.point, true, false, 0.012f);
-            return;
-        }
-        if (sim.TryResolvePointBlankOverlap(ownerRoot, muzzlePos, definition.hitRadius, out PvpPlayerCombat overlapVictim, out bool overlapHead))
-        {
-            TriggerPredictedImpact(attacker, canFight, definition, overlapVictim, overlapHead, muzzlePos, -normDir, normDir, 0f);
-            return;
-        }
-        float speed = WeaponLoadoutRules.EffectiveMuzzleVelocity(definition, muzzleId);
-        if (TraceImmediateBallisticHit(ownerRoot, sim, muzzlePos, normDir, definition, muzzleId, 0.14f, out RaycastHit instantHit, out PvpPlayerCombat victim, out bool head, out float hitDist, out float hitTime))
-        {
-            TriggerPredictedImpact(attacker, canFight, definition, victim, head, instantHit.point, instantHit.normal, normDir, hitDist);
-            float initialAge = Mathf.Clamp(8f / Mathf.Max(1f, speed), 0.010f, 0.032f);
-            bool reachedFirstFrame = hitTime <= initialAge;
-            Vector3 initialTip = reachedFirstFrame ? instantHit.point : PvpServerBallisticSimulator.EvaluatePosition(muzzlePos, normDir, definition, muzzleId, initialAge);
-            SpawnTracerClamped(definition, muzzleId, muzzlePos, normDir, initialTip, reachedFirstFrame, false, initialAge);
-            return;
-        }
-        SpawnStandardTracer(ownerRoot, attacker, canFight, sim, definition, muzzleId, muzzlePos, normDir, true);
+        if ((muzzlePos - eyePos).sqrMagnitude <= 0.0001f) return false;
+        if (!sim.CastCombatSegment(ctx.OwnerRoot, eyePos, muzzlePos, ctx.Definition.hitRadius, out RaycastHit hit, out PvpPlayerCombat victim, out bool head)) return false;
+        TriggerPredictedImpact(ctx.Attacker, ctx.CanFight, ctx.Definition, victim, head, hit.point, hit.normal, normDir, 0f);
+        SpawnTracerClamped(ctx.Definition, ctx.MuzzleId, eyePos, normDir, hit.point, true, false, 0.012f);
+        return true;
     }
 
     public void SpawnRemoteShotTracer(Transform ownerRoot, PvpWeaponRig rig, PvpServerBallisticSimulator sim, PvpWeaponDefinition definition, byte muzzleId, Vector3 serverOrigin, Vector3 serverDir)
@@ -145,21 +181,11 @@ internal sealed class PvpTracerAndPredictionView
                 if (Vector3.Dot(point - visual.Origin, point - prior) < 0f) prior = visual.Tip;
                 visual.Line.SetPosition(0, prior); visual.Line.SetPosition(1, point);
                 visual.Tip = point; visual.TerminalHit = true;
-                if (visual.PredictImpact)
-                {
-                    TriggerPredictedImpact(attacker, canFight, visual.Definition, victim, head, hit.point, hit.normal, visual.Direction, Vector3.Distance(visual.Origin, hit.point));
-                    visual.PredictImpact = false;
-                }
-                _visuals[i] = visual;
-                continue;
+                if (visual.PredictImpact) { TriggerPredictedImpact(attacker, canFight, visual.Definition, victim, head, hit.point, hit.normal, visual.Direction, Vector3.Distance(visual.Origin, hit.point)); visual.PredictImpact = false; }
+                _visuals[i] = visual; continue;
             }
-            if (visual.Age >= visual.Definition.projectileLifetime || Vector3.Distance(visual.Origin, point) >= visual.Definition.range)
-            {
-                _pool.Release(visual.Line); _visuals.RemoveAt(i); continue;
-            }
-            visual.Tip = point;
-            visual.Line.SetPosition(0, prior); visual.Line.SetPosition(1, point);
-            _visuals[i] = visual;
+            if (visual.Age >= visual.Definition.projectileLifetime || Vector3.Distance(visual.Origin, point) >= visual.Definition.range) { _pool.Release(visual.Line); _visuals.RemoveAt(i); continue; }
+            visual.Tip = point; visual.Line.SetPosition(0, prior); visual.Line.SetPosition(1, point); _visuals[i] = visual;
         }
     }
 

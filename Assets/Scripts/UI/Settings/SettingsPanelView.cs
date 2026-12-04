@@ -8,449 +8,208 @@ using UnityEngine.InputSystem;
 
 namespace FPS.Settings
 {
-    internal sealed class SettingsPanelSubNodeCache
-    {
-        private readonly Transform[] _tabActiveEdges;
-        private readonly UnityEngine.UI.Graphic[] _tabIcons;
-        private readonly UnityEngine.UI.Text[] _quickLabels;
-        private readonly string _preloadedHeadingChars;
-
-        public SettingsPanelSubNodeCache(UnityEngine.UI.Button[] tabButtons, UnityEngine.UI.Button[] quickButtons)
-        {
-            _tabActiveEdges = new Transform[tabButtons.Length];
-            _tabIcons = new UnityEngine.UI.Graphic[tabButtons.Length];
-            for (int i = 0; i < tabButtons.Length; i++)
-            {
-                if (tabButtons[i] == null) continue;
-                _tabActiveEdges[i] = tabButtons[i].transform.Find("ActiveEdge");
-                Transform iconNode = tabButtons[i].transform.Find("Icon");
-                if (iconNode != null) iconNode.TryGetComponent(out _tabIcons[i]);
-            }
-
-            _quickLabels = new UnityEngine.UI.Text[quickButtons.Length];
-            for (int i = 0; i < quickButtons.Length; i++)
-            {
-                if (quickButtons[i] != null)
-                    _quickLabels[i] = quickButtons[i].GetComponentInChildren<UnityEngine.UI.Text>(true);
-            }
-            _preloadedHeadingChars = string.Concat(SettingsSchema.Titles) + "设置";
-        }
-
-        public void ApplyTabVisuals(int selectedIndex, SettingsPanelView view, Color highlightColor, Color dimColor)
-        {
-            for (int i = 0; i < view.tabPages.Length; i++)
-            {
-                bool on = i == selectedIndex;
-                view.tabPages[i].SetActive(on);
-                view.tabHighlights[i].color = on ? highlightColor : SettingsPalette.Tab;
-                if (i < _tabActiveEdges.Length && _tabActiveEdges[i] != null) _tabActiveEdges[i].gameObject.SetActive(false);
-                if (i < _tabIcons.Length && _tabIcons[i] != null) _tabIcons[i].color = on ? SettingsPalette.Navy : Color.white;
-                view.tabLabels[i].color = on ? SettingsPalette.Navy : dimColor;
-                view.tabEnglish[i].color = SettingsPalette.Secondary;
-            }
-            if (view.titleText.font != null)
-                view.titleText.font.RequestCharactersInTexture(_preloadedHeadingChars, view.titleText.fontSize, view.titleText.fontStyle);
-        }
-
-        public void ApplyQuickQualityVisuals(int qualityIndex, SettingsShape[] highlights, Color highlightColor)
-        {
-            for (int i = 0; i < highlights.Length; i++)
-            {
-                bool selected = i == qualityIndex;
-                highlights[i].color = selected ? highlightColor : SettingsPalette.Control;
-                if (i < _quickLabels.Length && _quickLabels[i] != null)
-                    _quickLabels[i].color = selected ? SettingsPalette.Navy : SettingsPalette.White;
-            }
-        }
-    }
-
-    /// <summary>设置面板主视图：隔离编辑草稿直至应用保存，并处理改键捕获与显示模式倒计时回退。</summary>
+    /// <summary>设置面板主视图：驱动六个分类页签、草稿预览刷新，并将弹窗/改键委托给交互控制器。</summary>
     [DefaultExecutionOrder(-30)]
     public sealed class SettingsPanelView : LobbyPageView
     {
-        private enum ModalOperation { None, CommitDisplay, ResetDefaults, DiscardAndClose, SwapBinding }
-
-        private static readonly Color Cyan = SettingsPalette.Gold;
-        private static readonly Color Dim = SettingsPalette.White;
+        private const int CROSSHAIR_TAB_INDEX = 4;
+        private const float TOAST_DURATION_SECONDS = 3f;
 
         public GameObject[] tabPages = new GameObject[0];
         public UnityEngine.UI.Button[] tabButtons = new UnityEngine.UI.Button[0], quickButtons = new UnityEngine.UI.Button[0];
         public SettingsShape[] tabHighlights = new SettingsShape[0], quickHighlights = new SettingsShape[0];
         public UnityEngine.UI.Text[] tabLabels = new UnityEngine.UI.Text[0], tabEnglish = new UnityEngine.UI.Text[0];
         public UnityEngine.UI.ScrollRect[] scrollViews = new UnityEngine.UI.ScrollRect[0];
-        public UnityEngine.UI.Text headerPlayerName;
-        public UnityEngine.UI.Text titleText, titleEnglish, titleNumber, watermarkText, watermarkNumber, profileText;
+        public UnityEngine.UI.Text headerPlayerName, titleText, titleEnglish, titleNumber, watermarkText, watermarkNumber, profileText;
         public UnityEngine.UI.Text saveStatus, saveTime, feedbackText, previewDescription, previewMode;
-        public UnityEngine.UI.Button applyButton, cancelButton, resetButton, backButton;
+        public UnityEngine.UI.Button applyButton, cancelButton, resetButton, backButton, modalConfirm, modalCancel;
         public SettingsCrosshairGraphic preview, zoomPreview;
         public GameObject feedback, captureBlocker, modal;
         public UnityEngine.UI.Text modalTitle, modalBody, modalConfirmLabel;
-        public UnityEngine.UI.Button modalConfirm, modalCancel;
         public SettingsRowView[] rows = new SettingsRowView[0];
+        [SerializeField] private SettingsPrivacyAccountView _privacyView;
 
-        public event Action CloseRequested;
+        public event Action CloseRequested, SwitchAccountRequested, QuitGameRequested, OpenBlockedListRequested;
+        public SettingsPrivacyAccountView PrivacyView => _privacyView;
         public GameSettingsData Draft { get; private set; }
         public int SelectedTab { get; private set; }
-        public bool HasUnsavedChanges => Draft != null && Draft.Differences(_saved) > 0;
-        public bool IsCapturing => _captureId != null;
-        public int InputConsumedFrame { get; private set; } = -1;
+        public bool HasUnsavedChanges => Draft != null && _saved != null && Draft.Differences(_saved) > 0;
+        public bool IsCapturing => _interaction != null && _interaction.IsCapturing;
+        public int InputConsumedFrame => _interaction != null ? _interaction.InputConsumedFrame : -1;
 
         private readonly StringBuilder _textBuilder = new StringBuilder(96);
+        private SettingsModalAndCaptureController _interaction;
         private SettingsPanelSubNodeCache _subNodes;
-        private UnityAction[] _tabListeners, _quickListeners;
+        private UnityAction[] _tabListeners;
         private GameSettingsData _saved;
-        private string _captureId, _swapPreviousPath, _swapNewPath;
-        private SettingDefinition _swapConflictDef, _swapTargetDef;
-        private ModalOperation _modalOperation;
-        private int _captureFrame, _modalOpenedFrame = -1, _lastCountdownSeconds = -1;
-        private float _feedbackUntil, _displayDeadline;
-        private bool _displayPreview, _listenersRegistered;
+        private float _feedbackUntil;
+        private bool _areListenersRegistered;
 
         protected override void Awake()
         {
             base.Awake();
-            if (rows.Length == 0) rows = GetComponentsInChildren<SettingsRowView>(true);
+            EnsureInitialized();
             for (int i = 0; i < rows.Length; i++) rows[i].Bind(this);
-            _subNodes = new SettingsPanelSubNodeCache(tabButtons, quickButtons);
-
             _tabListeners = new UnityAction[tabButtons.Length];
             for (int i = 0; i < tabButtons.Length; i++) { int tab = i; _tabListeners[i] = () => SelectTab(tab); }
-            _quickListeners = new UnityAction[quickButtons.Length];
-            for (int i = 0; i < quickButtons.Length; i++) { int quality = i; _quickListeners[i] = () => Change("quality", quality); }
+        }
+
+        private void EnsureInitialized()
+        {
+            if (rows.Length == 0) rows = GetComponentsInChildren<SettingsRowView>(true);
+            if (_privacyView == null) _privacyView = GetComponentInChildren<SettingsPrivacyAccountView>(true);
+            if (_interaction == null) _interaction = new SettingsModalAndCaptureController(this, _textBuilder);
+            if (_subNodes == null) _subNodes = new SettingsPanelSubNodeCache(tabButtons);
         }
 
         private void OnEnable()
         {
-            RegisterListeners();
+            EnsureInitialized();
+            SetListenersRegistered(true);
             _saved = GameSettingsService.Current.Copy();
             Draft = _saved.Copy();
             if (rows == null || rows.Length == 0) return;
-            _captureId = null; _displayPreview = false; _modalOperation = ModalOperation.None; _lastCountdownSeconds = -1;
+            _interaction.ResetState(_saved, false);
             modal.SetActive(false); captureBlocker.SetActive(false); feedback.SetActive(false);
-            SelectTab(0);
-            Refresh();
+            SelectTab(0); Refresh();
         }
 
-        private void OnDisable()
+        private void OnDisable() { SetListenersRegistered(false); _interaction?.ResetState(_saved, true); }
+
+        private void SetListenersRegistered(bool on)
         {
-            UnregisterListeners();
-            if (_displayPreview && _saved != null) GameSettingsService.ApplyDisplay(_saved);
-            _displayPreview = false; _captureId = null; _modalOperation = ModalOperation.None;
+            if (_areListenersRegistered == on) return;
+            _areListenersRegistered = on;
+            SettingsPanelSubNodeCache.SetTabListeners(tabButtons, _tabListeners, on);
+            SettingsPanelSubNodeCache.BindButton(applyButton, Apply, on);
+            SettingsPanelSubNodeCache.BindButton(cancelButton, Revert, on);
+            SettingsPanelSubNodeCache.BindButton(resetButton, RequestReset, on);
+            SettingsPanelSubNodeCache.BindButton(backButton, RequestClose, on);
+            SettingsPanelSubNodeCache.BindButton(modalConfirm, HandleModalConfirm, on);
+            SettingsPanelSubNodeCache.BindButton(modalCancel, CancelModal, on);
+            BindPrivacyEvents(on);
         }
 
-        private void RegisterListeners()
+        private void BindPrivacyEvents(bool on)
         {
-            if (_listenersRegistered) return;
-            _listenersRegistered = true;
-            if (_tabListeners != null)
-                for (int i = 0; i < tabButtons.Length && i < _tabListeners.Length; i++) if (tabButtons[i] != null) tabButtons[i].onClick.AddListener(_tabListeners[i]);
-            if (_quickListeners != null)
-                for (int i = 0; i < quickButtons.Length && i < _quickListeners.Length; i++) if (quickButtons[i] != null) quickButtons[i].onClick.AddListener(_quickListeners[i]);
-            if (applyButton != null) applyButton.onClick.AddListener(Apply);
-            if (cancelButton != null) cancelButton.onClick.AddListener(Revert);
-            if (resetButton != null) resetButton.onClick.AddListener(RequestReset);
-            if (backButton != null) backButton.onClick.AddListener(RequestClose);
-            if (modalConfirm != null) modalConfirm.onClick.AddListener(Confirm);
-            if (modalCancel != null) modalCancel.onClick.AddListener(CancelModal);
+            if (_privacyView == null) return;
+            if (on) { _privacyView.SwitchAccountClicked += RequestSwitchAccount; _privacyView.QuitGameClicked += RequestQuitGame; _privacyView.OpenBlockedClicked += HandleOpenBlocked; _privacyView.ClearCacheClicked += HandleClearCache; _privacyView.ToastRequested += ShowToast; return; }
+            _privacyView.SwitchAccountClicked -= RequestSwitchAccount; _privacyView.QuitGameClicked -= RequestQuitGame; _privacyView.OpenBlockedClicked -= HandleOpenBlocked; _privacyView.ClearCacheClicked -= HandleClearCache; _privacyView.ToastRequested -= ShowToast;
         }
 
-        private void UnregisterListeners()
-        {
-            if (!_listenersRegistered) return;
-            _listenersRegistered = false;
-            if (_tabListeners != null)
-                for (int i = 0; i < tabButtons.Length && i < _tabListeners.Length; i++) if (tabButtons[i] != null) tabButtons[i].onClick.RemoveListener(_tabListeners[i]);
-            if (_quickListeners != null)
-                for (int i = 0; i < quickButtons.Length && i < _quickListeners.Length; i++) if (quickButtons[i] != null) quickButtons[i].onClick.RemoveListener(_quickListeners[i]);
-            if (applyButton != null) applyButton.onClick.RemoveListener(Apply);
-            if (cancelButton != null) cancelButton.onClick.RemoveListener(Revert);
-            if (resetButton != null) resetButton.onClick.RemoveListener(RequestReset);
-            if (backButton != null) backButton.onClick.RemoveListener(RequestClose);
-            if (modalConfirm != null) modalConfirm.onClick.RemoveListener(Confirm);
-            if (modalCancel != null) modalCancel.onClick.RemoveListener(CancelModal);
-        }
-
-        /// <summary>同步大厅顶栏玩家昵称，由大厅控制器在渲染页面时调用。</summary>
+        /// <summary>同步大厅玩家资料与隐私页当前账号卡片，由大厅控制器在展示设置页时调用。</summary>
         public override void Render(PlayerProfileData profile, PlayerAvatarCatalog catalog, string message, bool busy)
         {
             base.Render(profile, catalog, string.Empty, busy);
             if (headerPlayerName != null) headerPlayerName.text = profile != null ? profile.DisplayName : "PLAYER";
+            _privacyView?.RenderAccount(profile, catalog);
         }
 
         private void Update()
         {
             if (feedback.activeSelf && Time.unscaledTime > _feedbackUntil) feedback.SetActive(false);
-            TickDisplayCountdown();
+            _interaction.TickDisplayCountdown(_saved);
             Keyboard keyboard = Keyboard.current;
-            if (_captureId != null) { TickBindingCapture(keyboard); return; }
+            if (IsCapturing) { _interaction.TickCapture(keyboard); return; }
             if (TryConsumeEscapeShortcut(keyboard) || modal.activeSelf) return;
             TickTabAndSaveShortcuts(keyboard);
-        }
-
-        private void TickDisplayCountdown()
-        {
-            if (!_displayPreview) return;
-            int seconds = Mathf.Max(0, Mathf.CeilToInt(_displayDeadline - Time.unscaledTime));
-            if (seconds != _lastCountdownSeconds)
-            {
-                _lastCountdownSeconds = seconds;
-                modalBody.text = _textBuilder.Clear().Append("请确认画面显示正常。").Append(seconds).Append(" 秒后将自动恢复之前的显示设置。").ToString();
-            }
-            if (seconds == 0) CancelModal();
-        }
-
-        private void TickBindingCapture(Keyboard keyboard)
-        {
-            if (Time.frameCount <= _captureFrame) return;
-            if (keyboard != null)
-            {
-                if (keyboard.escapeKey.wasPressedThisFrame) { EndCapture(); InputConsumedFrame = Time.frameCount; return; }
-                foreach (var key in keyboard.allKeys)
-                    if (key != null && key.wasPressedThisFrame) { CaptureBinding("<Keyboard>/" + key.name); return; }
-            }
-            Mouse mouse = Mouse.current;
-            if (mouse == null) return;
-            if (mouse.leftButton.wasPressedThisFrame) CaptureBinding("<Mouse>/leftButton");
-            else if (mouse.rightButton.wasPressedThisFrame) CaptureBinding("<Mouse>/rightButton");
-            else if (mouse.middleButton.wasPressedThisFrame) CaptureBinding("<Mouse>/middleButton");
-            else if (mouse.forwardButton.wasPressedThisFrame) CaptureBinding("<Mouse>/forwardButton");
-            else if (mouse.backButton.wasPressedThisFrame) CaptureBinding("<Mouse>/backButton");
         }
 
         private bool TryConsumeEscapeShortcut(Keyboard keyboard)
         {
             if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame) return false;
-            if (modal.activeSelf) { CancelModal(); InputConsumedFrame = Time.frameCount; return true; }
+            if (modal.activeSelf) { CancelModal(); _interaction.MarkInputConsumed(); return true; }
             for (int i = 0; i < rows.Length; i++)
-            {
-                if (rows[i].dropdown != null && rows[i].dropdown.IsExpanded)
-                {
-                    rows[i].dropdown.Hide(); InputConsumedFrame = Time.frameCount; return true;
-                }
-            }
+                if (rows[i].dropdown != null && rows[i].dropdown.IsExpanded) { rows[i].dropdown.Hide(); _interaction.MarkInputConsumed(); return true; }
             return false;
         }
 
         private void TickTabAndSaveShortcuts(Keyboard keyboard)
         {
             if (keyboard == null) return;
-            if (EventSystem.current != null && IsTabButtonFocused(EventSystem.current.currentSelectedGameObject))
+            int count = Mathf.Max(1, tabPages.Length);
+            if (EventSystem.current != null && SettingsPanelSubNodeCache.IsButtonFocused(tabButtons, EventSystem.current.currentSelectedGameObject))
             {
-                if (keyboard.downArrowKey.wasPressedThisFrame) { SelectTab((SelectedTab + 1) % 5); tabButtons[SelectedTab].Select(); }
-                else if (keyboard.upArrowKey.wasPressedThisFrame) { SelectTab((SelectedTab + 4) % 5); tabButtons[SelectedTab].Select(); }
+                if (keyboard.downArrowKey.wasPressedThisFrame) { SelectTab((SelectedTab + 1) % count); tabButtons[SelectedTab].Select(); }
+                else if (keyboard.upArrowKey.wasPressedThisFrame) { SelectTab((SelectedTab + count - 1) % count); tabButtons[SelectedTab].Select(); }
             }
-            if (keyboard.enterKey.wasPressedThisFrame && (keyboard.ctrlKey.isPressed || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed))
-                Apply();
+            if (keyboard.enterKey.wasPressedThisFrame && (keyboard.ctrlKey.isPressed || keyboard.leftMetaKey.isPressed || keyboard.rightMetaKey.isPressed)) Apply();
         }
 
-        private bool IsTabButtonFocused(GameObject selected)
-        {
-            if (selected == null) return false;
-            for (int i = 0; i < tabButtons.Length; i++)
-                if (tabButtons[i] != null && tabButtons[i].gameObject == selected) return true;
-            return false;
-        }
-
-        /// <summary>切换左侧设置分类页签并重置滚动条位置，由分类按钮或方向键导航调用。</summary>
+        /// <summary>切换左侧设置分类页签并重置对应滚动视图位置，由分类按钮或方向键导航调用。</summary>
         public void SelectTab(int index)
         {
-            index = Mathf.Clamp(index, 0, 4);
-            EndCapture();
+            EnsureInitialized();
+            index = Mathf.Clamp(index, 0, Mathf.Max(0, tabPages.Length - 1));
+            _interaction.EndCapture();
             for (int i = 0; i < rows.Length; i++) if (rows[i].dropdown != null) rows[i].dropdown.Hide();
             SelectedTab = index;
-            if (_subNodes == null) _subNodes = new SettingsPanelSubNodeCache(tabButtons, quickButtons);
-            _subNodes.ApplyTabVisuals(index, this, Cyan, Dim);
-            titleText.text = SettingsSchema.Titles[index] + "设置";
+            _subNodes.ApplyTabVisuals(index, this, SettingsPalette.Gold, SettingsPalette.White);
+            titleText.text = index < SettingsSchema.PageHeadings.Length ? SettingsSchema.PageHeadings[index] : SettingsSchema.Titles[index] + "设置";
             titleText.cachedTextGenerator.Invalidate(); titleText.SetAllDirty();
-            if (titleEnglish != null) titleEnglish.text = SettingsSchema.Subtitles[index];
-            string indexText = (index + 1).ToString("00");
-            titleNumber.text = indexText; watermarkText.text = SettingsSchema.English[index]; watermarkNumber.text = indexText;
-            watermarkText.gameObject.SetActive(false); watermarkNumber.gameObject.SetActive(false);
+            if (titleEnglish != null && index < SettingsSchema.Subtitles.Length) titleEnglish.text = SettingsSchema.Subtitles[index];
             Canvas.ForceUpdateCanvases();
-            if (scrollViews[index] != null)
+            if (index < scrollViews.Length && scrollViews[index] != null)
             {
                 var scroll = scrollViews[index]; scroll.StopMovement(); scroll.verticalNormalizedPosition = 1f;
                 scroll.verticalScrollbar.gameObject.SetActive(scroll.content.rect.height > scroll.viewport.rect.height + 0.5f);
             }
         }
 
-        /// <summary>修改编辑草稿中指定字段的值并即时刷新预览，由子行控件交互调用。</summary>
-        public void Change(string id, object value)
-        {
-            if (Draft == null || modal.activeSelf) return;
-            SettingsSchema.Find(id)?.Set(Draft, value);
-            Refresh();
-            GameSettingsService.PlayUiClick();
-        }
+        /// <summary>修改编辑草稿中指定字段的值并即时刷新显示，由各子行控件交互调用。</summary>
+        public void Change(string id, object value) { if (Draft != null && !modal.activeSelf) { SettingsSchema.Find(id)?.Set(Draft, value); Refresh(); GameSettingsService.PlayUiClick(); } }
 
-        /// <summary>将编辑草稿同步渲染至所有设置行、底部保存状态栏与准心预览，由面板状态变更时调用。</summary>
+        /// <summary>将编辑草稿同步渲染至全部设置行、底部保存状态栏与准心预览，由面板状态变更时调用。</summary>
         public void Refresh()
         {
             if (Draft == null || _saved == null) return;
-            for (int i = 0; i < rows.Length; i++) rows[i].Refresh(Draft, rows[i].settingId == _captureId);
+            string capId = _interaction != null ? _interaction.CaptureId : null;
+            for (int i = 0; i < rows.Length; i++) rows[i].Refresh(Draft, rows[i].settingId == capId);
             int changed = Draft.Differences(_saved);
             saveStatus.text = changed == 0 ? "配置已同步" : _textBuilder.Clear().Append(changed).Append(" 项未保存").ToString();
-            saveStatus.color = changed == 0 ? SettingsPalette.White : Cyan;
+            saveStatus.color = changed == 0 ? SettingsPalette.White : SettingsPalette.Gold;
             saveTime.text = "上次保存 · " + (GameSettingsService.LastSaved.Length > 0 ? GameSettingsService.LastSaved : "--:--:--");
             applyButton.interactable = changed > 0; cancelButton.interactable = changed > 0;
-            string[] names = SettingsSchema.QualityNames;
-            profileText.text = names[Mathf.Clamp(Draft.quality, 0, names.Length - 1)];
-            if (_subNodes == null) _subNodes = new SettingsPanelSubNodeCache(tabButtons, quickButtons);
-            _subNodes.ApplyQuickQualityVisuals(Draft.quality, quickHighlights, Cyan);
-            if (preview != null) preview.Configure(Draft);
-            if (zoomPreview != null) zoomPreview.Configure(Draft);
-            if (previewDescription != null)
-                previewDescription.text = _textBuilder.Clear().Append(SettingsSchema.Find("x_style").options[Draft.x_style]).Append(" · ")
-                    .Append(SettingsSchema.Find("x_color").options[Draft.x_color]).Append(" · 长").Append(Draft.x_len).Append(" 隙").Append(Draft.x_gap).Append(" 粗").Append(Draft.x_thick).ToString();
-            if (previewMode != null) previewMode.text = Draft.x_dynamic ? "动态扩散" : "静态准心";
+            SettingsPanelSubNodeCache.RefreshCrosshairWidgets(this, Draft, _textBuilder);
         }
 
-        private void LateUpdate()
-        {
-            if (SelectedTab != 4 || Draft == null) return;
-            float spread = Draft.x_dynamic ? (1f - Mathf.Cos(Time.unscaledTime * 3.3f)) * 2.5f : 0f;
-            preview.SetSpread(Draft.x_gap + spread);
-            zoomPreview.SetSpread(Draft.x_gap + spread);
-        }
+        private void LateUpdate() { if (SelectedTab == CROSSHAIR_TAB_INDEX && Draft != null) { float s = Draft.x_dynamic ? (1f - Mathf.Cos(Time.unscaledTime * 3.3f)) * 2.5f : 0f; preview.SetSpread(Draft.x_gap + s); zoomPreview.SetSpread(Draft.x_gap + s); } }
 
-        /// <summary>校验并保存草稿修改；若显示输出发生变化则先开启 15 秒显示确认弹窗，由应用按钮或快捷键调用。</summary>
-        public void Apply()
-        {
-            if (!HasUnsavedChanges || _captureId != null || modal.activeSelf) return;
-            Draft.Sanitize();
-            if (!Draft.DisplayEquals(_saved))
-            {
-                GameSettingsService.ApplyDisplay(Draft);
-                _displayPreview = true; _displayDeadline = Time.unscaledTime + 15f; _lastCountdownSeconds = -1;
-                OpenModal("保留新的显示设置？", string.Empty, "保留并应用", ModalOperation.CommitDisplay);
-                return;
-            }
-            Commit();
-        }
+        /// <summary>校验并保存草稿修改；若显示输出发生变化则先开启 15 秒确认弹窗，由应用按钮调用。</summary>
+        public void Apply() { if (HasUnsavedChanges && !IsCapturing && !modal.activeSelf) { Draft.Sanitize(); if (!Draft.DisplayEquals(_saved)) _interaction.BeginDisplayPreview(Draft); else CommitDraft(); } }
+        internal void CommitDraft() { if (GameSettingsService.Save(Draft, out string err)) { _saved = GameSettingsService.Current.Copy(); Draft = _saved.Copy(); ShowToast("配置已保存 // CONFIG SAVED"); } else ShowToast(err); Refresh(); }
+        internal void ResetDraftToDefaults() { Draft = GameSettingsData.Defaults(); Refresh(); }
+        internal void DiscardDraftAndClose() { Draft = _saved.Copy(); CloseRequested?.Invoke(); }
+        internal void ConfirmSwitchAccount() { Draft = _saved.Copy(); Refresh(); if (SwitchAccountRequested != null) SwitchAccountRequested.Invoke(); else ShowToast("当前为离线预览环境，无法切换账号"); }
+        internal void ConfirmQuitGame() { Draft = _saved.Copy(); Refresh(); if (QuitGameRequested != null) QuitGameRequested.Invoke(); else Application.Quit(); }
+        internal void ShowToast(string text) { feedbackText.text = text; feedback.SetActive(true); _feedbackUntil = Time.unscaledTime + TOAST_DURATION_SECONDS; }
 
-        private void Commit()
-        {
-            _displayPreview = false;
-            if (GameSettingsService.Save(Draft, out string error))
-            {
-                _saved = GameSettingsService.Current.Copy(); Draft = _saved.Copy();
-                Notify("配置已保存 // CONFIG SAVED");
-            }
-            else Notify(error);
-            Refresh();
-        }
+        /// <summary>放弃当前未保存草稿并恢复至上次保存快照，由取消按钮调用。</summary>
+        public void Revert() { if (!modal.activeSelf) { _interaction.EndCapture(); Draft = _saved.Copy(); Refresh(); ShowToast("更改已还原 // REVERTED"); } }
+        /// <summary>弹出恢复推荐默认设置确认框，由恢复默认按钮调用。</summary>
+        public void RequestReset() { if (!modal.activeSelf) _interaction.OpenModal("恢复默认设置？", "所有设置将恢复默认值。点击“应用设置”后保存，账号数据不受影响。", "恢复默认", SettingsModalOperation.ResetDefaults); }
+        /// <summary>弹出切换登录账号二次确认弹窗，由隐私页“切换账号”按钮调用。</summary>
+        public void RequestSwitchAccount() { if (!modal.activeSelf) _interaction.OpenModal("切换登录账号？", HasUnsavedChanges ? "注销当前账号并返回登录界面？尚未保存的设置修改将被丢弃。" : "确定要注销当前账号并返回登录界面吗？", "注销并切换", SettingsModalOperation.SwitchAccount); }
+        /// <summary>弹出退出客户端二次确认弹窗，由隐私页“退出游戏”按钮调用。</summary>
+        public void RequestQuitGame() { if (!modal.activeSelf) _interaction.OpenModal("退出游戏？", HasUnsavedChanges ? "确定要关闭客户端退出到桌面吗？尚未保存的设置修改将被丢弃。" : "确定要关闭客户端并退出到桌面吗？", "退出游戏", SettingsModalOperation.QuitGame); }
+        /// <summary>处理返回大厅请求；若有未保存修改则先弹出放弃确认框，由返回按钮或 ESC 调用。</summary>
+        public void RequestClose() { if (InputConsumedFrame == Time.frameCount) return; if (IsCapturing) { _interaction.EndCapture(); return; } if (modal.activeSelf) { CancelModal(); return; } for (int i = 0; i < rows.Length; i++) if (rows[i].dropdown != null && rows[i].dropdown.IsExpanded) { rows[i].dropdown.Hide(); return; } if (HasUnsavedChanges) _interaction.OpenModal("放弃尚未保存的更改？", "离开后将继续使用上次保存的设置。", "放弃并返回", SettingsModalOperation.DiscardAndClose); else CloseRequested?.Invoke(); }
 
-        /// <summary>放弃当前未保存草稿并恢复至上次已保存状态，由取消按钮调用。</summary>
-        public void Revert()
-        {
-            if (modal.activeSelf) return;
-            EndCapture(); Draft = _saved.Copy(); Refresh(); Notify("更改已还原 // REVERTED");
-        }
-
-        /// <summary>弹出恢复出厂默认设置确认框，由恢复默认按钮调用。</summary>
-        public void RequestReset()
-        {
-            if (modal.activeSelf) return;
-            OpenModal("恢复默认设置？", "所有设置将恢复默认值。点击“应用”后保存，账号数据不受影响。", "恢复默认", ModalOperation.ResetDefaults);
-        }
-
-        /// <summary>处理返回大厅请求；若有未保存修改则先弹出放弃确认框，由返回按钮或大厅返回链调用。</summary>
-        public void RequestClose()
-        {
-            if (InputConsumedFrame == Time.frameCount) return;
-            if (_captureId != null) { EndCapture(); return; }
-            if (modal.activeSelf) { CancelModal(); return; }
-            for (int i = 0; i < rows.Length; i++) if (rows[i].dropdown != null && rows[i].dropdown.IsExpanded) { rows[i].dropdown.Hide(); return; }
-            if (HasUnsavedChanges) OpenModal("放弃尚未保存的更改？", "离开后将使用上次保存的设置。", "放弃并返回", ModalOperation.DiscardAndClose);
-            else CloseRequested?.Invoke();
-        }
-
-        private void OpenModal(string title, string body, string confirm, ModalOperation operation)
-        {
-            EndCapture();
-            modalTitle.text = title; modalBody.text = body; modalConfirmLabel.text = confirm;
-            _modalOperation = operation; _modalOpenedFrame = Time.frameCount;
-            modal.SetActive(true); modalConfirm.Select();
-        }
-
-        private void Confirm()
-        {
-            if (Time.frameCount <= _modalOpenedFrame) return;
-            ModalOperation op = _modalOperation;
-            _modalOperation = ModalOperation.None;
-            modal.SetActive(false);
-            if (op == ModalOperation.CommitDisplay) Commit();
-            else if (op == ModalOperation.ResetDefaults) { Draft = GameSettingsData.Defaults(); Refresh(); }
-            else if (op == ModalOperation.DiscardAndClose) { Draft = _saved.Copy(); CloseRequested?.Invoke(); }
-            else if (op == ModalOperation.SwapBinding && _swapConflictDef != null && _swapTargetDef != null)
-            {
-                _swapConflictDef.Set(Draft, _swapPreviousPath); _swapTargetDef.Set(Draft, _swapNewPath); Refresh();
-            }
-        }
+        private void HandleModalConfirm() => _interaction.Confirm();
+        private void HandleOpenBlocked() { GameSettingsService.PlayUiClick(); if (OpenBlockedListRequested != null) OpenBlockedListRequested.Invoke(); else ShowToast("请在大厅登录状态下查看社交黑名单"); }
+        private void HandleClearCache() { int count = GameSettingsService.ClearLocalTempCache(); GameSettingsService.PlayUiClick(); ShowToast(_textBuilder.Clear().Append("本地临时缓存已清理（移除 ").Append(count).Append(" 个临时文件）").ToString()); }
 
         /// <summary>关闭当前确认弹窗；若处于显示测试中则回滚旧显示模式，由取消按钮或倒计时归零调用。</summary>
-        public void CancelModal()
-        {
-            if (_displayPreview)
-            {
-                GameSettingsService.ApplyDisplay(_saved); _displayPreview = false; _lastCountdownSeconds = -1;
-                Draft.displayMode = _saved.displayMode; Draft.resolution = _saved.resolution;
-                Refresh(); Notify("已恢复之前的显示设置");
-            }
-            modal.SetActive(false); _modalOperation = ModalOperation.None;
-        }
-
-        /// <summary>进入指定键位项的按键捕获模式，由设置行的键帽按钮点击调用。</summary>
-        public void StartCapture(string id)
-        {
-            if (modal.activeSelf) return;
-            _captureId = id; _captureFrame = Time.frameCount; captureBlocker.SetActive(true);
-            Refresh(); Notify("请按下新的键位，ESC 取消");
-        }
-
-        private void EndCapture()
-        {
-            if (_captureId == null) return;
-            _captureId = null; captureBlocker.SetActive(false); Refresh();
-        }
-
-        /// <summary>提交捕获到的键鼠输入路径并检测键位占用冲突，由输入监听或自动化测试调用。</summary>
-        public void CaptureBinding(string path)
-        {
-            if (_captureId == null) return;
-            InputConsumedFrame = Time.frameCount;
-            if (!SettingsPlayerInput.ValidBinding(path)) { Notify("此键为系统保留或固定操作键，请选择其他键位。"); return; }
-            SettingDefinition target = SettingsSchema.Find(_captureId);
-            string previous = (string)target.Get(Draft);
-            SettingDefinition conflict = FindConflictingKeyBinding(target.id, path);
-            EndCapture();
-            if (conflict != null)
-            {
-                _swapConflictDef = conflict; _swapTargetDef = target; _swapPreviousPath = previous; _swapNewPath = path;
-                string prompt = _textBuilder.Clear().Append(SettingsPlayerInput.DisplayName(path)).Append(" 已绑定“").Append(conflict.label).Append("”，是否与“").Append(target.label).Append("”交换？").ToString();
-                OpenModal("按键已被占用", prompt, "交换按键", ModalOperation.SwapBinding);
-            }
-            else
-            {
-                target.Set(Draft, path); Refresh();
-                Notify(_textBuilder.Clear().Append("“").Append(target.label).Append("”已绑定 ").Append(SettingsPlayerInput.DisplayName(path)).ToString());
-            }
-        }
-
-        private SettingDefinition FindConflictingKeyBinding(string targetId, string path)
-        {
-            for (int i = 0; i < SettingsSchema.Rows.Length; i++)
-            {
-                SettingDefinition row = SettingsSchema.Rows[i];
-                if (row.kind == SettingKind.Key && row.id != targetId && (string)row.Get(Draft) == path) return row;
-            }
-            return null;
-        }
-
-        private void Notify(string text) { feedbackText.text = text; feedback.SetActive(true); _feedbackUntil = Time.unscaledTime + 3f; }
+        public void CancelModal() => _interaction?.CancelModal(_saved);
+        /// <summary>进入指定键位条目的按键或滚轮捕获模式，由设置行键帽按钮点击调用。</summary>
+        public void StartCapture(string id) => _interaction?.StartCapture(id);
+        /// <summary>提交捕获到的键鼠或滚轮路径并检测键位占用冲突，由输入监听或自动化测试调用。</summary>
+        public void CaptureBinding(string path) => _interaction?.CaptureBinding(path);
 #if UNITY_EDITOR
-        /// <summary>在编辑器离线构建/截图流程中初始化默认草稿并渲染首页签，供 SettingsPanelBuilder 调用。</summary>
-        public void InitializeEditorPreview() { _saved = GameSettingsData.Defaults(); Draft = _saved.Copy(); SelectTab(0); Refresh(); }
+        /// <summary>在编辑器离线构建流程中注入隐私子视图引用，仅由编辑器构建工具调用。</summary>
+        public void BindPrivacyViewInEditor(SettingsPrivacyAccountView view) => _privacyView = view;
+        /// <summary>在编辑器预览与校验中初始化默认快照，仅由编辑器构建工具调用。</summary>
+        public void InitializeEditorPreview() { EnsureInitialized(); _saved = GameSettingsData.Defaults(); Draft = _saved.Copy(); _privacyView?.RenderAccount(null, null); SelectTab(0); Refresh(); }
 #endif
     }
 }

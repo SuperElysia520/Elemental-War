@@ -2,9 +2,11 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>双武器配装表现与本地预测协调器：封装本地开火预测、换弹进度对齐与槽位切换。</summary>
+/// <summary>双武器配装表现与本地预测协调器：封装本地开火预测、动态散布驱动、换弹进度对齐与槽位切换。</summary>
 internal sealed class PvpLoadoutPresentationCoordinator
 {
+    private const float DEFAULT_SPRINT_SPEED_REF = 6.5f;
+
     internal readonly Queue<int> PredictedShots = new Queue<int>();
     internal readonly PvpSprayAccumulator ServerSpray = new PvpSprayAccumulator();
     internal readonly PvpSprayAccumulator LocalSpray = new PvpSprayAccumulator();
@@ -36,6 +38,12 @@ internal sealed class PvpLoadoutPresentationCoordinator
         return Mathf.Max(0, authoritative - (isLocalOwner ? PredictedShots.Count : 0));
     }
 
+    public void TickLocalSpray(PvpWeaponDefinition activeDef, Vector3 currentPos, bool isTriggerHeld, float deltaTime) =>
+        LocalSpray.Tick(BuildSprayStep(activeDef, currentPos, isTriggerHeld, deltaTime));
+
+    public void TickServerSpray(PvpWeaponDefinition activeDef, Vector3 currentPos, bool isTriggerHeld, float deltaTime) =>
+        ServerSpray.Tick(BuildSprayStep(activeDef, currentPos, isTriggerHeld, deltaTime));
+
     public bool TryExecuteLocalFire(PvpLoadoutCombat owner, PvpWeaponDefinition def, bool aiming, Vector3 direction, double now, out int firedSeq, out Vector3 normDir)
     {
         firedSeq = 0;
@@ -57,10 +65,11 @@ internal sealed class PvpLoadoutPresentationCoordinator
         if (!Application.isBatchMode)
         {
             Physics.SyncTransforms();
-            Vector3 baseDir = Ballistics.ResolveFireDirection(owner.transform, eyePos, muzzlePos, normDir, def.range);
+            PvpResolvedShotRay shotRay = Ballistics.ResolveShotRay(owner.transform, def, new Ray(eyePos, normDir), muzzlePos);
             float spreadScale = aiming ? 1f : WeaponLoadoutRules.EffectiveHipSpreadMultiplier(owner.ActiveUnderbarrelId, Body == null || Body.IsLaserEnabled);
-            Vector3 predictedDir = LocalSpray.SampleDirection(baseDir, def, aiming, spreadScale);
-            TracerView.SpawnLocalShotAndPredict(owner.transform, Health, owner.CanFightNow(), Ballistics, def, owner.ActiveMuzzleId, eyePos, muzzlePos, predictedDir);
+            Vector3 predictedDir = LocalSpray.SampleDirection(shotRay.Direction, def, aiming, spreadScale);
+            PvpLocalShotContext shotCtx = new PvpLocalShotContext(owner.transform, Health, def, PvpLocalShotContext.PackFlags(owner.ActiveMuzzleId, owner.CanFightNow()));
+            TracerView.SpawnLocalShotAndPredict(in shotCtx, Ballistics, in shotRay, new PvpLocalShotVectors(eyePos, muzzlePos, predictedDir));
         }
         return true;
     }
@@ -151,5 +160,12 @@ internal sealed class PvpLoadoutPresentationCoordinator
             ? netManager.NetworkConfig.NetworkTransport.GetCurrentRtt(ownerClientId)
             : 0UL;
         return Mathf.Clamp((rttMs > 0 ? rttMs * 0.0005f : 0.035f) + Mathf.Max(Time.deltaTime, 0.02f), 0.04f, 0.095f);
+    }
+
+    private PvpSprayStepInput BuildSprayStep(PvpWeaponDefinition activeDef, Vector3 currentPos, bool isTriggerHeld, float deltaTime)
+    {
+        float sprintSpeed = Body != null ? Body.SprintSpeed : DEFAULT_SPRINT_SPEED_REF;
+        bool isGrounded = Body == null || Body.IsGrounded;
+        return new PvpSprayStepInput(activeDef, currentPos, sprintSpeed, deltaTime).WithStance(isTriggerHeld, isGrounded);
     }
 }

@@ -113,14 +113,18 @@ public static partial class SettingsPanelBuilder
             Round(view.tabHighlights[i], i == 0 ? SettingsPalette.Gold : SettingsPalette.Tab, 20);
             StyleBorder(button.transform, 20);
             Hide(button.transform, "ActiveEdge", "Index", "English", "Separator", "Label");
-            var icon = button.transform.Find("Icon")?.GetComponent<UnityEngine.UI.Graphic>(); if(icon!=null)Place(icon.rectTransform, 30, 24, 48, 48); if(icon is SettingsShape shape)shape.stroke = 3.6f;
+            var icon = button.transform.Find("Icon")?.GetComponent<UnityEngine.UI.Graphic>(); if(icon!=null)Place(icon.rectTransform, 30, 24, 48, 48); if(icon is SettingsShape shape){shape.stroke = 3.6f; if(i==SettingsSchema.PRIVACY_TAB_INDEX)shape.shape=SettingsShape.ShapeKind.Shield;}
             TextAt(view.tabLabels[i], 106, 12, 170, 72, 36, true);
         }
-        var quickCaption = nav.Find("QuickCaption").GetComponent<UnityEngine.UI.Text>(); quickCaption.gameObject.SetActive(true);
-        quickCaption.text = "快速预设"; TextAt(quickCaption, 10, 648, 260, 34, 22, true);
-        Hide(nav, "QuickSeparator", "QuickEnglish");
-        float width = (292 - (view.quickButtons.Length - 1) * 8f) / view.quickButtons.Length;
-        for (int i = 0; i < view.quickButtons.Length; i++) StyleLobbyButton(view.quickButtons[i], SettingsSchema.QualityNames[i], i * (width + 8), 700, width, 48, false);
+        var quickNode = nav.Find("QuickCaption");
+        if (quickNode != null && view.quickButtons.Length > 0)
+        {
+            var quickCaption = quickNode.GetComponent<UnityEngine.UI.Text>(); quickCaption.gameObject.SetActive(true);
+            quickCaption.text = "快速预设"; TextAt(quickCaption, 10, 648, 260, 34, 22, true);
+            Hide(nav, "QuickSeparator", "QuickEnglish");
+            float width = (292 - (view.quickButtons.Length - 1) * 8f) / view.quickButtons.Length;
+            for (int i = 0; i < view.quickButtons.Length; i++) StyleLobbyButton(view.quickButtons[i], SettingsSchema.QualityNames[i], i * (width + 8), 700, width, 48, false);
+        }
     }
 
     private static void StyleLobbyPage(UnityEngine.UI.ScrollRect scroll, int tab)

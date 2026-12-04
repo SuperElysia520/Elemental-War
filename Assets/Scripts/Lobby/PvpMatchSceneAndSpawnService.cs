@@ -149,6 +149,7 @@ internal sealed class PvpMatchSceneAndSpawnService
             Debug.LogWarning("[Lobby] 部分玩家加载场景超时，数量: " + clientsTimedOut.Count);
 
         career.BeginMatchTracking(state.CurrentLobby);
+        state.CurrentLobby.StartPvpMatchTimerServer();
         for (int i = 0; i < state.JoinOrder.Count; i++)
         {
             ulong clientId = state.JoinOrder[i];

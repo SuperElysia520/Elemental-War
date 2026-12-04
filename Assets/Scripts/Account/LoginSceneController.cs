@@ -56,6 +56,8 @@ public sealed class LoginSceneController : MonoBehaviour
         Time.timeScale = 1f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+        if (string.IsNullOrEmpty(SuggestedUsername))
+            SuggestedUsername = FPS.Settings.GameSettingsService.GetRememberedUsername();
         SetView(account.HasSession ? LoginViewState.Ready : LoginViewState.Login,
             LoginSceneBootstrap.TakeMessage());
     }
@@ -108,6 +110,7 @@ public sealed class LoginSceneController : MonoBehaviour
             if (this == null) return;
             processing = false;
             if (!success) { SetView(LoginViewState.Login, message); return; }
+            FPS.Settings.GameSettingsService.SaveRememberedUsername(username);
             SetView(LoginViewState.Ready, "登录成功。");
             onLoginSucceeded.Invoke(AccountId);
             if (this != null && enterGameAfterLogin) EnterGame();
@@ -257,7 +260,7 @@ public sealed class LoginSceneController : MonoBehaviour
         {
             if (this == null) return;
             processing = false;
-            SuggestedUsername = "";
+            SuggestedUsername = FPS.Settings.GameSettingsService.GetRememberedUsername();
             SetView(LoginViewState.Login, ok ? "请登录其他账号。" : "本地账号已退出。" + error);
         });
     }

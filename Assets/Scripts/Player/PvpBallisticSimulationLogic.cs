@@ -2,19 +2,22 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>武器连射散布幅度与弹道序列累积器（纯 C# Logic 层），支持服务端与本地预测双实例独立运行。</summary>
+/// <summary>武器连射散布幅度与移动/跳跃动态弹道序列累积器（纯 C# Logic 层），支持服务端与本地预测双实例独立运行。</summary>
 public sealed class PvpSprayAccumulator
 {
+    private const float MIN_DELTA_TIME = 0.001f;
     private Vector3 _previousPosition;
     private float _hipMagnitude;
     private float _aimMagnitude;
     private int _burstIndex;
+    private bool _hasMobilitySpread;
 
     /// <summary>切枪、出生或复活时按武器默认散布系数重置弹道序列，由战斗组件调用。</summary>
     public void Reset(PvpWeaponDefinition definition, Vector3 currentPosition)
     {
         _previousPosition = currentPosition;
         _burstIndex = 0;
+        _hasMobilitySpread = false;
         _hipMagnitude = definition != null && definition.hipSpray != null ? definition.hipSpray.passiveMultiplier : 0f;
         _aimMagnitude = definition != null && definition.aimSpray != null ? definition.aimSpray.passiveMultiplier : 0f;
     }
@@ -22,34 +25,61 @@ public sealed class PvpSprayAccumulator
     /// <summary>仅同步出生位置基准，由宿主在 OnNetworkSpawn 调用。</summary>
     public void SetPositionBaseline(Vector3 position) => _previousPosition = position;
 
-    /// <summary>每帧推进腰射/瞄准散布扩张与静止恢复，由战斗组件 Update 调用。</summary>
-    public void Tick(PvpWeaponDefinition definition, Vector3 currentPosition, bool triggerHeld, float deltaTime)
+    /// <summary>每帧推进腰射/瞄准连发扩张、移动跳跃动态放大与静止恢复，由战斗组件 Update 调用。</summary>
+    public void Tick(in PvpSprayStepInput step)
     {
-        float speed = Vector3.Distance(currentPosition, _previousPosition) / Mathf.Max(0.001f, deltaTime);
-        _previousPosition = currentPosition;
-        if (definition == null) return;
-        StepMagnitude(definition.hipSpray, ref _hipMagnitude, triggerHeld, speed, deltaTime);
-        StepMagnitude(definition.aimSpray, ref _aimMagnitude, triggerHeld, speed, deltaTime);
-        if (!triggerHeld && speed <= 0.7f && definition.hipSpray != null && definition.hipSpray.passiveMultiplier < 1f && definition.hipSpray.points != null && definition.hipSpray.points.Length > 0)
-            _burstIndex = Mathf.RoundToInt(Mathf.InverseLerp(definition.hipSpray.passiveMultiplier, 1f, _hipMagnitude) * (definition.hipSpray.points.Length - 1));
+        float safeDelta = Mathf.Max(MIN_DELTA_TIME, step.DeltaTime);
+        Vector2 currentPlanar = new Vector2(step.CurrentPosition.x, step.CurrentPosition.z);
+        Vector2 prevPlanar = new Vector2(_previousPosition.x, _previousPosition.z);
+        float horizontalSpeed = Vector2.Distance(currentPlanar, prevPlanar) / safeDelta;
+        _previousPosition = step.CurrentPosition;
+        if (step.Definition == null) return;
+
+        _hasMobilitySpread = !step.IsGrounded || horizontalSpeed > PvpCloseQuartersBallisticLogic.STATIONARY_SPEED_THRESHOLD;
+        PvpSprayDefinition hip = step.Definition.hipSpray;
+        PvpSprayDefinition aim = step.Definition.aimSpray;
+        if (hip != null)
+        {
+            float hipFloor = PvpCloseQuartersBallisticLogic.ComputeStanceSpreadFloor(hip.passiveMultiplier, in step, horizontalSpeed, false);
+            _hipMagnitude = StepChannelMagnitude(hip, new Vector2(_hipMagnitude, hipFloor), step.IsTriggerHeld, safeDelta);
+        }
+        if (aim != null)
+        {
+            float aimFloor = PvpCloseQuartersBallisticLogic.ComputeStanceSpreadFloor(aim.passiveMultiplier, in step, horizontalSpeed, true);
+            _aimMagnitude = StepChannelMagnitude(aim, new Vector2(_aimMagnitude, aimFloor), step.IsTriggerHeld, safeDelta);
+        }
+        SyncStationaryBurstRecovery(hip, step.IsTriggerHeld);
     }
 
-    /// <summary>按当前瞄准状态与配件散布倍率采样单发偏移方向并推进连发计数，由开火逻辑调用。</summary>
-    public Vector3 SampleDirection(Vector3 baseDirection, PvpWeaponDefinition definition, bool aiming, float spreadScale)
+    /// <summary>按当前瞄准、移动状态与配件倍率采样单发偏移方向并推进连发序号，由开火逻辑调用。</summary>
+    public Vector3 SampleDirection(Vector3 baseDirection, PvpWeaponDefinition definition, bool isAiming, float spreadScale)
     {
-        PvpSprayDefinition spray = aiming ? definition.aimSpray : definition.hipSpray;
-        float magnitude = (aiming ? _aimMagnitude : _hipMagnitude) * spreadScale;
-        int shotIndex = _burstIndex++;
+        PvpSprayDefinition spray = isAiming ? definition.aimSpray : definition.hipSpray;
+        float magnitude = (isAiming ? _aimMagnitude : _hipMagnitude) * spreadScale;
+        int shotIndex = PvpCloseQuartersBallisticLogic.ResolveSprayShotIndex(ref _burstIndex, spray, !isAiming && _hasMobilitySpread);
         if (spray == null || spray.points == null || spray.points.Length == 0) return baseDirection;
         Quaternion rotation = Quaternion.LookRotation(baseDirection);
         return PvpBallistics.ApplySpray(baseDirection, rotation * Vector3.right, rotation * Vector3.up, spray, shotIndex, magnitude);
     }
 
-    private static void StepMagnitude(PvpSprayDefinition spray, ref float magnitude, bool triggerHeld, float speed, float deltaTime)
+    private static float StepChannelMagnitude(PvpSprayDefinition spray, Vector2 currentAndFloor, bool isTriggerHeld, float safeDelta)
     {
-        if (spray == null) return;
-        if (triggerHeld) magnitude = Mathf.MoveTowards(magnitude, 1f, deltaTime / Mathf.Max(0.001f, spray.rampUpTime));
-        else if (speed <= 0.7f) magnitude = Mathf.MoveTowards(magnitude, spray.passiveMultiplier, deltaTime / Mathf.Max(0.001f, spray.recoveryTime));
+        float currentMag = currentAndFloor.x;
+        float stanceFloor = currentAndFloor.y;
+        if (isTriggerHeld)
+            return Mathf.Max(stanceFloor, Mathf.MoveTowards(currentMag, 1f, safeDelta / Mathf.Max(MIN_DELTA_TIME, spray.rampUpTime)));
+        float recoverSpeed = currentMag < stanceFloor
+            ? safeDelta / Mathf.Max(MIN_DELTA_TIME, spray.rampUpTime * 0.35f)
+            : safeDelta / Mathf.Max(MIN_DELTA_TIME, spray.recoveryTime);
+        return Mathf.MoveTowards(currentMag, stanceFloor, recoverSpeed);
+    }
+
+    private void SyncStationaryBurstRecovery(PvpSprayDefinition hip, bool isTriggerHeld)
+    {
+        if (isTriggerHeld || _hasMobilitySpread || hip == null || hip.points == null || hip.points.Length == 0) return;
+        if (hip.passiveMultiplier >= 1f) { _burstIndex = 0; return; }
+        float normalized = Mathf.InverseLerp(hip.passiveMultiplier, 1f, _hipMagnitude);
+        _burstIndex = Mathf.RoundToInt(normalized * (hip.points.Length - 1));
     }
 }
 
@@ -63,7 +93,36 @@ internal struct PvpServerFlight
     public PvpWeaponDefinition Definition;
 }
 
-/// <summary>服务端权威飞行弹丸与近距枪管阻挡/弹道分段碰撞解算器。</summary>
+/// <summary>弹道碰撞查询过滤器：封装发射者层级排除与爆头触发器升级判定。</summary>
+internal static class PvpBallisticHitFilter
+{
+    public static int FindNearestValidHit(Transform shooterRoot, RaycastHit[] hits, int count)
+    {
+        int nearest = -1;
+        float nearestDist = float.PositiveInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            Collider col = hits[i].collider;
+            if (col == null || col.transform == shooterRoot || col.transform.IsChildOf(shooterRoot)) continue;
+            if (col.isTrigger && !col.TryGetComponent(out PvpHeadHitbox _)) continue;
+            if (hits[i].distance < nearestDist) { nearest = i; nearestDist = hits[i].distance; }
+        }
+        return nearest;
+    }
+
+    public static void UpgradeToHeadHitIfOverlapped(RaycastHit[] hits, int count, PvpPlayerCombat victim, ref RaycastHit bestHit, ref bool isHead)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (hits[i].collider != null && hits[i].collider.TryGetComponent(out PvpHeadHitbox headBox) && headBox.Owner == victim)
+            {
+                isHead = true; bestHit = hits[i]; return;
+            }
+        }
+    }
+}
+
+/// <summary>服务端权威飞行弹丸与近距准心汇聚/掩体阻挡分段碰撞解算器。</summary>
 internal sealed class PvpServerBallisticSimulator
 {
     private readonly List<PvpServerFlight> _flights = new List<PvpServerFlight>(16);
@@ -73,7 +132,6 @@ internal sealed class PvpServerBallisticSimulator
     private int _serverSequence;
 
     public void ClearFlights() => _flights.Clear();
-
     public void ResetSchedule(double nextAllowedTime) => _nextServerShot = nextAllowedTime;
 
     public bool ValidateShotRequest(int sequenceId, double now, double interval, bool canFight, bool serverBusy, int ammo, Vector3 requestedDir, out int acknowledgedSeq)
@@ -88,18 +146,16 @@ internal sealed class PvpServerBallisticSimulator
         return valid;
     }
 
-    public Vector3 ResolveFireDirection(Transform shooterRoot, Vector3 eyePos, Vector3 muzzlePos, Vector3 requestedDir, float range)
+    public PvpResolvedShotRay ResolveShotRay(Transform shooterRoot, PvpWeaponDefinition definition, Ray aimRay, Vector3 muzzlePos)
     {
-        int count = Physics.RaycastNonAlloc(eyePos, requestedDir, Hits, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        float nearest = float.PositiveInfinity;
-        Vector3 target = eyePos + requestedDir * range;
-        for (int i = 0; i < count; i++)
-        {
-            if (Hits[i].collider == null || Hits[i].transform.IsChildOf(shooterRoot) || Hits[i].distance >= nearest) continue;
-            nearest = Hits[i].distance;
-            target = Hits[i].point;
-        }
-        return nearest > 5f && !float.IsPositiveInfinity(nearest) ? (target - muzzlePos).normalized : requestedDir;
+        float weaponRange = definition != null ? definition.range : 200f;
+        float hitRadius = definition != null ? definition.hitRadius : 0.01f;
+        int hitCount = Physics.RaycastNonAlloc(aimRay.origin, aimRay.direction, Hits, weaponRange, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+        int nearestIdx = PvpBallisticHitFilter.FindNearestValidHit(shooterRoot, Hits, hitCount);
+        float eyeHitDist = nearestIdx >= 0 ? Hits[nearestIdx].distance : float.PositiveInfinity;
+        bool hasCoverBlock = HasSolidBarrelCoverBlock(shooterRoot, aimRay, muzzlePos, new Vector2(hitRadius, eyeHitDist));
+        PvpShotConvergenceInput convInput = new PvpShotConvergenceInput(aimRay, muzzlePos, eyeHitDist, hasCoverBlock);
+        return PvpCloseQuartersBallisticLogic.ResolveShotRay(in convInput, weaponRange);
     }
 
     public void LaunchServerFlight(
@@ -140,7 +196,7 @@ internal sealed class PvpServerBallisticSimulator
         float dist = step.magnitude;
         if (dist <= 0.0001f) return false;
         int count = Physics.SphereCastNonAlloc(from, Mathf.Max(0.001f, radius), step / dist, Hits, dist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
-        int nearestIdx = FindNearestValidHit(shooterRoot, count);
+        int nearestIdx = PvpBallisticHitFilter.FindNearestValidHit(shooterRoot, Hits, count);
         if (nearestIdx < 0) return false;
         bestHit = Hits[nearestIdx];
         if (bestHit.collider.TryGetComponent(out PvpHeadHitbox directHead))
@@ -149,7 +205,7 @@ internal sealed class PvpServerBallisticSimulator
         }
         if (!bestHit.collider.TryGetComponent(out victim))
             victim = bestHit.collider.GetComponentInParent<PvpPlayerCombat>();
-        if (victim != null) UpgradeToHeadHitIfOverlapped(count, victim, ref bestHit, ref head);
+        if (victim != null) PvpBallisticHitFilter.UpgradeToHeadHitIfOverlapped(Hits, count, victim, ref bestHit, ref head);
         return true;
     }
 
@@ -177,6 +233,15 @@ internal sealed class PvpServerBallisticSimulator
     {
         float speed = WeaponLoadoutRules.EffectiveMuzzleVelocity(definition, muzzleId);
         return PvpBallistics.GetPositionAtTime(origin, direction * speed, age, definition.gravity, definition.drag);
+    }
+
+    private bool HasSolidBarrelCoverBlock(Transform shooterRoot, Ray aimRay, Vector3 muzzlePos, Vector2 radiusAndEyeDist)
+    {
+        if (!CastCombatSegment(shooterRoot, aimRay.origin, muzzlePos, radiusAndEyeDist.x, out RaycastHit hit, out PvpPlayerCombat victim, out _))
+            return false;
+        if (victim != null || hit.collider == null || hit.collider.isTrigger) return false;
+        float forwardDepth = Vector3.Dot(hit.point - aimRay.origin, aimRay.direction);
+        return float.IsInfinity(radiusAndEyeDist.y) || forwardDepth < radiusAndEyeDist.y - PvpCloseQuartersBallisticLogic.COVER_BLOCK_SEPARATION;
     }
 
     private bool CheckBarrelObstruction(Transform root, PvpPlayerCombat attacker, Vector3 eyePos, in PvpServerFlight shot, Action<Vector3, Vector3> onEnvImpact)
@@ -219,36 +284,11 @@ internal sealed class PvpServerBallisticSimulator
         return false;
     }
 
-    private int FindNearestValidHit(Transform shooterRoot, int count)
-    {
-        int nearest = -1;
-        float nearestDist = float.PositiveInfinity;
-        for (int i = 0; i < count; i++)
-        {
-            Collider col = Hits[i].collider;
-            if (col == null || col.transform == shooterRoot || col.transform.IsChildOf(shooterRoot)) continue;
-            if (col.isTrigger && !col.TryGetComponent(out PvpHeadHitbox _)) continue;
-            if (Hits[i].distance < nearestDist) { nearest = i; nearestDist = Hits[i].distance; }
-        }
-        return nearest;
-    }
-
-    private void UpgradeToHeadHitIfOverlapped(int count, PvpPlayerCombat victim, ref RaycastHit bestHit, ref bool head)
-    {
-        for (int i = 0; i < count; i++)
-        {
-            if (Hits[i].collider != null && Hits[i].collider.TryGetComponent(out PvpHeadHitbox headBox) && headBox.Owner == victim)
-            {
-                head = true; bestHit = Hits[i]; return;
-            }
-        }
-    }
-
     private static void ApplyServerDamage(PvpPlayerCombat attacker, PvpPlayerCombat victim, bool head, Vector3 point, in PvpServerFlight shot, float distance)
     {
         float falloff = shot.Definition.damageOverRange != null ? shot.Definition.damageOverRange.Evaluate(Mathf.Clamp01(distance / shot.Definition.range)) : 1f;
         float damage = shot.Definition.damage * Mathf.Max(0f, falloff) * (head ? shot.Definition.headDamageMultiplier : 1f);
-        victim.ApplyProjectileDamage(attacker, damage, head, point, shot.Direction);
+        victim.ApplyServerBallisticHit(attacker, new PvpServerHitPayload(damage, shot.Definition.weaponId, head, point, shot.Direction));
     }
 
     private static bool IsFiniteUnitVector(Vector3 vec) =>

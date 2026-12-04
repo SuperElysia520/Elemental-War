@@ -108,7 +108,7 @@ internal sealed class PvpWeaponRecoilSpringState
         new Vector3(kick.randomRotation.x, Random.Range(-kick.randomRotation.y, kick.randomRotation.y), Random.Range(-kick.randomRotation.z, kick.randomRotation.z));
 }
 
-/// <summary>武器程序化运动解算器：纯 C# 合成后坐力弹簧、视角摇曳、呼吸步伐、侧倾、下蹲与检视姿态偏移。</summary>
+/// <summary>武器程序化运动解算器：纯 C# 合成后坐力弹簧、视角摇曳、呼吸步伐、侧倾、下蹲、贴墙收枪与检视偏移。</summary>
 public sealed class PvpWeaponProceduralMotion
 {
     private const float INSPECT_DURATION = 2.4f;
@@ -118,6 +118,7 @@ public sealed class PvpWeaponProceduralMotion
     private static readonly Vector3 InspectPoseBRot = new Vector3(4f, 16f, -15f);
 
     private readonly PvpWeaponRecoilSpringState _springs = new PvpWeaponRecoilSpringState();
+    private readonly PvpWallAvoidanceLogic _wallAvoidance = new PvpWallAvoidanceLogic();
     private Vector3 _swayPosition, _swayRotation;
     private float _ads, _elapsed, _walkingPhase, _walkingSpeed, _walkingAmount;
     private float _sprintProgress, _sprintVelocity, _crouchProgress, _crouchVelocity, _inspectTime;
@@ -125,16 +126,20 @@ public sealed class PvpWeaponProceduralMotion
 
     public float Ads => _ads;
     public bool IsInspecting => _inspecting;
+    public float WallTuckProgress => _wallAvoidance.TuckProgress;
+    public bool IsWallFireBlocked => _wallAvoidance.IsFireBlocked;
+    public float LaserConvergenceWeight => Mathf.Clamp01((1f - _ads) * (1f - _sprintProgress) * (1f - _wallAvoidance.TuckProgress) * (_inspecting ? 0f : 1f));
     public Vector3 LocalPositionOffset { get; private set; }
     public Quaternion LocalRotationOffset { get; private set; } = Quaternion.identity;
     public Vector3 CurrentLeanPosition { get; private set; }
     public float CurrentLeanRoll { get; private set; }
 
-    /// <summary>切枪时清零全部弹簧、摇曳、侧倾与检视状态，由 PvpWeaponRig.SelectSlot 调用。</summary>
+    /// <summary>切枪时清零全部弹簧、摇曳、侧倾、贴墙收枪与检视状态，由 PvpWeaponRig.SelectSlot 调用。</summary>
     public void ResetSlotState()
     {
         CancelInspect();
         _springs.Reset();
+        _wallAvoidance.Reset();
         _swayPosition = _swayRotation = Vector3.zero;
         _walkingSpeed = _walkingAmount = _sprintProgress = _sprintVelocity = _crouchProgress = _crouchVelocity = 0f;
         LocalPositionOffset = Vector3.zero;
@@ -143,11 +148,18 @@ public sealed class PvpWeaponProceduralMotion
         CurrentLeanRoll = 0f;
     }
 
-    /// <summary>启动武器检视动画计时，由 PvpWeaponRig.StartInspect 在非换弹态调用。</summary>
-    public void StartInspect() { _inspecting = true; _inspectTime = 0f; }
+    /// <summary>启动武器检视动画计时，由 PvpWeaponRig.StartInspect 在非换弹且未贴墙时调用。</summary>
+    public void StartInspect() { if (_wallAvoidance.TuckProgress <= 0.08f) { _inspecting = true; _inspectTime = 0f; } }
 
-    /// <summary>中止武器检视状态并归零计时，由开火、切枪、瞄准或冲刺打断时调用。</summary>
+    /// <summary>中止武器检视状态并归零计时，由开火、切枪、瞄准、冲刺或贴墙打断时调用。</summary>
     public void CancelInspect() { _inspecting = false; _inspectTime = 0f; }
+
+    /// <summary>推进贴墙自动抬枪收枪位姿与超偏角禁射判定，由 PvpWeaponRig 每帧探测墙距后调用。</summary>
+    public void StepWallAvoidance(byte weaponId, byte muzzleId, float wallDistance, float deltaTime)
+    {
+        _wallAvoidance.Step(weaponId, muzzleId, wallDistance, deltaTime);
+        if (_wallAvoidance.TuckProgress > 0.08f) CancelInspect();
+    }
 
     /// <summary>叠加近裁剪面防穿模推离位移至局部偏移，由 PvpWeaponRig.ConstrainAimPresentation 调用。</summary>
     public void AddPositionOffset(Vector3 localShift) => LocalPositionOffset += localShift;
@@ -166,21 +178,13 @@ public sealed class PvpWeaponProceduralMotion
 
     /// <summary>每帧合成全部程序化位移与旋转偏移，由 PvpWeaponRig.TickPresentation 调用。</summary>
     public void TickFrame(
-        PvpWeaponDefinition definition,
-        float deltaTime,
-        float aimProgress,
-        Vector2 lookDelta,
-        float moveSpeed,
-        bool sprint,
-        bool grounded,
-        bool isReloading,
-        float lean,
-        float crouch)
+        PvpWeaponDefinition definition, float deltaTime, float aimProgress, Vector2 lookDelta,
+        float moveSpeed, bool sprint, bool grounded, bool isReloading, float lean, float crouch)
     {
         _ads = Mathf.Clamp01(aimProgress);
         _elapsed += deltaTime;
         float hipWeight = 1f - _ads;
-        bool sprintPlaying = sprint && !isReloading && _ads < 0.5f;
+        bool sprintPlaying = sprint && !isReloading && _ads < 0.5f && _wallAvoidance.TuckProgress < 0.2f;
         PvpMotionDefinition motion = definition.motion;
 
         _springs.StepSprings(definition, _ads, hipWeight, sprintPlaying, deltaTime, out Vector3 springPos, out Vector3 springRot);
@@ -188,19 +192,13 @@ public sealed class PvpWeaponProceduralMotion
         StepStanceAndLean(motion, deltaTime, hipWeight, sprintPlaying, lean, crouch, out Vector3 stancePos, out Vector3 stanceRot);
         EvaluateInspect(deltaTime, hipWeight, isReloading, sprintPlaying, out Vector3 inspectPos, out Vector3 inspectRot);
 
-        LocalPositionOffset = springPos + _swayPosition + bobPos + CurrentLeanPosition + inspectPos + stancePos;
-        LocalRotationOffset = Quaternion.Euler(springRot + _swayRotation + bobRot + stanceRot + inspectRot);
+        LocalPositionOffset = springPos + _swayPosition + bobPos + CurrentLeanPosition + inspectPos + stancePos + _wallAvoidance.PositionOffset * hipWeight;
+        LocalRotationOffset = Quaternion.Euler(springRot + _swayRotation + bobRot + stanceRot + inspectRot + _wallAvoidance.RotationEulerOffset * hipWeight);
     }
 
     private void StepSwayAndBob(
-        PvpMotionDefinition motion,
-        float deltaTime,
-        float hipWeight,
-        Vector2 lookDelta,
-        float moveSpeed,
-        bool grounded,
-        out Vector3 breathAndBobPos,
-        out Vector3 breathAndBobRot)
+        PvpMotionDefinition motion, float deltaTime, float hipWeight, Vector2 lookDelta,
+        float moveSpeed, bool grounded, out Vector3 breathAndBobPos, out Vector3 breathAndBobRot)
     {
         Vector2 lookVelocity = lookDelta / Mathf.Max(deltaTime, 0.001f) * 0.5f;
         Vector3 targetSwayPos = ClampAxes(new Vector3(lookVelocity.x, lookVelocity.y, 0f) * motion.swayPositionInput, motion.swayPositionLimit) * motion.swayAmplification;
@@ -219,14 +217,8 @@ public sealed class PvpWeaponProceduralMotion
     }
 
     private void StepStanceAndLean(
-        PvpMotionDefinition motion,
-        float deltaTime,
-        float hipWeight,
-        bool sprintPlaying,
-        float lean,
-        float crouch,
-        out Vector3 stancePos,
-        out Vector3 stanceRot)
+        PvpMotionDefinition motion, float deltaTime, float hipWeight, bool sprintPlaying,
+        float lean, float crouch, out Vector3 stancePos, out Vector3 stanceRot)
     {
         float clampedLean = Mathf.Clamp(lean, -1f, 1f);
         Vector3 leanOffset = clampedLean < 0f ? motion.leanHipPositionLeft * (-clampedLean) : motion.leanHipPositionRight * clampedLean;
@@ -246,7 +238,7 @@ public sealed class PvpWeaponProceduralMotion
         inspectPos = Vector3.zero;
         inspectRot = Vector3.zero;
         if (!_inspecting) return;
-        if (isReloading || sprintPlaying || _ads > 0.08f) { CancelInspect(); return; }
+        if (isReloading || sprintPlaying || _ads > 0.08f || _wallAvoidance.TuckProgress > 0.08f) { CancelInspect(); return; }
         _inspectTime += deltaTime;
         if (_inspectTime >= INSPECT_DURATION) { CancelInspect(); return; }
 

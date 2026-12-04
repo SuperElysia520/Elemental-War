@@ -4,12 +4,14 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.Serialization;
 
-/// <summary>PVP 网络角色服务器权威生命值、阵营战绩、重生校准与客户端预测受击对账组件。</summary>
+/// <summary>PVP 网络角色服务器权威生命值、阵营战绩、5秒重生校准、击杀播报同步与预测受击对账组件。</summary>
 [DisallowMultipleComponent]
 public class PvpPlayerCombat : NetworkBehaviour
 {
+    private const float DEFAULT_RESPAWN_DELAY_SECONDS = 5f;
+
     [SerializeField, FormerlySerializedAs("maxHealth")] private float _maxHealth = 100f;
-    [SerializeField, FormerlySerializedAs("respawnDelay")] private float _respawnDelay = 3f;
+    [SerializeField, FormerlySerializedAs("respawnDelay")] private float _respawnDelay = DEFAULT_RESPAWN_DELAY_SECONDS;
     [SerializeField, FormerlySerializedAs("headHitboxRadius")] private float _headHitboxRadius = 0.14f;
     [SerializeField, FormerlySerializedAs("headHitboxVerticalOffset")] private float _headHitboxVerticalOffset = 0.06f;
     [SerializeField, FormerlySerializedAs("bodyBloodImpactPrefab")] private GameObject _bodyBloodImpactPrefab;
@@ -36,8 +38,12 @@ public class PvpPlayerCombat : NetworkBehaviour
     private LobbyState _subscribedLobby;
     private bool _isPvpSession, _lastFallForward, _nameplateResolved, _validationForceClientPrediction;
 
-    public float MaxHealth => _maxHealth; public float RespawnDelay => _respawnDelay; public float BodyBloodScale => _bodyBloodScale;
-    public GameObject BodyBloodImpactPrefab => _bodyBloodImpactPrefab; public GameObject HeadBloodImpactPrefab => _headBloodImpactPrefab; public AudioClip HeadshotReceivedSound => _headshotReceivedSound;
+    public float MaxHealth => _maxHealth;
+    public float RespawnDelay => _respawnDelay;
+    public float BodyBloodScale => _bodyBloodScale;
+    public GameObject BodyBloodImpactPrefab => _bodyBloodImpactPrefab;
+    public GameObject HeadBloodImpactPrefab => _headBloodImpactPrefab;
+    public AudioClip HeadshotReceivedSound => _headshotReceivedSound;
     public LobbyTeam Team => (LobbyTeam)TeamValue.Value;
     public int TeamNumber => TeamNumberValue.Value;
     public string DisplayName => DisplayNameValue.Value.ToString();
@@ -62,6 +68,7 @@ public class PvpPlayerCombat : NetworkBehaviour
 #endif
 
     private void Awake() => _presenter.CacheComponents(gameObject);
+
     /// <summary>在 NetworkObject.Spawn 前写入初始队伍、队内编号与安全昵称快照，由大厅生成逻辑调用。</summary>
     public void ConfigureBeforeSpawn(LobbyTeam team, int teamNumber, string displayName)
     {
@@ -71,6 +78,7 @@ public class PvpPlayerCombat : NetworkBehaviour
         DisplayNameValue.Reset(new FixedString64Bytes(PvpCombatNameSanitizer.Sanitize(displayName)));
         Kills.Reset(0); Deaths.Reset(0); HeadshotKills.Reset(0);
     }
+
     /// <summary>在网络玩家对象生成时初始化受击盒、绑定同步状态与大厅事件并重置权威战绩，由 NGO 运行时调用。</summary>
     public override void OnNetworkSpawn()
     {
@@ -88,29 +96,50 @@ public class PvpPlayerCombat : NetworkBehaviour
 
     /// <summary>在网络对象反生成时退订事件、移出玩家注册表并停止复活协程，由 NGO 运行时调用。</summary>
     public override void OnNetworkDespawn() => ReleaseRuntimeLifecycleState();
+
     /// <summary>在组件销毁时兜底退订全部事件并交由基类释放网络变量，由 Unity 生命周期调用。</summary>
     public override void OnDestroy() { ReleaseRuntimeLifecycleState(); base.OnDestroy(); }
+
     private void Update()
     {
         if (!_nameplateResolved) _nameplateResolved = _presenter.TryResolveTeammateNameplate(this);
         if (_ledger.ShouldRollbackPredictedDeath(IsDead.Value, Time.unscaledTime)) _presenter.SetPredictedDeadVisual(false, false);
     }
 
-    /// <summary>服务端结算弹丸权威伤害、击杀计数、生涯快照与延时复活，由武器弹道系统调用。</summary>
-    public void ApplyProjectileDamage(PvpPlayerCombat attacker, float damage, bool isHeadshot, Vector3 hitPoint, Vector3 shotDirection)
+    /// <summary>服务端结算带武器标识的弹丸权威伤害、击杀播报与5秒复活，由弹道系统调用。</summary>
+    public void ApplyServerBallisticHit(PvpPlayerCombat attacker, in PvpServerHitPayload hit)
     {
-        if (!IsServer || !_isPvpSession || IsDead.Value || damage <= 0f || attacker == null || attacker == this || !attacker.IsSpawned) return;
+        if (!IsServer || !_isPvpSession || IsDead.Value || hit.Damage <= 0f || attacker == null || attacker == this || !attacker.IsSpawned) return;
         LobbyState lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
         if (lobby == null || lobby.IsPvpMatchOver || attacker.Team == LobbyTeam.None || Team == LobbyTeam.None || attacker.Team == Team) return;
 
-        CurrentHealth.Value = Mathf.Max(0f, CurrentHealth.Value - damage);
-        ShowHitFeedbackClientRpc(hitPoint, shotDirection, isHeadshot);
+        CurrentHealth.Value = Mathf.Max(0f, CurrentHealth.Value - hit.Damage);
+        ShowHitFeedbackClientRpc(hit.HitPoint, hit.ShotDirection, hit.IsHeadshot);
         if (CurrentHealth.Value > 0f) return;
 
-        _lastFallForward = shotDirection.sqrMagnitude > 0.0001f && Vector3.Dot(transform.forward, shotDirection) >= 0f;
+        ExecuteServerLethalKill(attacker, lobby, in hit);
+    }
+
+    /// <summary>兼容旧探针的弹丸伤害入口，自动解析攻击者当前武器并转发至权威弹道结算。</summary>
+    public void ApplyProjectileDamage(PvpPlayerCombat attacker, float damage, bool isHeadshot, Vector3 hitPoint) =>
+        ApplyProjectileDamage(attacker, damage, isHeadshot, hitPoint, Vector3.forward);
+
+    /// <summary>兼容旧探针的弹丸伤害重载（保留给测试探针 DemoAlignmentRuntimeProbe 调用）。</summary>
+    public void ApplyProjectileDamage(PvpPlayerCombat attacker, float damage, bool isHeadshot, Vector3 hitPoint, Vector3 shotDirection)
+    {
+        byte weaponId = attacker != null && attacker.TryGetComponent(out PvpLoadoutCombat loadout) && loadout.ActiveDefinition != null
+            ? loadout.ActiveDefinition.weaponId
+            : (byte)0;
+        ApplyServerBallisticHit(attacker, new PvpServerHitPayload(damage, weaponId, isHeadshot, hitPoint, shotDirection));
+    }
+
+    private void ExecuteServerLethalKill(PvpPlayerCombat attacker, LobbyState lobby, in PvpServerHitPayload hit)
+    {
+        _lastFallForward = hit.ShotDirection.sqrMagnitude > 0.0001f && Vector3.Dot(transform.forward, hit.ShotDirection) >= 0f;
         IsDead.Value = true; RespawnAtServerTime.Value = NetworkManager.Singleton.ServerTime.Time + _respawnDelay;
-        Deaths.Value++; attacker.RecordServerKill(isHeadshot);
+        Deaths.Value++; attacker.RecordServerKill(hit.IsHeadshot);
         LobbyManager.Instance?.CaptureCareerPlayer(this); LobbyManager.Instance?.CaptureCareerPlayer(attacker);
+        BroadcastKillFeedClientRpc(PvpHitFeedbackPresenter.BuildKillEvent(attacker, this, in hit));
         lobby.RegisterPvpKill(attacker.Team);
         if (!lobby.IsPvpMatchOver) _respawnCoroutine = StartCoroutine(RespawnAfterDelay());
     }
@@ -141,9 +170,12 @@ public class PvpPlayerCombat : NetworkBehaviour
         if (_presenter.OwnerNetTransform != null) _presenter.OwnerNetTransform.SetState(position, rotation, transform.localScale, false);
         ForceSpawnTransformClientRpc(position, rotation);
     }
+
     internal void RecordServerKill(bool isHeadshot) { Kills.Value++; if (isHeadshot) HeadshotKills.Value++; }
     [ClientRpc] private void ShowHitFeedbackClientRpc(Vector3 hitPoint, Vector3 shotDirection, bool isHeadshot) => ProcessHitFeedbackPresentation(hitPoint, shotDirection, isHeadshot);
     [ClientRpc] private void ForceSpawnTransformClientRpc(Vector3 position, Quaternion rotation) => _presenter.ApplySpawnTransform(transform, position, rotation);
+    [ClientRpc] private void BroadcastKillFeedClientRpc(PvpKillFeedEvent killEvent) => PvpMatchEventBus.PublishKillFeed(in killEvent);
+
     private void ProcessHitFeedbackPresentation(Vector3 hitPoint, Vector3 shotDirection, bool isHeadshot)
     {
         bool wasPredicted = _ledger.ConsumePredictedImpact(NetworkObjectId, Time.unscaledTime);
@@ -164,30 +196,10 @@ public class PvpPlayerCombat : NetworkBehaviour
         CurrentHealth.Value = _maxHealth; RespawnAtServerTime.Value = 0d; IsDead.Value = false; _respawnCoroutine = null;
     }
 
-    private void InitializeServerSpawnState()
-    {
-        CurrentHealth.Value = _maxHealth; IsDead.Value = false; _lastFallForward = false; RespawnAtServerTime.Value = 0d;
-        Kills.Value = 0; Deaths.Value = 0; HeadshotKills.Value = 0; LobbyManager.Instance?.CaptureCareerPlayer(this);
-    }
-
-    private void BindNetworkEvents(LobbyState lobby)
-    {
-        UnbindNetworkEvents(); IsDead.OnValueChanged += HandleDeadChanged; CurrentHealth.OnValueChanged += HandleHealthChanged;
-        if (lobby != null) { _subscribedLobby = lobby; _subscribedLobby.OnChanged += HandleMatchStateChanged; }
-    }
-
-    private void UnbindNetworkEvents()
-    {
-        IsDead.OnValueChanged -= HandleDeadChanged; CurrentHealth.OnValueChanged -= HandleHealthChanged;
-        if (!ReferenceEquals(_subscribedLobby, null)) { _subscribedLobby.OnChanged -= HandleMatchStateChanged; _subscribedLobby = null; }
-    }
-
-    private void ReleaseRuntimeLifecycleState()
-    {
-        UnbindNetworkEvents(); LobbyManager.Instance?.UnregisterPlayer(this); _ledger.ClearInstance();
-        if (_respawnCoroutine != null) { StopCoroutine(_respawnCoroutine); _respawnCoroutine = null; }
-    }
-
+    private void InitializeServerSpawnState() { CurrentHealth.Value = _maxHealth; IsDead.Value = false; _lastFallForward = false; RespawnAtServerTime.Value = 0d; Kills.Value = 0; Deaths.Value = 0; HeadshotKills.Value = 0; LobbyManager.Instance?.CaptureCareerPlayer(this); }
+    private void BindNetworkEvents(LobbyState lobby) { UnbindNetworkEvents(); IsDead.OnValueChanged += HandleDeadChanged; CurrentHealth.OnValueChanged += HandleHealthChanged; if (lobby != null) { _subscribedLobby = lobby; _subscribedLobby.OnChanged += HandleMatchStateChanged; } }
+    private void UnbindNetworkEvents() { IsDead.OnValueChanged -= HandleDeadChanged; CurrentHealth.OnValueChanged -= HandleHealthChanged; if (!ReferenceEquals(_subscribedLobby, null)) { _subscribedLobby.OnChanged -= HandleMatchStateChanged; _subscribedLobby = null; } }
+    private void ReleaseRuntimeLifecycleState() { UnbindNetworkEvents(); LobbyManager.Instance?.UnregisterPlayer(this); _ledger.ClearInstance(); if (_respawnCoroutine != null) { StopCoroutine(_respawnCoroutine); _respawnCoroutine = null; } }
     private void HandleHealthChanged(float prev, float next) { if (_ledger.ReconcileHealthChange(prev, next, IsDead.Value)) _presenter.SetPredictedDeadVisual(false, false); }
     private void HandleDeadChanged(bool prev, bool next) { _ledger.ClearInstance(); ApplyDeadState(next); }
     private void ApplyDeadState(bool dead) { _presenter.ApplyDeadVisualsAndColliders(dead, _lastFallForward); HandleMatchStateChanged(); }

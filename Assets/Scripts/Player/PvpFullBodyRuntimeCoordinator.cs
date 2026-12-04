@@ -108,9 +108,11 @@ internal sealed class PvpBodyPhysicsAndSyncHelper
     }
 }
 
-/// <summary>全身控制器运行期逐帧协调器：串联运动逻辑、输入采样、相机弹簧、动画 IK 与步伐声效。</summary>
+/// <summary>全身控制器运行期逐帧协调器：串联运动逻辑、输入采样、相机弹簧、贴墙收枪、动画 IK 与步伐声效。</summary>
 internal sealed class PvpFullBodyRuntimeCoordinator
 {
+    private const float WALL_TUCK_CANCEL_ADS_THRESHOLD = 0.12f;
+
     internal readonly PvpLocomotionLogic Locomotion = new PvpLocomotionLogic();
     internal readonly PvpRemoteAvatarMotionLogic RemoteMotion = new PvpRemoteAvatarMotionLogic();
     internal readonly PvpLocalInputSampler Input = new PvpLocalInputSampler();
@@ -208,12 +210,18 @@ internal sealed class PvpFullBodyRuntimeCoordinator
     public void StepLocalOwner(PvpFullBodyController owner, in PvpLocomotionConfig cfg, float sensitivity, float deltaTime)
     {
         Input.ToggleEscapeCursorLock();
-        bool active = ControlsEnabled && Cursor.lockState == CursorLockMode.Locked;
+        bool active = ControlsEnabled && !InMatchOverlayRegistry.IsOverlayOpen &&
+                      !InMatchOverlayRegistry.IsChatInputOpen && Cursor.lockState == CursorLockMode.Locked;
         float fovScale = CameraRig.ViewCamera != null ? Mathf.Clamp(CameraRig.ViewCamera.fieldOfView / Mathf.Max(1f, owner.FieldOfView), 0.15f, 1f) : 1f;
         Input.SampleStanceAndLook(active, Combat.IsReloading || Combat.IsSwitching, sensitivity, fovScale, Ads, deltaTime, ValidationAiming, ValidationCrouching, ValidationLean, ControlsEnabled, ref Yaw, ref Pitch, out Move, out Look, out Aiming, out WantsFire, out Sprinting, out int leanDir);
         owner.transform.rotation = Quaternion.Euler(0f, Yaw, 0f);
         StepOwnerKinematics(owner, in cfg, active, leanDir, deltaTime);
-        Input.DispatchWeaponCommands(active, Aiming, WantsFire, Sprinting, Combat, Rig, owner.AimRotation * Vector3.forward, ref LaserOff);
+
+        Ray aimRay = new Ray(owner.EyePosition, owner.AimRotation * Vector3.forward);
+        Rig.SampleWallAvoidance(aimRay, owner.transform, deltaTime);
+        if (Rig.IsWallBlocked || Rig.WallTuckProgress > WALL_TUCK_CANCEL_ADS_THRESHOLD)
+            Aiming = false;
+        Input.DispatchWeaponCommands(active, Aiming, WantsFire, Sprinting, Combat, Rig, aimRay.direction, ref LaserOff);
     }
 
     public void StepRemoteAvatar(PvpFullBodyController owner, byte netPose, Vector2 netMove, float netPitch, float netYaw, float deltaTime)
@@ -224,6 +232,9 @@ internal sealed class PvpFullBodyRuntimeCoordinator
         float refSpeed = ResolveStanceSpeed(owner, (netPose & 2) != 0, remoteCrouch);
         if (Rig.ActiveDefinition != null && Aiming) refSpeed *= Mathf.Max(0.2f, Rig.ActiveDefinition.aimMovementMultiplier);
         Move = RemoteMotion.StepRemote(owner.transform.position, owner.transform.rotation, netPose, netMove, netPitch, netYaw, owner.WalkSpeed, refSpeed, Probe.ProbeGroundBelow(owner.transform, 0.10f), Probe.ProbeGroundBelow(owner.transform, 0.22f), deltaTime, Time.unscaledTime, out Sprinting, out bool jumped, out float landImpact);
+        Rig.SampleWallAvoidance(new Ray(owner.EyePosition, owner.AimRotation * Vector3.forward), owner.transform, deltaTime);
+        if (Rig.IsWallBlocked || Rig.WallTuckProgress > WALL_TUCK_CANCEL_ADS_THRESHOLD)
+            Aiming = false;
         if (jumped) Rig?.PlayJump();
         if (landImpact > 0f) Rig?.PlayLand(landImpact);
     }
@@ -238,7 +249,9 @@ internal sealed class PvpFullBodyRuntimeCoordinator
         float stanceSpeed = ResolveStanceSpeed(owner, Sprinting, Input.IsCrouching);
         float presentSpeed = localOwner ? Locomotion.HorizontalSpeed : Move.magnitude * stanceSpeed;
         Rig.TickPresentation(deltaTime, Ads, Look * sensitivity, presentSpeed, Sprinting, grounded, owner.EffectiveLean, Input.CrouchFraction);
-        Rig.TickLaser(owner.IsLaserEnabled && !IsDead, owner.transform);
+        bool isLaserActive = owner.IsLaserEnabled && !IsDead;
+        if (localOwner) Rig.ScheduleLocalLaser(isLaserActive, CameraRig.ViewCamera, owner.transform);
+        else Rig.TickLaser(isLaserActive, owner.transform);
         CameraRig.SetCrosshairVisible(Ads < 0.7f);
     }
 

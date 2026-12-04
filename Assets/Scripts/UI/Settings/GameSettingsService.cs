@@ -1,51 +1,67 @@
 using System;
+using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace FPS.Settings
 {
-    /// <summary>Local, versioned settings. Only Apply writes the player's saved configuration.</summary>
+    /// <summary>全局本地设置持久化与运行时应用服务；仅在玩家点击“应用设置”时写入磁盘。</summary>
     [DefaultExecutionOrder(-1000)]
     public sealed class GameSettingsService : MonoBehaviour
     {
         public const string PreferenceKey = "FPS.Settings.v1";
+        private const string REMEMBERED_USER_KEY = "FPS.Settings.RememberedUsername";
         public static event Action<GameSettingsData> Changed;
-        private static GameSettingsData current;
-        private static GameSettingsService instance;
-        private AudioSource uiAudio;
-        private AudioClip click;
-        public static GameSettingsData Current
-        {
-            get
-            {
-                if (current == null) current = ReadSaved();
-                return current;
-            }
-        }
+
+        private static GameSettingsData _current;
+        private static GameSettingsService _instance;
+        private AudioSource _uiAudio;
+        private AudioClip _clickClip;
+
+        public static GameSettingsData Current => _current ?? (_current = ReadSaved());
         public static string LastSaved => PlayerPrefs.GetString(PreferenceKey + ".time", "");
+        public static float CombatSfxScale => Current.mute ? 0f : Mathf.Clamp01(Current.combatSfx / 100f);
+        public static float TeamVoiceScale => Current.mute ? 0f : Mathf.Clamp01(Current.teamVoice / 100f);
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ClearStatics() { instance = null; current = null; Changed = null; }
+        private static void ClearStatics() { _instance = null; _current = null; Changed = null; }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Bootstrap()
         {
-            if (DedicatedServerBootstrap.IsDedicatedServerProcess || instance != null) return;
+            if (DedicatedServerBootstrap.IsDedicatedServerProcess || _instance != null) return;
             var go = new GameObject("GameSettings");
-            DontDestroyOnLoad(go); instance = go.AddComponent<GameSettingsService>();
+            DontDestroyOnLoad(go);
+            _instance = go.AddComponent<GameSettingsService>();
         }
+
         private void Awake()
         {
-            if (instance != null && instance != this) { Destroy(gameObject); return; }
-            instance = this;
+            if (_instance != null && _instance != this) { Destroy(gameObject); return; }
+            _instance = this;
             ApplyRuntime(Current, true);
-            SceneManager.sceneLoaded += SceneLoaded;
-            var canvasObject = new GameObject("ConfiguredCrosshairCanvas", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(SettingsGameplayCrosshair));
-            canvasObject.transform.SetParent(transform, false);
-            var canvas = canvasObject.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 5;
-            var scaler = canvasObject.GetComponent<UnityEngine.UI.CanvasScaler>();
-            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 0.5f;
-            uiAudio = gameObject.AddComponent<AudioSource>(); uiAudio.playOnAwake = false; uiAudio.spatialBlend = 0;
+            SceneManager.sceneLoaded += HandleSceneLoaded;
+            CreateCrosshairCanvas();
+            _uiAudio = gameObject.AddComponent<AudioSource>();
+            _uiAudio.playOnAwake = false;
+            _uiAudio.spatialBlend = 0f;
         }
+
+        private void CreateCrosshairCanvas()
+        {
+            var canvasObj = new GameObject("ConfiguredCrosshairCanvas",
+                typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(SettingsGameplayCrosshair));
+            canvasObj.transform.SetParent(transform, false);
+            var canvas = canvasObj.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 5;
+            var scaler = canvasObj.GetComponent<UnityEngine.UI.CanvasScaler>();
+            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+        }
+
+        /// <summary>从本地 PlayerPrefs 读取并清洗玩家保存的设置，供首次访问与校验测试调用，异常时回退默认值并打印警告。</summary>
         public static GameSettingsData ReadSaved()
         {
             var result = GameSettingsData.Defaults();
@@ -55,86 +71,121 @@ namespace FPS.Settings
                 if (!string.IsNullOrEmpty(json)) JsonUtility.FromJsonOverwrite(json, result);
                 result.Sanitize();
             }
-            catch (Exception e) { Debug.LogWarning("[Settings] 本地设置无法读取，使用默认值。" + e.Message); result = GameSettingsData.Defaults(); }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[Settings] 本地设置无法读取，使用默认值。" + ex.Message);
+                result = GameSettingsData.Defaults();
+            }
             return result;
         }
+
+        /// <summary>校验并持久化保存设置草稿，同时立即应用运行时参数并广播 Changed 事件，由设置面板保存时调用。</summary>
         public static bool Save(GameSettingsData draft, out string error)
         {
             var next = draft.Copy(); next.Sanitize();
-            string previous = PlayerPrefs.GetString(PreferenceKey, ""), previousTime = LastSaved;
+            string previousJson = PlayerPrefs.GetString(PreferenceKey, ""), previousTime = LastSaved;
             var before = Current.Copy();
             try
             {
-                ApplyRuntime(next, true);
+                bool hasDisplayChanged = !next.DisplayEquals(before);
+                ApplyRuntime(next, hasDisplayChanged);
                 PlayerPrefs.SetString(PreferenceKey, JsonUtility.ToJson(next));
                 PlayerPrefs.SetString(PreferenceKey + ".time", DateTime.Now.ToString("HH:mm:ss"));
                 PlayerPrefs.Save();
-                current = next;
-                Changed?.Invoke(current);
-                error = ""; return true;
+                _current = next;
+                Changed?.Invoke(_current);
+                error = "";
+                return true;
             }
-            catch (Exception e)
+            catch (Exception ex)
             {
-                current = before; ApplyRuntime(before, true);
-                if (previous.Length > 0) PlayerPrefs.SetString(PreferenceKey, previous); else PlayerPrefs.DeleteKey(PreferenceKey);
-                if (previousTime.Length > 0) PlayerPrefs.SetString(PreferenceKey + ".time", previousTime); else PlayerPrefs.DeleteKey(PreferenceKey + ".time");
-                error = "设置保存失败：" + e.Message; return false;
+                RestorePreviousSave(before, previousJson, previousTime);
+                error = "设置保存失败：" + ex.Message;
+                return false;
             }
         }
-        private static void ApplyRuntime(GameSettingsData data, bool display)
+
+        private static void RestorePreviousSave(GameSettingsData before, string previousJson, string previousTime)
+        {
+            _current = before; ApplyRuntime(before, true);
+            if (previousJson.Length > 0) PlayerPrefs.SetString(PreferenceKey, previousJson); else PlayerPrefs.DeleteKey(PreferenceKey);
+            if (previousTime.Length > 0) PlayerPrefs.SetString(PreferenceKey + ".time", previousTime); else PlayerPrefs.DeleteKey(PreferenceKey + ".time");
+        }
+
+        private static void ApplyRuntime(GameSettingsData data, bool shouldApplyDisplay)
         {
             if (DedicatedServerBootstrap.IsDedicatedServerProcess) return;
             QualitySettings.SetQualityLevel(data.quality, true);
-            // Quality presets also set vSync. The user's independent vSync choice takes precedence.
             QualitySettings.vSyncCount = data.vsync ? 1 : 0;
             Application.targetFrameRate = data.fpsCap;
-            AudioListener.volume = data.mute ? 0 : data.master / 100f;
-            if (display) ApplyDisplay(data);
+            AudioListener.volume = data.mute ? 0f : data.master / 100f;
+            if (!data.priv_rememberUsername) PlayerPrefs.DeleteKey(REMEMBERED_USER_KEY);
+            if (shouldApplyDisplay) ApplyDisplay(data);
         }
+
+        /// <summary>将显示模式与分辨率应用至窗口系统（编辑器内跳过桌面改分辨率），由设置服务与显示预览调用。</summary>
         public static void ApplyDisplay(GameSettingsData data)
         {
             if (DedicatedServerBootstrap.IsDedicatedServerProcess) return;
             if (!GameSettingsData.TryResolution(data.resolution, out int width, out int height)) return;
-            var mode = data.displayMode == 0 ? FullScreenMode.ExclusiveFullScreen : data.displayMode == 1 ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
-            // Changing desktop resolution in an embedded Game view is neither meaningful nor safe.
+            var mode = data.displayMode == 0 ? FullScreenMode.ExclusiveFullScreen
+                : data.displayMode == 1 ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
             if (!Application.isEditor) Screen.SetResolution(width, height, mode);
         }
-        private void SceneLoaded(Scene scene, LoadSceneMode mode)
+
+        /// <summary>根据隐私开关读取上次记住的登录账号名，供登录场景初始化调用，无副作用。</summary>
+        public static string GetRememberedUsername()
+            => Current.priv_rememberUsername ? PlayerPrefs.GetString(REMEMBERED_USER_KEY, string.Empty) : string.Empty;
+
+        /// <summary>根据隐私开关保存或清除最近一次登录成功的账号名，供登录控制器登录成功时调用，会写入 PlayerPrefs。</summary>
+        public static void SaveRememberedUsername(string username)
         {
-            bool menu = scene.name == "Login" || scene.name == "GameLobby";
-            foreach (var root in scene.GetRootGameObjects())
-            {
-                foreach (var t in root.GetComponentsInChildren<RectTransform>(true))
-                    if (t.name == "CrossHair" || t.name == "CrossHairPoint")
-                        foreach (var graphic in t.GetComponentsInChildren<UnityEngine.UI.Graphic>(true)) graphic.enabled = false;
-                if (menu)
-                {
-                    foreach (var audio in root.GetComponentsInChildren<AudioSource>(true))
-                        if (audio.loop && audio.spatialBlend < 0.1f && audio.GetComponent<SettingsAudioChannel>() == null)
-                            audio.gameObject.AddComponent<SettingsAudioChannel>().Configure(audio, true);
-                    foreach(var video in root.GetComponentsInChildren<UnityEngine.Video.VideoPlayer>(true))
-                        if(video.GetComponent<SettingsVideoAudioChannel>()==null)video.gameObject.AddComponent<SettingsVideoAudioChannel>();
-                }
-            }
+            if (!Current.priv_rememberUsername || string.IsNullOrWhiteSpace(username)) { PlayerPrefs.DeleteKey(REMEMBERED_USER_KEY); return; }
+            PlayerPrefs.SetString(REMEMBERED_USER_KEY, username.Trim());
+            PlayerPrefs.Save();
         }
+
+        /// <summary>安全清理应用临时缓存目录下的散落临时文件（不影响云端档案与 PlayerPrefs 设置），由隐私页清理按钮调用。</summary>
+        public static int ClearLocalTempCache()
+        {
+            string cacheDir = Application.temporaryCachePath;
+            if (string.IsNullOrEmpty(cacheDir) || !Directory.Exists(cacheDir)) return 0;
+            int removedCount = 0;
+            string[] files = Directory.GetFiles(cacheDir, "*", SearchOption.AllDirectories);
+            for (int i = 0; i < files.Length; i++)
+            {
+                try { File.Delete(files[i]); removedCount++; }
+                catch (Exception ex) { Debug.LogWarning("[Settings] 跳过正在占用的缓存文件：" + ex.Message); }
+            }
+            return removedCount;
+        }
+
+        private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            bool isMenu = scene.name == "Login" || scene.name == "GameLobby";
+            foreach (var root in scene.GetRootGameObjects()) SettingsSceneChannelBinder.ProcessSceneRoot(root, isMenu);
+        }
+
+        /// <summary>播放轻量的合成界面点击音效，由设置面板控件变更时调用，按界面音效音量播放一次短音频。</summary>
         public static void PlayUiClick()
         {
-            if (instance == null || instance.uiAudio == null || Current.uiSfx <= 0) return;
-            if (instance.click == null)
+            if (_instance == null || _instance._uiAudio == null || Current.uiSfx <= 0f) return;
+            if (_instance._clickClip == null)
             {
-                const int samples = 1000;
-                var wave = new float[samples];
-                for (int i = 0; i < samples; i++) wave[i] = Mathf.Sin(i * 0.31f) * Mathf.Exp(-i / 140f) * 0.1f;
-                instance.click = AudioClip.Create("Settings UI Click", samples, 1, 44100, false);
-                instance.click.SetData(wave, 0);
+                const int SAMPLE_COUNT = 1000;
+                var wave = new float[SAMPLE_COUNT];
+                for (int i = 0; i < SAMPLE_COUNT; i++) wave[i] = Mathf.Sin(i * 0.31f) * Mathf.Exp(-i / 140f) * 0.1f;
+                _instance._clickClip = AudioClip.Create("Settings UI Click", SAMPLE_COUNT, 1, 44100, false);
+                _instance._clickClip.SetData(wave, 0);
             }
-            instance.uiAudio.PlayOneShot(instance.click, Current.uiSfx / 100f);
+            _instance._uiAudio.PlayOneShot(_instance._clickClip, Current.uiSfx / 100f);
         }
+
         private void OnDestroy()
         {
-            SceneManager.sceneLoaded -= SceneLoaded;
-            if (click != null) Destroy(click);
-            if (instance == this) instance = null;
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            if (_clickClip != null) Destroy(_clickClip);
+            if (_instance == this) _instance = null;
         }
     }
 }

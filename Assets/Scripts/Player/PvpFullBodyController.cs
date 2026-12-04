@@ -50,7 +50,7 @@ public sealed class PvpFullBodyController : NetworkBehaviour, ICrosshairStatePro
     private bool _validationForceRemote;
 
     public static PvpFullBodyController LocalPlayer => _localCameraOwner;
-    public bool LocalControlsEnabled => _rt.ControlsEnabled && !_rt.IsDead && Cursor.lockState == CursorLockMode.Locked;
+    public bool LocalControlsEnabled => _rt.ControlsEnabled && !_rt.IsDead && !InMatchOverlayRegistry.IsOverlayOpen && !InMatchOverlayRegistry.IsChatInputOpen && Cursor.lockState == CursorLockMode.Locked;
     public float CrosshairActivity => _rt.Move.magnitude * 4f + (_rt.WantsFire ? 5f : 0f);
     public bool IsCrosshairVisible => IsSpawned && LocalControlsEnabled && _rt.Ads < 0.7f && (_rt.Health == null || !_rt.Health.IsDead.Value);
     public float CrosshairDynamicSpread => CrosshairActivity;

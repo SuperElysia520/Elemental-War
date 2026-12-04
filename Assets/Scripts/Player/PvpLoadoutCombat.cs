@@ -80,7 +80,7 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     /// <summary>释放本地扳机按住网络标志，由全身控制器在失焦或冻结控制时调用。</summary>
     public void CancelLocalInput() { if (EffectiveIsOwner && IsSpawned) triggerHeld.Value = false; }
 
-    /// <summary>本地玩家每帧提交扳机输入、执行预测后坐力/曳光命中并发射权威 ServerRpc。</summary>
+    /// <summary>本地玩家每帧提交扳机输入、执行预测后坐力/曳光命中并发射权威 ServerRpc（贴墙超偏角时自动禁射）。</summary>
     public void SetTrigger(bool held, bool pressed, bool aiming, Vector3 direction)
     {
         bool busy = IsBusyForLocalFire();
@@ -143,11 +143,11 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         Physics.SyncTransforms();
         byte muzzleId = ActiveMuzzleId;
         float spreadScale = aimed ? 1f : WeaponLoadoutRules.EffectiveHipSpreadMultiplier(ActiveUnderbarrelId, _rt.Body == null || _rt.Body.IsLaserEnabled);
-        Vector3 origin = _rt.Rig.Muzzle != null ? _rt.Rig.Muzzle.position : _rt.Body.EyePosition;
-        Vector3 baseDir = _rt.Ballistics.ResolveFireDirection(transform, _rt.Body.EyePosition, origin, requestedDirection.normalized, def.range);
-        Vector3 shotDir = _rt.ServerSpray.SampleDirection(baseDir, def, aimed, spreadScale);
-        ShotClientRpc(def.weaponId, muzzleId, origin, shotDir);
-        _rt.Ballistics.LaunchServerFlight(transform, _rt.Health, _rt.Body.EyePosition, origin, shotDir, def, muzzleId, PvpLoadoutPresentationCoordinator.ComputeCatchUpSeconds(IsOwner, NetworkManager, OwnerClientId), _envImpactCallback);
+        Vector3 muzzleOrigin = _rt.Rig.Muzzle != null ? _rt.Rig.Muzzle.position : _rt.Body.EyePosition;
+        PvpResolvedShotRay shotRay = _rt.Ballistics.ResolveShotRay(transform, def, new Ray(_rt.Body.EyePosition, requestedDirection.normalized), muzzleOrigin);
+        Vector3 shotDir = _rt.ServerSpray.SampleDirection(shotRay.Direction, def, aimed, spreadScale);
+        ShotClientRpc(def.weaponId, muzzleId, muzzleOrigin, shotDir);
+        _rt.Ballistics.LaunchServerFlight(transform, _rt.Health, _rt.Body.EyePosition, shotRay.Origin, shotDir, def, muzzleId, PvpLoadoutPresentationCoordinator.ComputeCatchUpSeconds(IsOwner, NetworkManager, OwnerClientId), _envImpactCallback);
     }
 
     [ClientRpc] private void ShotClientRpc(byte weaponId, byte muzzleId, Vector3 origin, Vector3 direction) => _rt.HandleRemoteShot(transform, EffectiveIsOwner, weaponId, muzzleId, origin, direction, Now);
@@ -160,10 +160,10 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         if (!IsSpawned) return;
         _rt.FinishElapsedReload(Now);
         float deltaTime = Mathf.Max(0.001f, Time.deltaTime);
-        if (EffectiveIsOwner) _rt.LocalSpray.Tick(ActiveDefinition, transform.position, triggerHeld.Value, deltaTime);
+        if (EffectiveIsOwner) _rt.TickLocalSpray(ActiveDefinition, transform.position, triggerHeld.Value, deltaTime);
         if (IsServer)
         {
-            _rt.ServerSpray.Tick(ActiveDefinition, transform.position, triggerHeld.Value, deltaTime);
+            _rt.TickServerSpray(ActiveDefinition, transform.position, triggerHeld.Value, deltaTime);
             if (reloadAt.Value > 0d && Now >= reloadAt.Value) CompleteReloadServer();
             _rt.Ballistics.TickFlights(transform, _rt.Health, Time.deltaTime, _envImpactCallback);
         }
@@ -198,5 +198,5 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     private void SlotChanged(byte before, byte after) => _rt.OnSlotChanged(slot.Value, ActiveDefinition, transform.position);
     private void DeadChanged(bool before, bool dead) { _rt.OnDeadChanged(dead, ActiveDefinition, transform.position); if (IsServer) { reloadAt.Value = 0d; equipAt.Value = 0d; if (!dead) Refill(); } }
     private void UnbindNetworkEvents() { slot.OnValueChanged -= SlotChanged; if (!ReferenceEquals(_subscribedHealth, null)) { _subscribedHealth.IsDead.OnValueChanged -= DeadChanged; _subscribedHealth = null; } }
-    private bool IsBusyForLocalFire() { double skew = EffectiveIsOwner && !IsServer ? CLIENT_STATE_SAFETY_MARGIN : 0d; return (reloadAt.Value > 0d && reloadAt.Value + skew > Now) || (equipAt.Value > 0d && equipAt.Value + skew > Now); }
+    private bool IsBusyForLocalFire() { if (_rt.Rig != null && _rt.Rig.IsWallBlocked) return true; double skew = EffectiveIsOwner && !IsServer ? CLIENT_STATE_SAFETY_MARGIN : 0d; return (reloadAt.Value > 0d && reloadAt.Value + skew > Now) || (equipAt.Value > 0d && equipAt.Value + skew > Now); }
 }

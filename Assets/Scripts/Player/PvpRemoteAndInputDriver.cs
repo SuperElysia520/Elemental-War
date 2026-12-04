@@ -168,6 +168,7 @@ internal sealed class PvpLocalInputSampler
 
     public void ToggleEscapeCursorLock()
     {
+        if (InMatchOverlayRegistry.HasEscapeController) return;
         if (Keyboard.current == null || !Keyboard.current.escapeKey.wasPressedThisFrame) return;
         bool lockMouse = Cursor.lockState != CursorLockMode.Locked;
         Cursor.lockState = lockMouse ? CursorLockMode.Locked : CursorLockMode.None;
@@ -208,16 +209,15 @@ internal sealed class PvpLocalInputSampler
     public void DispatchWeaponCommands(bool active, bool aiming, bool wantsFire, bool sprinting, PvpLoadoutCombat combat, PvpWeaponRig rig, Vector3 aimForward, ref bool laserOff)
     {
         if (!active) { combat.CancelLocalInput(); return; }
-        if (_input.Player.First.WasPressedThisFrame()) combat.RequestSlot(0);
-        if (_input.Player.Second.WasPressedThisFrame()) combat.RequestSlot(1);
-        if (Mouse.current != null && Mathf.Abs(Mouse.current.scroll.ReadValue().y) > 0.1f)
+        if (_configuredInput.PrimaryWeaponPressed) combat.RequestSlot(0);
+        if (_configuredInput.SecondaryWeaponPressed) combat.RequestSlot(1);
+        if (_configuredInput.QuickSwitchPressed)
             combat.RequestSlot((byte)(combat.ActiveSlot == 0 ? 1 : 0));
         if (_configuredInput.ReloadPressed) combat.RequestReload();
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && (keyboard.bKey.wasPressedThisFrame || keyboard.vKey.wasPressedThisFrame)) combat.RequestFireMode();
-        if (keyboard != null && keyboard.tKey.wasPressedThisFrame && rig.ActiveUnderbarrelId == 1) { laserOff = !laserOff; rig.PlayToggleCue(); }
+        if (_configuredInput.FireModePressed) combat.RequestFireMode();
+        if (_configuredInput.LaserTogglePressed && rig.ActiveUnderbarrelId == 1) { laserOff = !laserOff; rig.PlayToggleCue(); }
         bool busy = aiming || wantsFire || sprinting || combat.IsReloading || combat.IsSwitching;
-        if (keyboard != null && keyboard.fKey.wasPressedThisFrame && !busy) rig.StartInspect();
+        if (_configuredInput.InspectPressed && !busy) rig.StartInspect();
         if (busy) rig.CancelInspect();
         combat.SetTrigger(wantsFire, _input.Player.Fire.WasPressedThisFrame(), aiming, aimForward);
     }

@@ -14,6 +14,7 @@ namespace FPS.UI
         private readonly LobbyManager lobby;
         private readonly CustomizationModel draft = new CustomizationModel();
         private readonly CustomRoomController custom;
+        private LobbySettingsSessionBridge settingsBridge;
         private bool disposed, modal, observedParty, returningToLogin;
         private Action confirmed;
         private string draftMessage = "";
@@ -37,6 +38,12 @@ namespace FPS.UI
             { profile.AvatarRequested += SaveAvatar; profile.PersonalRequested += SavePersonal; }
             foreach (var page in view.pages) if (page is FPS.Settings.SettingsPanelView settings)
                 settings.CloseRequested += SettingsClosed;
+            settingsBridge = new LobbySettingsSessionBridge(new LobbySettingsSessionContext
+            {
+                view = view, account = account, party = party, lobby = lobby,
+                beginReturnToLogin = () => { returningToLogin = true; Model.IsBusy = true; },
+                closeSettingsPage = SettingsClosed
+            });
             view.messageDialog.Confirmed += CloseDialog; view.messageDialog.Cancelled += CloseDialog;
             view.confirmDialog.Confirmed += Confirm; view.confirmDialog.Cancelled += CloseDialog;
             account.StateChanged += AccountChanged; account.ProfileChanged += ProfileChanged;
@@ -334,6 +341,7 @@ namespace FPS.UI
             { profile.AvatarRequested -= SaveAvatar; profile.PersonalRequested -= SavePersonal; }
             foreach (var page in view.pages) if (page is FPS.Settings.SettingsPanelView settings)
                 settings.CloseRequested -= SettingsClosed;
+            settingsBridge?.Dispose(); settingsBridge = null;
             view.messageDialog.Confirmed -= CloseDialog; view.messageDialog.Cancelled -= CloseDialog;
             view.confirmDialog.Confirmed -= Confirm; view.confirmDialog.Cancelled -= CloseDialog;
             account.StateChanged -= AccountChanged; account.ProfileChanged -= ProfileChanged;

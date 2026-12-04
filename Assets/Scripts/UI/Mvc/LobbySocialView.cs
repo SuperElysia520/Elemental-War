@@ -129,6 +129,16 @@ namespace FPS.UI
             nextSync = 0;
         }
 
+        internal void OpenBlocked()
+        {
+            chat = false;
+            team = false;
+            tab = FriendsTab.Blocked;
+            screen.gameObject.SetActive(true);
+            Rebuild();
+            nextSync = 0;
+        }
+
         internal void Close()
         {
             if (!IsOpen) return;

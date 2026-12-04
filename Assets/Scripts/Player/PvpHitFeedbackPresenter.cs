@@ -208,6 +208,14 @@ internal sealed class PvpHitFeedbackPresenter
         return isVictimOwner && owner.NetworkObject != null && owner.NetworkObject.IsPlayerObject && !owner.IsDead.Value;
     }
 
+    public static PvpKillFeedEvent BuildKillEvent(PvpPlayerCombat killer, PvpPlayerCombat victim, in PvpServerHitPayload hit) => new PvpKillFeedEvent
+    {
+        KillerClientId = killer.OwnerClientId, VictimClientId = victim.OwnerClientId,
+        KillerTeam = (byte)killer.Team, VictimTeam = (byte)victim.Team,
+        WeaponId = hit.WeaponId, IsHeadshot = hit.IsHeadshot,
+        KillerName = killer.DisplayNameValue.Value, VictimName = victim.DisplayNameValue.Value
+    };
+
     private static GameObject ResolveBloodPrefab(in PvpBloodFeedbackConfig cfg, bool isHeadshot)
     {
         GameObject primary = isHeadshot ? cfg.HeadPrefab : cfg.BodyPrefab;

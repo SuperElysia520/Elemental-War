@@ -2048,7 +2048,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _maxHealth: 100
-  _respawnDelay: 3
+  _respawnDelay: 5
   _headHitboxRadius: 0.14
   _headHitboxVerticalOffset: 0.06
   _bodyBloodImpactPrefab: {fileID: 2058035180154977513, guid: 6f37b9a9ea8e0854d8fa7ea01d0b638a,
