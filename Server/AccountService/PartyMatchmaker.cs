@@ -8,6 +8,7 @@ namespace Fps.AccountService;
 /// <summary>Probes the existing discovery ports on the same host before allocating an actual gameplay process.</summary>
 public sealed class PartyMatchmaker(PartyStore parties, AccountStore accounts, ILogger<PartyMatchmaker> logger) : BackgroundService
 {
+    private const int ACCOUNT_PROTOCOL_VERSION = 8;
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
@@ -41,7 +42,7 @@ public sealed class PartyMatchmaker(PartyStore parties, AccountStore accounts, I
             using JsonDocument document = JsonDocument.Parse(text[prefix.Length..]);
             JsonElement root = document.RootElement;
             return root.GetProperty("gamePort").GetInt32() == port && root.GetProperty("canCreate").GetBoolean()
-                && !root.GetProperty("hasRoom").GetBoolean() && root.GetProperty("accountProtocolVersion").GetInt32() == 6 ? port : 0;
+                && !root.GetProperty("hasRoom").GetBoolean() && root.GetProperty("accountProtocolVersion").GetInt32() == ACCOUNT_PROTOCOL_VERSION ? port : 0;
         }
         catch (Exception error) when (error is SocketException or OperationCanceledException or JsonException or KeyNotFoundException)
         { return 0; }

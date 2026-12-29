@@ -19,7 +19,7 @@ public static class PvpRifleGirlPrefabBuilder
     private const string JumpAudioPath = "Assets/Plugins/Low Poly FPS Pack/Components/Audio/Misc/swish-1.wav";
     private const string LandAudioPath = "Assets/Plugins/Low Poly FPS Pack/Components/Audio/Impacts/thud.wav";
     private const string HeadshotAudioPath = "Assets/Resource/Audio/爆头击杀.mp3";
-    private const string BloodImpactPath = "Assets/Resources/PvpWeapons/Effects/BloodImpact.prefab";
+    private const string BloodImpactPath = "Assets/Resource/BloodImpact.prefab";
     private static readonly string OutputDirectory = Path.GetFullPath(Path.Combine(Application.dataPath, "../tmp/PvpMigration"));
     private static readonly HumanBodyBones[] RequiredBones =
     {
@@ -303,7 +303,7 @@ public static class PvpRifleGirlPrefabBuilder
                 rightHandOffset.eulerAngles,
                 walkClip, runClip, jumpClip, landClip);
             root.AddComponent<PvpLoadoutCombat>();
-            root.AddComponent<PvpPlayerCombat>().ConfigureHitFeedbackForEditor(demoBlood, demoBlood, 1f, 1.65f, headshotClip, 3f, 1f);
+            root.AddComponent<PvpPlayerCombat>().ConfigureHitFeedbackForEditor(null, null, 1f, 1.65f, null, 3f, 1f);
             root.GetComponent<RifleGirlAppearance>().Apply(CharacterAppearanceData.Default);
             ValidateStructure(root);
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath, out bool savedSuccessfully);
@@ -442,14 +442,15 @@ public static class PvpRifleGirlPrefabBuilder
             "Player capsule is invalid.");
         Require(body.EyeHeight > 1f && body.EyeHeight < capsule.height, "Eye position does not fit the body capsule.");
         Require(body.CrouchEyeHeight > 0.65f && body.CrouchEyeHeight < body.EyeHeight, "Crouch eye height must lie below standing eye height.");
-        Require(Mathf.Approximately(body.FieldOfView, 75f) && Mathf.Approximately(body.CrouchSpeed, 3f) && Mathf.Approximately(body.SprintSpeed, 10f),
-            "Demo movement and camera baseline values must be configured on the PVP body.");
+        Require(Mathf.Approximately(body.FieldOfView, 75f) && Mathf.Approximately(body.WalkSpeed, 4f) &&
+            Mathf.Approximately(body.CrouchSpeed, 2.5f) && Mathf.Approximately(body.SprintSpeed, 6.5f),
+            "Expected PVP field of view 75 and walk, crouch, sprint speeds 4, 2.5, 6.5.");
         Require(body.MovementAudioConfig.IsConfigured, "Movement audio clips must be configured on PvpFullBodyController.");
         Require(root.GetComponent<PvpWeaponRig>() != null && root.GetComponent<RifleGirlAppearance>() != null,
             "Shared body presentation components are missing.");
         PvpPlayerCombat health = root.GetComponent<PvpPlayerCombat>();
-        Require(health.BodyBloodImpactPrefab != null && health.HeadBloodImpactPrefab != null && health.HeadshotReceivedSound != null,
-            "PVP hit feedback references are missing.");
+        Require(health.BodyBloodImpactPrefab == null && health.HeadBloodImpactPrefab == null && health.HeadshotReceivedSound == null,
+            "PVP network prefab embeds client-only impact assets.");
         ValidateController(animator.runtimeAnimatorController as AnimatorController);
         return new ValidationResult
         {

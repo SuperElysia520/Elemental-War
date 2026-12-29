@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 
 namespace Fps.AccountService;
 
@@ -7,10 +8,13 @@ public sealed record MatchMember(string AccountId, byte Team, int Revision);
 public sealed record MatchAdmission(string MatchId, int ServerPort, MatchMember[] Roster);
 public sealed record PartyMatch(string MatchId, string ServerAddress, int ServerPort, byte Team);
 public sealed record PartyView(string Id, string Name, string MapName, string OwnerAccountId,
-    string State, PartyMember[] Members, PartyMatch? Match);
-public sealed record PartyState(PartyView? Party, string Message = "");
+    string State, PartyMember[] Members, PartyMatch? Match,
+    long QueuedAtUnixSeconds = 0, int EstimatedWaitSeconds = 0,
+    int MaxMembers = PartyStore.Capacity, bool HasPassword = false);
+public sealed record PartyState(PartyView? Party, string Message = "", long ServerUnixSeconds = 0);
 public sealed record PartyList(PartyView[] Rooms);
-public sealed record JoinPartyRequest(string? PartyId);
+public sealed record CreatePartyRequest(string? RoomName = null, string? MapName = null, int MaxMembers = 0, string? Password = null);
+public sealed record JoinPartyRequest(string? PartyId, string? Password = null);
 public sealed record ReadyPartyRequest(bool Ready);
 public sealed record MatchServerEvent(string? MatchId, int ServerPort, string? Event);
 public sealed record SlotReservation(string MatchId);
@@ -18,17 +22,28 @@ public sealed record SlotReservation(string MatchId);
 /// <summary>Authoritative pre-match parties. Gameplay remains on the existing NGO dedicated servers.</summary>
 public sealed class PartyStore
 {
+    public const int MinCapacity = 2;
     public const int Capacity = 5;
+    public const int MaxRoomNameLength = 24;
+    public const int MaxPasswordLength = 16;
+    public const int DefaultEstimatedWaitSeconds = 45;
+    private const int MinEstimatedWaitSeconds = 5;
+    private const int MaxEstimatedWaitSeconds = 300;
+    private const int RecentWaitSampleLimit = 16;
     private sealed class Member(Profile profile, DateTimeOffset now)
     {
         public Profile Profile = profile;
         public bool Ready;
         public DateTimeOffset SeenAt = now;
     }
-    private sealed class Party(string id, Profile owner, DateTimeOffset now)
+    private sealed class Party(string id, Profile owner, string roomName, string mapName, int maxMembers, byte[]? passwordHash, DateTimeOffset now)
     {
         public readonly string Id = id;
         public readonly string Owner = owner.AccountId;
+        public readonly string RoomName = roomName;
+        public readonly string MapName = mapName;
+        public readonly int MaxMembers = maxMembers;
+        public readonly byte[]? PasswordHash = passwordHash;
         public readonly List<Member> Members = [new(owner, now)];
         public DateTimeOffset? QueuedAt;
         public string? MatchId;
@@ -46,7 +61,10 @@ public sealed class PartyStore
     private readonly Dictionary<string, Party> parties = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Match> matches = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> messages = new(StringComparer.Ordinal);
+    private readonly Queue<int> recentMatchWaitSeconds = new();
     private readonly TimeProvider clock;
+    private int lastObservedIdleServerCount = -1;
+    private readonly HashSet<string> allowedMaps;
     public string MapName { get; }
     public string ServerAddress { get; }
     public int StartPort { get; }
@@ -57,6 +75,8 @@ public sealed class PartyStore
     {
         this.clock = clock;
         MapName = configuration["PvpMatchmaking:MapName"] ?? "测试地图1";
+        string[] configuredMaps = configuration.GetSection("PvpMatchmaking:AllowedMaps").Get<string[]>() ?? [];
+        allowedMaps = new HashSet<string>(configuredMaps.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim()), StringComparer.Ordinal) { MapName };
         ServerAddress = configuration["PvpMatchmaking:ServerAddress"] ?? "";
         StartPort = configuration.GetValue("PvpMatchmaking:StartPort", 7777);
         ServerCount = configuration.GetValue("PvpMatchmaking:ServerCount", 10);
@@ -65,15 +85,19 @@ public sealed class PartyStore
             throw new InvalidOperationException("Invalid PvpMatchmaking port pool.");
     }
 
-    public PartyState Create(Profile actor)
+    public PartyState Create(Profile actor, CreatePartyRequest? request = null)
     {
+        string roomName = NormalizeRoomName(request?.RoomName);
+        string mapName = NormalizeMapName(request?.MapName);
+        int maxMembers = NormalizeMaxMembers(request?.MaxMembers ?? 0);
+        byte[]? passwordHash = HashRoomPassword(request?.Password);
         lock (gate)
         {
             Sweep();
             Party? existing = Find(actor.AccountId);
             if (existing != null) return State(existing, actor);
             if (parties.Count >= 1000) throw Error("party_limit", "队伍数量已达到上限，请稍后再试。");
-            Party party = new(Guid.NewGuid().ToString("N"), actor, clock.GetUtcNow());
+            Party party = new(Guid.NewGuid().ToString("N"), actor, roomName, mapName, maxMembers, passwordHash, clock.GetUtcNow());
             parties.Add(party.Id, party);
             return State(party, actor);
         }
@@ -86,7 +110,7 @@ public sealed class PartyStore
             Sweep();
             Party? party = Find(actor.AccountId);
             messages.Remove(actor.AccountId, out string? message);
-            return party != null ? State(party, actor, message ?? "") : new(null, message ?? "");
+            return party != null ? State(party, actor, message ?? "") : new(null, message ?? "", NowUnixSeconds);
         }
     }
 
@@ -102,7 +126,7 @@ public sealed class PartyStore
         }
     }
 
-    public PartyState Join(Profile actor, string? id)
+    public PartyState Join(Profile actor, string? id, string? password = null, bool bypassPassword = false)
     {
         lock (gate)
         {
@@ -110,7 +134,8 @@ public sealed class PartyStore
             if (Find(actor.AccountId) != null) throw Error("already_in_party", "请先离开当前队伍。");
             if (id == null || !parties.TryGetValue(id, out Party? party)) throw Error("party_gone", "队伍已解散，请刷新房间列表。");
             if (party.MatchId != null || party.QueuedAt != null) throw Error("party_matching", "队伍正在匹配，暂时不能加入。");
-            if (party.Members.Count >= Capacity) throw Error("party_full", "队伍已满。");
+            if (party.Members.Count >= party.MaxMembers) throw Error("party_full", "队伍已满。");
+            if (!bypassPassword && party.PasswordHash != null) VerifyRoomPassword(party.PasswordHash, password);
             party.Members.Add(new(actor, clock.GetUtcNow()));
             ResetReady(party);
             return State(party, actor);
@@ -142,7 +167,7 @@ public sealed class PartyStore
             if (party == null) return Create(actor).Party!;
             if (party.Owner != actor.AccountId) throw Error("owner_required", "只有队长可以发送邀请。");
             if (party.MatchId != null || party.QueuedAt != null) throw Error("party_matching", "停止匹配后才能邀请好友。");
-            if (party.Members.Count >= Capacity) throw Error("party_full", "队伍已满。");
+            if (party.Members.Count >= party.MaxMembers) throw Error("party_full", "队伍已满。");
             return State(party, actor).Party!;
         }
     }
@@ -155,7 +180,7 @@ public sealed class PartyStore
             if (!parties.TryGetValue(id, out var party) || party.Owner != inviter)
                 throw Error("party_gone", "邀请的队伍已解散。");
             if (Find(actor.AccountId)?.Id == id) return;
-            Join(actor, id);
+            Join(actor, id, bypassPassword: true);
         }
     }
 
@@ -206,7 +231,7 @@ public sealed class PartyStore
         {
             Sweep();
             Party? party = Find(actor.AccountId);
-            if (party == null) return new(null);
+            if (party == null) return new(null, "", NowUnixSeconds);
             if (party.MatchId != null && matches.TryGetValue(party.MatchId, out Match? match) && !match.Started)
                 End(match, "有玩家离开，匹配已取消，请重新准备。");
             if (party.Owner == actor.AccountId) Dissolve(party, "房主已离开，队伍已解散。");
@@ -217,7 +242,7 @@ public sealed class PartyStore
                 ResetReady(party);
             }
             messages.Remove(actor.AccountId);
-            return new(null);
+            return new(null, "", NowUnixSeconds);
         }
     }
 
@@ -290,6 +315,8 @@ public sealed class PartyStore
         lock (gate)
         {
             Sweep();
+            DateTimeOffset now = clock.GetUtcNow();
+            int availablePorts = idlePorts.Distinct().Count(p => p >= StartPort && p < StartPort + ServerCount && !matches.Values.Any(m => m.Port == p));
             foreach (int port in idlePorts.Order())
             {
                 if (port < StartPort || port >= StartPort + ServerCount || matches.Values.Any(m => m.Port == port)) continue;
@@ -311,9 +338,16 @@ public sealed class PartyStore
                 MatchMember[] roster = red.SelectMany(p => p.Members.Select(m => new MatchMember(m.Profile.AccountId, 1, m.Profile.Revision)))
                     .Concat(blue.SelectMany(p => p.Members.Select(m => new MatchMember(m.Profile.AccountId, 2, m.Profile.Revision)))).ToArray();
                 string id = Guid.NewGuid().ToString("N");
-                matches.Add(id, new(id, port, roster, red.Concat(blue).Select(p => p.Id).ToArray(), clock.GetUtcNow()));
-                foreach (Party party in red.Concat(blue)) { party.MatchId = id; party.QueuedAt = null; }
+                matches.Add(id, new(id, port, roster, red.Concat(blue).Select(p => p.Id).ToArray(), now));
+                availablePorts = Math.Max(0, availablePorts - 1);
+                foreach (Party party in red.Concat(blue))
+                {
+                    RecordWaitSample(party, now);
+                    party.MatchId = id;
+                    party.QueuedAt = null;
+                }
             }
+            lastObservedIdleServerCount = availablePorts;
         }
     }
 
@@ -389,12 +423,85 @@ public sealed class PartyStore
         member.SeenAt = clock.GetUtcNow();
         return member;
     }
-    private PartyState State(Party party, Profile actor, string message = "") { Touch(party, actor); return new(View(party), message); }
-    private PartyView View(Party party) => new(party.Id, "团队对抗", MapName, party.Owner,
+    private long NowUnixSeconds => clock.GetUtcNow().ToUnixTimeSeconds();
+    private PartyState State(Party party, Profile actor, string message = "") { Touch(party, actor); return new(View(party), message, NowUnixSeconds); }
+    private PartyView View(Party party) => new(party.Id, party.RoomName, party.MapName, party.Owner,
         party.MatchId != null ? "Matched" : party.QueuedAt != null ? "Matching" : "Waiting",
         party.Members.Select(m => new PartyMember(m.Profile, m.Profile.AccountId == party.Owner || m.Ready)).ToArray(),
         party.MatchId != null && matches.TryGetValue(party.MatchId, out Match? match)
-            ? new(match.Id, ServerAddress, match.Port, match.Roster.Single(m => m.AccountId == party.Owner).Team) : null);
+            ? new(match.Id, ServerAddress, match.Port, match.Roster.Single(m => m.AccountId == party.Owner).Team) : null,
+        party.QueuedAt?.ToUnixTimeSeconds() ?? 0,
+        EstimateWaitSeconds(party),
+        party.MaxMembers,
+        party.PasswordHash != null);
+
+    private static string NormalizeRoomName(string? roomName)
+    {
+        if (string.IsNullOrWhiteSpace(roomName)) return "团队对抗";
+        string trimmed = roomName.Trim();
+        if (trimmed.Length > MaxRoomNameLength || trimmed.Any(c => char.IsControl(c) || c is '<' or '>'))
+            throw new ApiException(400, "invalid_room_name", "房间名称长度需在 1~24 字之间，且不含特殊字符。");
+        return trimmed;
+    }
+
+    private string NormalizeMapName(string? mapName)
+    {
+        if (string.IsNullOrWhiteSpace(mapName)) return MapName;
+        string trimmed = mapName.Trim();
+        if (!allowedMaps.Contains(trimmed))
+            throw new ApiException(400, "invalid_map", "所选地图暂未开放。");
+        return trimmed;
+    }
+
+    private static int NormalizeMaxMembers(int maxMembers)
+    {
+        if (maxMembers == 0) return Capacity;
+        if (maxMembers is < MinCapacity or > Capacity)
+            throw new ApiException(400, "invalid_capacity", "队伍人数上限需在 2 到 5 人之间。");
+        return maxMembers;
+    }
+
+    private static byte[]? HashRoomPassword(string? password)
+    {
+        if (string.IsNullOrEmpty(password)) return null;
+        if (password.Length > MaxPasswordLength || !password.All(char.IsAsciiLetterOrDigit))
+            throw new ApiException(400, "invalid_password", "房间密码需为 1~16 位字母或数字。");
+        return SHA256.HashData(Encoding.UTF8.GetBytes(password));
+    }
+
+    private static void VerifyRoomPassword(byte[] expectedHash, string? password)
+    {
+        if (string.IsNullOrEmpty(password))
+            throw new ApiException(403, "password_required", "该房间需要输入密码。");
+        byte[] actualHash = SHA256.HashData(Encoding.UTF8.GetBytes(password));
+        if (!CryptographicOperations.FixedTimeEquals(expectedHash, actualHash))
+            throw new ApiException(403, "wrong_password", "房间密码错误，请重新输入。");
+    }
+
+    private void RecordWaitSample(Party party, DateTimeOffset matchedAt)
+    {
+        if (!party.QueuedAt.HasValue) return;
+        int waited = (int)Math.Clamp(Math.Round((matchedAt - party.QueuedAt.Value).TotalSeconds), 1, MaxEstimatedWaitSeconds);
+        recentMatchWaitSeconds.Enqueue(waited);
+        while (recentMatchWaitSeconds.Count > RecentWaitSampleLimit) recentMatchWaitSeconds.Dequeue();
+    }
+
+    private int EstimateWaitSeconds(Party party)
+    {
+        if (party.QueuedAt == null || party.MatchId != null) return 0;
+        int baseline = recentMatchWaitSeconds.Count > 0
+            ? (int)Math.Round(recentMatchWaitSeconds.Average())
+            : DefaultEstimatedWaitSeconds;
+        var queued = parties.Values.Where(p => p.QueuedAt != null && p.MatchId == null).ToArray();
+        bool serversSaturated = matches.Count >= ServerCount || lastObservedIdleServerCount == 0;
+        if (serversSaturated)
+            return Math.Clamp(baseline + 30, MinEstimatedWaitSeconds, MaxEstimatedWaitSeconds);
+        bool readyToPair = RequireFullTeams
+            ? queued.Sum(p => p.Members.Count) >= Capacity * 2
+            : queued.Length >= 2;
+        int adjusted = readyToPair ? Math.Min(baseline, 10) : baseline;
+        return Math.Clamp(adjusted, MinEstimatedWaitSeconds, MaxEstimatedWaitSeconds);
+    }
     private static void ResetReady(Party party) { foreach (Member member in party.Members) member.Ready = false; }
     private void Dissolve(Party party, string message)
     {

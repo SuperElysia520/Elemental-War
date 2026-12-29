@@ -3,12 +3,13 @@ using System.Collections.Generic;
 
 namespace FPS.UI
 {
-    public enum LobbyPage { MainMenu, Home, Party, Rooms, CustomRoom, Customization, Profile, Settings, Wardrobe, Arsenal }
+    // 页面和按钮的编号已写入预制体，保留已下线入口的编号空位。
+    public enum LobbyPage { Home = 1, Rooms = 3, CustomRoom = 4, Profile = 6, Settings = 7, Wardrobe = 8, Arsenal = 9 }
     public enum LobbyAction
     {
-        Back, Multiplayer, Pve, CustomPvp, Character, Clothes, Loadout, Profile,
+        Back = 0, Multiplayer = 1, CustomPvp = 3, Clothes = 5, Loadout, Profile,
         CreateParty, Rooms, RefreshRooms, Primary, LeaveParty, Exit, Placeholder,
-        SaveProfile, ReloadProfile, CreateRoom, JoinRoom, RefreshCustomRooms, StartRoom, LeaveRoom,
+        SaveProfile, CreateRoom = 17, JoinRoom, RefreshCustomRooms, StartRoom, LeaveRoom,
         SelectRed, SelectBlue, SelectCharacter, ProfileOverview, ProfileInformation, Avatar, CloseAvatarPicker, Settings,
         Training, Friends, Chat
     }
@@ -16,6 +17,7 @@ namespace FPS.UI
     /// <summary>Scene-local navigation state. Account and party data remain owned by their services.</summary>
     public sealed class LobbyModel
     {
+        internal FPS.Contracts.IClientRules Rules { get; set; }
         private readonly Stack<LobbyPage> history = new Stack<LobbyPage>();
         public LobbyPage Page { get; private set; } = LobbyPage.Home;
         public string Status { get; set; } = "";
@@ -25,27 +27,22 @@ namespace FPS.UI
         public LanDiscovery.RoomEntry SelectedRoom { get; set; }
         public event Action Changed;
 
-        public void Navigate(LobbyPage page, bool remember = true)
+        public void Navigate(LobbyPage page)
         {
-            page = Normalize(page);
             if (Page == page) return;
-            if (remember) history.Push(Page);
+            if (Rules == null || Rules.RememberPage((int)Page, (int)page)) history.Push(Page);
             Page = page;
             Changed?.Invoke();
         }
         public void Reset(LobbyPage page)
         {
-            history.Clear(); Page = Normalize(page); Changed?.Invoke();
+            history.Clear(); Page = page; Changed?.Invoke();
         }
         public void Back()
         {
-            Page = history.Count > 0 ? Normalize(history.Pop()) : LobbyPage.Home;
+            Page = history.Count > 0 ? history.Pop() : LobbyPage.Home;
             Changed?.Invoke();
         }
-        public void Notify() => Changed?.Invoke();
-        // Keep serialized enum ordinals compatible with older prefabs and callers.
-        // The initial menu and party are now states of the same homepage.
-        private static LobbyPage Normalize(LobbyPage page) => page == LobbyPage.MainMenu || page == LobbyPage.Party ? LobbyPage.Home : page;
     }
 
     public sealed class CustomizationModel
@@ -65,40 +62,5 @@ namespace FPS.UI
             Loadout = (profile != null ? profile.loadout : PvpLoadoutData.Default).Sanitized();
             savedAppearance = Appearance; savedLoadout = Loadout;
         }
-        public void Change(int choice, int direction)
-        {
-            var appearance = Appearance; var loadout = Loadout;
-            switch (choice)
-            {
-                case 0: appearance.outfitId = Cycle(appearance.outfitId, direction, 3); break;
-                case 1: appearance.faceId = Cycle(appearance.faceId, direction, 5); break;
-                case 2: if (appearance.outfitId != 2) appearance.clothColorId = Cycle(appearance.clothColorId, direction, 5); break;
-                case 3: appearance.hairColorId = Cycle(appearance.hairColorId, direction, 4); break;
-                case 4: appearance.hat = !appearance.hat; break;
-                case 5: if (appearance.outfitId != 2) appearance.accessories = !appearance.accessories; break;
-                case 6: loadout.primaryWeaponId = (byte)(loadout.primaryWeaponId == 0 ? 2 : 0); break;
-                case 7: loadout.primarySightId = Cycle(loadout.primarySightId, direction, 6); break;
-                case 8: loadout.sidearmSightId = (byte)(loadout.sidearmSightId == 0 ? 3 : 0); break;
-            }
-            Appearance = appearance.Sanitized(); Loadout = loadout.Sanitized();
-        }
-        public string Value(int choice)
-        {
-            string[] outfits = { "外套裙装", "裙装", "运动装" };
-            string[] sights = { "铁瞄", "红点 1", "红点 2", "红点 3", "全息瞄具", "8 倍镜" };
-            switch (choice)
-            {
-                case 0: return outfits[Appearance.outfitId];
-                case 1: return "预设 " + (Appearance.faceId + 1);
-                case 2: return Appearance.outfitId == 2 ? "运动装原色" : "配色 " + (Appearance.clothColorId + 1);
-                case 3: return "发色 " + (Appearance.hairColorId + 1);
-                case 4: return Appearance.hat ? "佩戴" : "不佩戴";
-                case 5: return Appearance.outfitId == 2 ? "此套装不适用" : Appearance.accessories ? "佩戴" : "不佩戴";
-                case 6: return Loadout.primaryWeaponId == 2 ? "狙击枪" : "突击步枪";
-                case 7: return sights[Loadout.primarySightId];
-                default: return sights[Loadout.sidearmSightId];
-            }
-        }
-        private static byte Cycle(byte value, int step, int count) => (byte)((value + step + count) % count);
     }
 }

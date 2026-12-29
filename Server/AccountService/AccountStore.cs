@@ -27,7 +27,7 @@ public sealed partial class AccountStore : IDisposable
     private readonly string dummyHash;
     private Dictionary<string, Account> accounts;
     private int nextUid;
-    private readonly Dictionary<string, (string SessionHash, DateTimeOffset Expires, MatchAdmission? Match)> tickets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string SessionHash, DateTimeOffset Expires, MatchAdmission? Match, RoomAccess? RoomAccess)> tickets = new(StringComparer.Ordinal);
 
     public AccountStore(IConfiguration configuration, IWebHostEnvironment environment)
     {
@@ -166,13 +166,16 @@ public sealed partial class AccountStore : IDisposable
         }
     }
 
-    public void Logout(string token)
+    /// <summary>退出接口调用时撤销当前会话。最后一个有效会话退出后，返回需要下线的账号 ID。</summary>
+    public string? Logout(string token)
     {
         lock (gate)
         {
             var (key, account) = Resolve(token);
             var hash = HashToken(token);
-            Persist(key, account with { Sessions = account.Sessions.Where(s => s.TokenHash != hash).ToList() });
+            var sessions = account.Sessions.Where(s => s.TokenHash != hash).ToList();
+            Persist(key, account with { Sessions = sessions });
+            return sessions.Any(s => s.ExpiresAt > DateTimeOffset.UtcNow) ? null : account.Id;
         }
     }
 
@@ -265,7 +268,7 @@ public sealed partial class AccountStore : IDisposable
         }
     }
 
-    public GameTicketResponse CreateGameTicket(string token, MatchAdmission? match = null)
+    public GameTicketResponse CreateGameTicket(string token, MatchAdmission? match = null, RoomAccess? roomAccess = null)
     {
         lock (gate)
         {
@@ -277,7 +280,7 @@ public sealed partial class AccountStore : IDisposable
                 tickets.Remove(key);
             var ticket = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var expires = now.AddSeconds(60);
-            tickets.Add(HashToken(ticket), (hash, expires, match));
+            tickets.Add(HashToken(ticket), (hash, expires, match, roomAccess));
             return new GameTicketResponse(ticket, expires.ToUnixTimeSeconds());
         }
     }
@@ -289,7 +292,7 @@ public sealed partial class AccountStore : IDisposable
             if (ticket == null || ticket.Length != 64 || !tickets.Remove(HashToken(ticket), out var entry)
                 || entry.Expires <= DateTimeOffset.UtcNow)
                 throw new ApiException(401, "invalid_ticket", "入场凭证已失效，请重新加入房间。");
-            return ResolveHash(entry.SessionHash).account.Profile with { Match = entry.Match };
+            return ResolveHash(entry.SessionHash).account.Profile with { Match = entry.Match, RoomAccess = entry.RoomAccess };
         }
     }
 

@@ -36,7 +36,7 @@ public class PvpPlayerCombat : NetworkBehaviour
     private readonly PvpHitFeedbackPresenter _presenter = new PvpHitFeedbackPresenter();
     private Coroutine _respawnCoroutine;
     private LobbyState _subscribedLobby;
-    private bool _isPvpSession, _lastFallForward, _nameplateResolved, _validationForceClientPrediction;
+    private bool _isPvpSession, _isTrainingDummy, _lastFallForward, _nameplateResolved, _validationForceClientPrediction;
 
     public float MaxHealth => _maxHealth;
     public float RespawnDelay => _respawnDelay;
@@ -49,7 +49,7 @@ public class PvpPlayerCombat : NetworkBehaviour
     public string DisplayName => DisplayNameValue.Value.ToString();
     public float HeadshotRate => Kills.Value > 0 ? HeadshotKills.Value * 100f / Kills.Value : 0f;
     public float RespawnSecondsRemaining => !IsDead.Value || NetworkManager.Singleton == null ? 0f : Mathf.Max(0f, (float)(RespawnAtServerTime.Value - NetworkManager.Singleton.ServerTime.Time));
-    private bool EffectiveIsVictimOwner => IsOwner && !_validationForceClientPrediction;
+    private bool EffectiveIsVictimOwner => IsOwner && !_isTrainingDummy && !_validationForceClientPrediction;
     private bool UseClientDeathPrediction => (!IsServer || _validationForceClientPrediction) && !EffectiveIsVictimOwner;
 
 #if UNITY_EDITOR
@@ -68,17 +68,18 @@ public class PvpPlayerCombat : NetworkBehaviour
 #endif
 
     private void Awake() => _presenter.CacheComponents(gameObject);
-
+    /// <summary>将本角色标记为单机训练靶场假人并设定倒地延迟，屏蔽正式比赛计分、生涯上报与基地复活，由靶场生成器调用。</summary>
+    public void ConfigureTrainingDummy(float respawnDelaySeconds) { _isTrainingDummy = true; _respawnDelay = respawnDelaySeconds; }
+    /// <summary>在单机训练靶场服务端让已击倒的假人在指定点位满血立起复活，由靶场假人驱动器在复活计时结束时调用。</summary>
+    public void ReviveTrainingDummyServer(Vector3 position, Quaternion rotation) { if (!IsServer) return; PlaceAtSpawnServer(position, rotation); CurrentHealth.Value = _maxHealth; RespawnAtServerTime.Value = 0d; IsDead.Value = false; }
     /// <summary>在 NetworkObject.Spawn 前写入初始队伍、队内编号与安全昵称快照，由大厅生成逻辑调用。</summary>
     public void ConfigureBeforeSpawn(LobbyTeam team, int teamNumber, string displayName)
     {
         if (NetworkObject != null && NetworkObject.IsSpawned) return;
-        TeamValue.Reset((byte)team);
-        TeamNumberValue.Reset((byte)Mathf.Clamp(teamNumber, 1, LobbyState.PvpTeamCapacity));
+        TeamValue.Reset((byte)team); TeamNumberValue.Reset((byte)Mathf.Clamp(teamNumber, 1, LobbyState.PvpTeamCapacity));
         DisplayNameValue.Reset(new FixedString64Bytes(PvpCombatNameSanitizer.Sanitize(displayName)));
         Kills.Reset(0); Deaths.Reset(0); HeadshotKills.Reset(0);
     }
-
     /// <summary>在网络玩家对象生成时初始化受击盒、绑定同步状态与大厅事件并重置权威战绩，由 NGO 运行时调用。</summary>
     public override void OnNetworkSpawn()
     {
@@ -93,13 +94,10 @@ public class PvpPlayerCombat : NetworkBehaviour
         if (IsServer) InitializeServerSpawnState();
         ApplyDeadState(IsDead.Value);
     }
-
     /// <summary>在网络对象反生成时退订事件、移出玩家注册表并停止复活协程，由 NGO 运行时调用。</summary>
     public override void OnNetworkDespawn() => ReleaseRuntimeLifecycleState();
-
     /// <summary>在组件销毁时兜底退订全部事件并交由基类释放网络变量，由 Unity 生命周期调用。</summary>
     public override void OnDestroy() { ReleaseRuntimeLifecycleState(); base.OnDestroy(); }
-
     private void Update()
     {
         if (!_nameplateResolved) _nameplateResolved = _presenter.TryResolveTeammateNameplate(this);
@@ -114,6 +112,7 @@ public class PvpPlayerCombat : NetworkBehaviour
         if (lobby == null || lobby.IsPvpMatchOver || attacker.Team == LobbyTeam.None || Team == LobbyTeam.None || attacker.Team == Team) return;
 
         CurrentHealth.Value = Mathf.Max(0f, CurrentHealth.Value - hit.Damage);
+        BallisticShotTelemetryBus.PublishTargetHit(attacker, hit.Damage, hit.IsHeadshot);
         ShowHitFeedbackClientRpc(hit.HitPoint, hit.ShotDirection, hit.IsHeadshot);
         if (CurrentHealth.Value > 0f) return;
 
@@ -137,6 +136,7 @@ public class PvpPlayerCombat : NetworkBehaviour
     {
         _lastFallForward = hit.ShotDirection.sqrMagnitude > 0.0001f && Vector3.Dot(transform.forward, hit.ShotDirection) >= 0f;
         IsDead.Value = true; RespawnAtServerTime.Value = NetworkManager.Singleton.ServerTime.Time + _respawnDelay;
+        if (_isTrainingDummy) return;
         Deaths.Value++; attacker.RecordServerKill(hit.IsHeadshot);
         LobbyManager.Instance?.CaptureCareerPlayer(this); LobbyManager.Instance?.CaptureCareerPlayer(attacker);
         BroadcastKillFeedClientRpc(PvpHitFeedbackPresenter.BuildKillEvent(attacker, this, in hit));

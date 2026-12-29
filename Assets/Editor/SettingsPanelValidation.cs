@@ -46,8 +46,7 @@ public static partial class SettingsPanelBuilder
             if(root!=null)
             {
                 Check(report,root.pages.Any(p=>p!=null&&p.page==LobbyPage.Settings),"GameLobby references the settings prefab.");
-                int entries=root.pages.SelectMany(p=>p.buttons).Count(b=>b.button!=null&&b.action==LobbyAction.Settings);
-                Check(report,root.homeView!=null ? root.homeView.buttons.Any(b=>b.action==LobbyAction.Settings&&b.button!=null) : entries==3,"The active homepage settings entry is connected.");
+                Check(report,root.homeView!=null && root.homeView.buttons.Any(b=>b.action==LobbyAction.Settings&&b.button!=null),"The active homepage settings entry is connected.");
                 Check(report,root.gameObject.scene.GetRootGameObjects().SelectMany(g=>g.GetComponentsInChildren<UnityEngine.EventSystems.EventSystem>(true)).Count()==1,"Exactly one EventSystem in GameLobby.");
             }
             foreach(var text in go.GetComponentsInChildren<UnityEngine.UI.Text>(true))

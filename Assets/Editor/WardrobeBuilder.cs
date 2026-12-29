@@ -12,7 +12,7 @@ public static class WardrobeBuilder
 {
     private const string Home="Assets/Resource/UI/UnifiedLobby/UnifiedHome.prefab";
     private const string Ui="Assets/Resource/UI/Wardrobe";
-    private const string Output="Assets/Resources/Customization/Wardrobe.prefab";
+    private const string Output="Assets/Resource/UI/Wardrobe.prefab";
     private static TMP_FontAsset font;
     private static readonly Color Ink=WardrobeView.Ink, Blue=WardrobeView.Blue, Paper=WardrobeView.Paper;
     [MenuItem("Tools/FPS/Lobby/Build Wardrobe")]
@@ -33,8 +33,10 @@ public static class WardrobeBuilder
             scaler.referenceResolution=new Vector2(1920,1080); scaler.matchWidthOrHeight=.5f;
             var v=canvas.AddComponent<WardrobeView>(); v.page=LobbyPage.Wardrobe; v.thumbnails=images; v.paletteAtlas=paletteAtlas;
             Design(v); canvas.SetActive(false);
+            foreach (var group in v.thumbnails) System.Array.Clear(group.items, 0, group.items.Length);
+            v.paletteAtlas = null;
             if(!PrefabUtility.SaveAsPrefabAsset(canvas,Output)) throw new IOException("Could not save wardrobe prefab.");
-            UpdateHome(); UpdateWeapons(); AttachPage();
+            UpdateHome(); AttachPage();
         }
         finally { if(canvas) Object.DestroyImmediate(canvas); Object.DestroyImmediate(rig); }
     }
@@ -148,7 +150,7 @@ public static class WardrobeBuilder
         v.preview.riflePrefab=AssetDatabase.LoadAssetAtPath<GameObject>(RifleGirlAssetBuilder.SourceRoot+"/RifleGirl/Prefab/Prefab_Parts/Weapon_Rifle.prefab");
         v.preview.rifleIdle=AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Resource/Animations/RifleGirl/AimIdle.anim");
         var pvp=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Players/PVP/RifleGirl_PVP_Net.prefab").GetComponent<PvpFullBodyController>();
-        v.preview.eyeHeight=pvp.EyeHeight; v.preview.fieldOfView=pvp.FieldOfView;
+        v.preview.eyeHeight=pvp.EyeHeight;
         Panel(stage,"Header",0,0,1920,76,new Color32(24,69,153,255));
         var stripe=Panel(stage,"HeaderStripe",1800,-24,22,130,new Color32(54,112,198,255)); stripe.rectTransform.localRotation=Quaternion.Euler(0,0,-26);
         var end=Panel(stage,"SignalStripe",1877,-24,30,130,WardrobeView.Yellow); end.rectTransform.localRotation=Quaternion.Euler(0,0,-26);
@@ -162,7 +164,7 @@ public static class WardrobeBuilder
             var b=Button(stage,"Slot"+i,WardrobeItems.Slots[i],8,104+i*108,208,87,Blue,Color.white,33);
             var txt=b.GetComponentInChildren<TMP_Text>(); txt.rectTransform.anchoredPosition=new Vector2(64,0); txt.rectTransform.sizeDelta=new Vector2(130,87);
             var slot=(ClothingSlot)i; var icon=Rect(b.transform,"Icon",12,22,45,45).gameObject.AddComponent<RawImage>();
-            icon.texture=v.thumbnails[i].items[WardrobeItems.Optional(slot)?1:0]; icon.raycastTarget=false;
+            icon.texture=null; icon.raycastTarget=false;
             Panel(b.transform,"Selected",0,0,6,87,WardrobeView.Yellow);
             v.slots[i]=b;
         }
@@ -252,7 +254,7 @@ public static class WardrobeBuilder
             string backup=Path.GetFullPath("tmp/WardrobeV3/GameLobby-before-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".unity");
             if(!UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene,backup,true)) throw new IOException("无法备份打开的大厅。");
         }
-        var go=(GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Output),root.customizationView.transform.parent);
+        var go=(GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Output),root.homeView.transform.parent);
         var pages=root.pages.ToList(); pages.Add(go.GetComponent<WardrobeView>()); root.pages=pages.ToArray();
         EditorUtility.SetDirty(root);
         UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
@@ -264,40 +266,12 @@ public static class WardrobeBuilder
         try
         {
             var view=root.GetComponent<UnifiedLobbyView>();
-            var obsolete=view.buttons.FirstOrDefault(b=>b.action==LobbyAction.Character);
-            if(obsolete!=null)
-            {
-                view.buttons=view.buttons.Where(b=>b.action!=LobbyAction.Character).ToArray();
-                Object.DestroyImmediate(obsolete.button.gameObject);
-            }
             foreach(var b in view.buttons.Where(b=>b.action==LobbyAction.Clothes || b.action==LobbyAction.Loadout))
             {
                 var r=(RectTransform)b.button.transform;
                 r.anchoredPosition=new Vector2(b.action==LobbyAction.Clothes?730:974,r.anchoredPosition.y);
             }
             PrefabUtility.SaveAsPrefabAsset(root,Home);
-        }
-        finally { PrefabUtility.UnloadPrefabContents(root); }
-    }
-    private static void UpdateWeapons()
-    {
-        const string path="Assets/Resource/UI/Prefab/Mvc/CustomizationPanel.prefab";
-        var root=PrefabUtility.LoadPrefabContents(path);
-        try
-        {
-            root.transform.Find("Title").GetComponent<Text>().text="武器配装";
-            var options=root.transform.Find("Options");
-            foreach(Transform t in options)
-            {
-                if(t.name=="AppearanceTitle" || (t.name.StartsWith("Choice") && t.name[6]<'6')) t.gameObject.SetActive(false);
-                else if(t.name=="LoadoutTitle" || t.name.StartsWith("Choice"))
-                {
-                    var r=(RectTransform)t;
-                    int index=t.name.StartsWith("Choice")?t.name[6]-'6':-1;
-                    r.anchoredPosition=new Vector2(r.anchoredPosition.x,-(index<0?22:78+index*58));
-                }
-            }
-            PrefabUtility.SaveAsPrefabAsset(root,path);
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
     }

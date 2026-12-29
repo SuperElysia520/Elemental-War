@@ -12,8 +12,8 @@
   - 预制体：`Assets/Resources/UI/PvpDarkTacticalHud.prefab`、`Assets/Resources/UI/PvpDarkScoreboard.prefab`、`Assets/Resources/UI/PvpTacticalWeaponHud.prefab`、`Assets/Resources/UI/PvpMatchTelemetryHud.prefab`、`Assets/Resources/UI/PvpInMatchSettingsPanel.prefab` 等
 - **共享设置与样式配置**：`Assets/Scripts/UI/Settings/SettingsSchema.cs`、`Assets/Scripts/UI/Hud/PvpDarkGlassTheme.cs` 及各 UI 样式脚本
 
-### 1. 修改任何局内外 UI 前必须提前告知并获得确认
-- **任何会修改、重建、同步或在局内/局外任何 UI 中增删改内容的动作，动手前必须先向用户明确说明准备改什么、影响哪些预制体/场景与具体节点，并等待用户确认后再执行。**
+### 1. 按授权范围修改 UI
+- 目标和范围明确的局部修改可直接执行。目标不明确时先核实，无法确定再提问。涉及未授权的其他场景、预制体、批量重建或额外写回时，先说明受影响对象并取得确认。用户明确要求事前确认时按要求执行。
 - 修改某一块 UI 时，**严禁顺带静默调用**任何会写回其他未授权 UI 预制体或场景的构建器方法（如 `SettingsPanelBuilder.UpgradeKeysAndPrivacy()`、`SettingsPanelBuilder.ApplyLobbyStyle()` 等）。
 
 ### 2. 严禁破坏现有局内外 UI 样式

@@ -250,7 +250,7 @@ internal sealed class PvpServerBallisticSimulator
         if (!CastCombatSegment(root, eyePos, shot.Origin, shot.Definition.hitRadius, out RaycastHit hit, out PvpPlayerCombat victim, out bool head))
             return false;
         if (victim != null) ApplyServerDamage(attacker, victim, head, hit.point, in shot, 0f);
-        else onEnvImpact?.Invoke(hit.point, hit.normal);
+        else BallisticTargetHitDispatcher.Dispatch(attacker, in hit, new BallisticSurfaceDispatchArgs(shot.Definition, shot.Direction, 0f), onEnvImpact);
         return true;
     }
 
@@ -275,7 +275,7 @@ internal sealed class PvpServerBallisticSimulator
             if (hitAny)
             {
                 if (victim != null) ApplyServerDamage(attacker, victim, head, hit.point, in shot, shot.Distance + hit.distance);
-                else onEnvImpact?.Invoke(hit.point, hit.normal);
+                else BallisticTargetHitDispatcher.Dispatch(attacker, in hit, new BallisticSurfaceDispatchArgs(shot.Definition, shot.Direction, shot.Distance + hit.distance), onEnvImpact);
             }
             shot.Distance += Vector3.Distance(shot.Position, nextPos);
             if (hitAny || shot.Age >= shot.Definition.projectileLifetime || shot.Distance >= shot.Definition.range) return true;

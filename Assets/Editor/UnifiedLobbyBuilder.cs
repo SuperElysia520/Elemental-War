@@ -42,7 +42,7 @@ public static class UnifiedLobbyBuilder
         }
         Directory.CreateDirectory(Folder + "/Materials"); Directory.CreateDirectory(Folder + "/Fonts"); AssetDatabase.Refresh();
         EnsureFont();
-        var previous = root.pages.Where(p => p.page == LobbyPage.MainMenu || p.page == LobbyPage.Home || p.page == LobbyPage.Party).ToArray();
+        var previous = root.pages.Where(p => p.page == LobbyPage.Home).ToArray();
         var character = root.homeCharacter;
         Require(character != null && character.GetComponentInChildren<RifleGirlAppearance>(true) != null, "The authored RifleGirl preview is missing.");
         var sourceInstance = PrefabUtility.GetOutermostPrefabInstanceRoot(character);
@@ -50,13 +50,11 @@ public static class UnifiedLobbyBuilder
         RifleGirlAssetBuilder.ConfigureLobbyAppearance(character);
         var environment = BuildEnvironment(character, out Camera camera);
         root.unifiedEnvironment = environment; root.homeCharacter = character;
-        var map = CaptureMap(camera, character);
-        var home = BuildHome(root.avatars, map);
-        root.homeView = home; root.partyView = null;
+        CaptureMap(camera, character);
+        var home = BuildHome(root.avatars);
+        root.homeView = home;
         root.pages = new LobbyPageView[] { home }.Concat(root.pages.Except(previous)).ToArray();
         foreach (var item in previous) Object.DestroyImmediate(item.gameObject);
-        foreach (var item in root.partyCharacters) if (item != null) item.gameObject.SetActive(false);
-        root.partyCharacters = new RifleGirlAppearance[0];
         foreach (var page in root.pages)
         {
             var canvas = page.GetComponentInParent<Canvas>(true);
@@ -75,10 +73,10 @@ public static class UnifiedLobbyBuilder
         }
         foreach (var item in root.mainEnvironment.Concat(root.lobbyEnvironment)) if (item != null) item.SetActive(false);
         if (root.identity != null) root.identity.gameObject.SetActive(false);
-        if (root.mainCharacter != null) root.mainCharacter.SetActive(false);
         foreach (var item in root.mainDecorations) if (item != null) item.SetActive(false);
         Preview(home, root.avatars);
         PrefabUtility.SaveAsPrefabAssetAndConnect(environment, Folder + "/TrainingStation.prefab", InteractionMode.AutomatedAction);
+        FpsPatchAssets.BindIcons(home.gameObject);
         PrefabUtility.SaveAsPrefabAssetAndConnect(home.gameObject, PrefabPath, InteractionMode.AutomatedAction);
         EditorUtility.SetDirty(root); EditorSceneManager.MarkSceneDirty(scene);
         Require(EditorSceneManager.SaveScene(scene), "Could not save the unified lobby.");
@@ -182,7 +180,7 @@ public static class UnifiedLobbyBuilder
         Validate();Capture();
     }
 
-    private static UnifiedLobbyView BuildHome(PlayerAvatarCatalog catalog, Texture map)
+    private static UnifiedLobbyView BuildHome(PlayerAvatarCatalog catalog)
     {
         bindings.Clear();
         var go = new GameObject("UnifiedHome", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster), typeof(CanvasGroup), typeof(UnifiedLobbyView), typeof(UnifiedLobbyLayout));
@@ -242,7 +240,8 @@ public static class UnifiedLobbyBuilder
         var badge=Shape("ModeBadge",operations,425,280,102,38,Blue,10);
         T("FiveVsFive",badge.transform,"5V5",0,0,102,38,27,Color.white).alignment=TextAlignmentOptions.Center;
         var mapRect=R("MapPreview",operations,30,344,500,180);
-        var mapImage=mapRect.gameObject.AddComponent<UnityEngine.UI.RawImage>();mapImage.texture=map;mapImage.raycastTarget=false;
+        var mapImage=mapRect.gameObject.AddComponent<UnityEngine.UI.RawImage>();mapImage.raycastTarget=false;
+        mapRect.gameObject.AddComponent<LobbyMapPreview>();
         view.mapName=T("MapName",operations,"团队竞技 · 5V5",30,535,500,28,20,Muted);
         view.roomsButton=Button("RoomList",operations,"房间列表",30,583,500,58,new Color(.93f,.97f,1),LobbyAction.Rooms,25);
         Shape("RoomBorder",view.roomsButton.transform,0,0,500,58,C("287CD2"),9,true);
@@ -291,6 +290,7 @@ public static class UnifiedLobbyBuilder
         if(instance!=null)PrefabUtility.UnpackPrefabInstance(instance,PrefabUnpackMode.OutermostRoot,InteractionMode.AutomatedAction);
         SplitRightColumn(view);
         Preview(view,root.avatars);
+        FpsPatchAssets.BindIcons(view.gameObject);
         PrefabUtility.SaveAsPrefabAssetAndConnect(view.gameObject,PrefabPath,InteractionMode.AutomatedAction);
         Save();Capture();
         // Preview capture restores its camera and canvas properties before the final save.
@@ -535,8 +535,9 @@ public static class UnifiedLobbyBuilder
         var root=FindRoot();var checks=new List<string>();
         void Check(bool condition,string name){Require(condition,name);checks.Add(name);}
         Check(root!=null&&root.homeView!=null,"Unified homepage bound to the existing MVC root");
-        Check(root.pages.Length==8&&root.pages.Select(p=>p.page).Distinct().Count()==8&&root.pages.Any(p=>p is WardrobeView)&&root.pages.Any(p=>p is WeaponArsenalView),"Eight unique authored pages including wardrobe and weapon arsenal");
-        Check(root.pages.All(p=>p.page!=LobbyPage.MainMenu&&p.page!=LobbyPage.Party),"Old main menu and party page removed from navigation");
+        Check(root.pages.All(p => p != null) && root.pages.Select(p => p.page).OrderBy(page => page).SequenceEqual(Enum.GetValues(typeof(LobbyPage)).Cast<LobbyPage>()),
+            "Every active lobby page is bound exactly once");
+        Check(root.pages.Any(p => p is WardrobeView) && root.pages.Any(p => p is WeaponArsenalView), "Wardrobe and weapon arsenal are connected");
         Check(!root.homeView.GetComponentsInChildren<TMP_Text>(true).Any(t=>t.text.Contains("单机")),"Single-player label absent from unified UI");
         Check(root.homeView.memberAvatars.Length==5&&root.homeView.memberNames.Length==5,"Five live account-backed team slots");
         Check(root.homeView.squadCard!=null&&root.homeView.matchCard!=null&&root.homeView.squadCard!=root.homeView.matchCard,"Squad and match controls belong to independent cards");
@@ -549,8 +550,6 @@ public static class UnifiedLobbyBuilder
         Check(root.homeCharacter!=null&&root.homeCharacter.transform.IsChildOf(root.unifiedEnvironment.transform),"Authored account character belongs to the new 3D station");
         var model=new LobbyModel();Check(model.Page==LobbyPage.Home,"Default navigation starts directly at Home");
         model.Navigate(LobbyPage.Settings);model.Back();Check(model.Page==LobbyPage.Home,"Subpages return to the same homepage");
-        model.Reset(LobbyPage.MainMenu);Check(model.Page==LobbyPage.Home,"Legacy MainMenu requests normalize to Home");
-        model.Navigate(LobbyPage.Party);Check(model.Page==LobbyPage.Home,"Party changes stay on the same homepage");
         Directory.CreateDirectory(Output);File.WriteAllText(Output+"/asset-validation.json",JsonUtility.ToJson(new ValidationReport{success=true,checks=checks.ToArray()},true));
     }
     [Serializable]private sealed class ValidationReport{public bool success;public string[] checks;}

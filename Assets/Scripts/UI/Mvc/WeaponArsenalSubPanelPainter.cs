@@ -21,13 +21,13 @@ namespace FPS.UI
             if (view.SelectedTab == WeaponArsenalTab.Primary) PaintPrimaryWeaponCards(view, current, saved, editable);
             else PaintSidearmWeaponCard(view);
 
-            WeaponPanelStatSnapshot stats = WeaponStatCalculator.EvaluateWeaponStats(weaponId, muzzleId, underId);
-            SetStatBar(view.statBars, 0, "伤害", stats.DamageText, stats.DamageRatio);
-            SetStatBar(view.statBars, 1, "射速", stats.RpmText, stats.RpmRatio);
-            SetStatBar(view.statBars, 2, "有效射程", stats.RangeText, stats.RangeRatio);
-            SetStatBar(view.statBars, 3, "开镜速度", stats.AdsText, stats.AdsRatio);
-            SetStatBar(view.statBars, 4, "后坐控制", stats.ControlText, stats.ControlRatio);
-            SetStatBar(view.statBars, 5, "机动性", stats.MobilityText, stats.MobilityRatio);
+            WeaponPanelStatSnapshot stats = WeaponStatCalculator.EvaluateWeaponStats(weaponId, muzzleId, underId, view.Rules);
+            SetStatBar(view.statBars, 0, view.Rules?.StatTitle(0, "伤害") ?? "伤害", stats.DamageText, stats.DamageRatio);
+            SetStatBar(view.statBars, 1, view.Rules?.StatTitle(1, "射速") ?? "射速", stats.RpmText, stats.RpmRatio);
+            SetStatBar(view.statBars, 2, view.Rules?.StatTitle(2, "有效射程") ?? "有效射程", stats.RangeText, stats.RangeRatio);
+            SetStatBar(view.statBars, 3, view.Rules?.StatTitle(3, "开镜速度") ?? "开镜速度", stats.AdsText, stats.AdsRatio);
+            SetStatBar(view.statBars, 4, view.Rules?.StatTitle(4, "后坐控制") ?? "后坐控制", stats.ControlText, stats.ControlRatio);
+            SetStatBar(view.statBars, 5, view.Rules?.StatTitle(5, "机动性") ?? "机动性", stats.MobilityText, stats.MobilityRatio);
             view.fireModeTag.text = stats.FireModeTag;
             view.chamberTag.text = stats.ChamberTag;
         }
@@ -98,7 +98,7 @@ namespace FPS.UI
                 card.title.text = WeaponLoadoutRules.WeaponName(candidateId);
                 card.icon.texture = candidateId < view.weaponThumbs.Length ? view.weaponThumbs[candidateId] : null;
                 card.border.color = isSelected ? WeaponArsenalView.Blue : BORDER_IDLE;
-                card.badge.text = WeaponStatCalculator.ResolvePrimaryCardBadge(isSelected, isSaved);
+                card.badge.text = view.Rules?.WeaponBadge(isSelected, isSaved) ?? WeaponStatCalculator.ResolvePrimaryCardBadge(isSelected, isSaved);
                 card.badgeBackground.gameObject.SetActive(true);
                 card.badgeBackground.color = isSelected ? WeaponArsenalView.Blue : BADGE_SAVED;
                 card.button.interactable = editable;
@@ -112,7 +112,7 @@ namespace FPS.UI
             card.title.text = "制式手枪";
             card.icon.texture = view.weaponThumbs.Length > 1 ? view.weaponThumbs[1] : null;
             card.border.color = WeaponArsenalView.Blue;
-            card.badge.text = "已装备";
+            card.badge.text = view.Rules?.WeaponBadge(true, true) ?? "已装备";
             card.badgeBackground.gameObject.SetActive(true);
             card.badgeBackground.color = WeaponArsenalView.Blue;
             card.button.interactable = false;
@@ -131,7 +131,7 @@ namespace FPS.UI
                 byte optionId = supported[i];
                 card.title.text = WeaponLoadoutRules.SightNames[optionId];
                 card.icon.texture = optionId < view.sightThumbs.Length ? view.sightThumbs[optionId] : null;
-                PaintAttachmentCardBadge(card, sightId == optionId, savedSight == optionId, optionId == 0, editable);
+                PaintAttachmentCardBadge(view.Rules, card, sightId == optionId, savedSight == optionId, optionId == 0, editable);
             }
         }
 
@@ -145,7 +145,7 @@ namespace FPS.UI
                 if (!visible) continue;
                 card.title.text = names[i];
                 card.icon.texture = i < thumbs.Length ? thumbs[i] : null;
-                PaintAttachmentCardBadge(card, activeId == i, savedId == i, i == 0, editable);
+                PaintAttachmentCardBadge(view.Rules, card, activeId == i, savedId == i, i == 0, editable);
             }
         }
 
@@ -159,9 +159,9 @@ namespace FPS.UI
             view.modPillC.text = summary.PillC;
         }
 
-        private static void PaintAttachmentCardBadge(WeaponArsenalView.ItemCard card, bool selected, bool equipped, bool isDefault, bool editable)
+        private static void PaintAttachmentCardBadge(FPS.Contracts.ILobbyPresentation rules, WeaponArsenalView.ItemCard card, bool selected, bool equipped, bool isDefault, bool editable)
         {
-            string badge = WeaponStatCalculator.ResolveAttachmentBadge(selected, equipped, isDefault);
+            string badge = rules?.AttachmentBadge(selected, equipped, isDefault) ?? WeaponStatCalculator.ResolveAttachmentBadge(selected, equipped, isDefault);
             card.border.color = selected ? WeaponArsenalView.Blue : BORDER_IDLE;
             card.badge.text = badge;
             card.badgeBackground.gameObject.SetActive(badge.Length > 0);
@@ -267,7 +267,7 @@ namespace FPS.UI
             if (view.reticleInset != null) view.reticleInset.SetActive(showReticle);
             if (showReticle && view.reticleImage != null)
             {
-                if (view.reticleZoomText != null) view.reticleZoomText.text = WeaponStatCalculator.ResolveReticleZoomTag(sightId);
+                if (view.reticleZoomText != null) view.reticleZoomText.text = view.Rules?.Zoom(sightId) ?? WeaponStatCalculator.ResolveReticleZoomTag(sightId);
                 view.reticleImage.texture = charts.GetOrRenderReticle(sightId);
             }
 
@@ -279,7 +279,8 @@ namespace FPS.UI
                 view.calloutMuzzleLabel.text = "枪口：" + WeaponLoadoutRules.MuzzleShortNames[muzzleId];
                 view.calloutUnderLabel.text = "下挂：" + WeaponLoadoutRules.UnderbarrelShortNames[underId];
             }
-            view.dragHint.text = WeaponStatCalculator.ResolveDragHint(view.preview.Mode);
+            view.dragHint.text = view.Rules?.Drag(view.preview.Mode == ArsenalPreviewMode.FirstPerson,
+                view.preview.Mode == ArsenalPreviewMode.GunBench) ?? WeaponStatCalculator.ResolveDragHint(view.preview.Mode);
         }
     }
 }

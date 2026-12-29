@@ -1,0 +1,118 @@
+{
+  "scope": "guide-5series",
+  "year": 2023,
+  "source": "NOAA NCEI Integrated Surface Data Lite (ISD-Lite)",
+  "scale": "raw values are tenths of a degree Celsius; Celsius = raw / 10",
+  "counted_days": 365,
+  "expected_calendar_days": 365,
+  "annual_mean_c": 13.994320822148069,
+  "annual_max_c": 47.9,
+  "annual_min_c": -50.5,
+  "highest_daily_max": [
+    {
+      "date": "2023-07-16",
+      "value_c": 47.9
+    }
+  ],
+  "lowest_daily_min": [
+    {
+      "date": "2023-01-22",
+      "value_c": -50.5
+    }
+  ],
+  "warmest_daily_mean": [
+    {
+      "date": "2023-07-10",
+      "value_c": 26.689427052569403
+    }
+  ],
+  "coldest_daily_mean": [
+    {
+      "date": "2023-01-24",
+      "value_c": -5.66269340974212
+    }
+  ],
+  "annual_mean_c_rounded_1dp": 14.0,
+  "days_above_exact_mean": 201,
+  "days_equal_exact_mean": 0,
+  "days_below_exact_mean": 164,
+  "days_above_rounded_mean": 201,
+  "days_equal_rounded_mean": 0,
+  "days_below_rounded_mean": 164,
+  "max_daily_amplitude_c": 79.4,
+  "mean_daily_amplitude_c": 51.09178082191781,
+  "monthly_temperature": [
+    {
+      "month": "2023-01",
+      "mean_avg_c": -0.18193385879745938,
+      "absolute_max_c": 33.2,
+      "absolute_min_c": -50.5
+    },
+    {
+      "month": "2023-02",
+      "mean_avg_c": 3.7235457972322594,
+      "absolute_max_c": 33.8,
+      "absolute_min_c": -39.9
+    },
+    {
+      "month": "2023-03",
+      "mean_avg_c": 10.020439769204621,
+      "absolute_max_c": 37.5,
+      "absolute_min_c": -36.2
+    },
+    {
+      "month": "2023-04",
+      "mean_avg_c": 14.44779768366834,
+      "absolute_max_c": 40.6,
+      "absolute_min_c": -18.3
+    },
+    {
+      "month": "2023-05",
+      "mean_avg_c": 19.34934517489308,
+      "absolute_max_c": 42.9,
+      "absolute_min_c": -15.9
+    },
+    {
+      "month": "2023-06",
+      "mean_avg_c": 23.717708056673125,
+      "absolute_max_c": 45.9,
+      "absolute_min_c": -3.8
+    },
+    {
+      "month": "2023-07",
+      "mean_avg_c": 25.59804998018697,
+      "absolute_max_c": 47.9,
+      "absolute_min_c": -2.1
+    },
+    {
+      "month": "2023-08",
+      "mean_avg_c": 24.583862535558076,
+      "absolute_max_c": 44.7,
+      "absolute_min_c": -1.7
+    },
+    {
+      "month": "2023-09",
+      "mean_avg_c": 21.608172603422695,
+      "absolute_max_c": 41.0,
+      "absolute_min_c": -7.9
+    },
+    {
+      "month": "2023-10",
+      "mean_avg_c": 15.559280676018837,
+      "absolute_max_c": 37.8,
+      "absolute_min_c": -17.0
+    },
+    {
+      "month": "2023-11",
+      "mean_avg_c": 7.67992599257028,
+      "absolute_max_c": 34.2,
+      "absolute_min_c": -35.9
+    },
+    {
+      "month": "2023-12",
+      "mean_avg_c": 1.201913389758755,
+      "absolute_max_c": 32.0,
+      "absolute_min_c": -44.7
+    }
+  ]
+}

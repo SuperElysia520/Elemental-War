@@ -18,10 +18,25 @@ namespace FPS.UI
         private readonly TMP_FontAsset body;
         private readonly Font heading;
         private readonly PlayerAvatarCatalog avatars;
+        internal PlayerAvatarCatalog Avatars => avatars;
 
         internal LobbySocialStyle(TMP_FontAsset body, Font heading, PlayerAvatarCatalog avatars)
         {
             this.body = body; this.heading = heading; this.avatars = avatars;
+        }
+
+        internal static RectTransform CreateCanvas(Transform parent, string name, int order)
+        {
+            var surface = Rect(parent, name, 0, 0, 0, 0);
+            var canvas = surface.gameObject.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = order;
+            var scaler = surface.gameObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = Responsive.ResponsiveCanvasScaler.DEFAULT_REFERENCE_RESOLUTION;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            surface.gameObject.AddComponent<GraphicRaycaster>();
+            return surface;
         }
 
         internal static RectTransform Rect(Transform parent, string name, float x, float y, float width, float height)
@@ -105,7 +120,7 @@ namespace FPS.UI
             colors.selectedColor = Color.white;
             colors.disabledColor = new Color(.65f, .76f, .84f, .68f);
             button.colors = colors;
-            button.onClick.AddListener(() => action());
+            if (action != null) button.onClick.AddListener(() => action());
             return button;
         }
 

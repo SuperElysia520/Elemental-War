@@ -1,0 +1,9 @@
+{
+  "physical_lines": 1179727,
+  "structurally_valid_rows": 1179727,
+  "valid_temperature_rows": 1179358,
+  "missing_temperature": 369,
+  "data_file_sha256": "1d1693aa7dbc776f5f676b1dbe2ce729bf03bc09c27fcac2d800f15070123fa6",
+  "data_file_bytes": 73143074,
+  "distinct_days": 365
+}

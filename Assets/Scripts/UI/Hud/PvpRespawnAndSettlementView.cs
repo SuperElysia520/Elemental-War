@@ -114,7 +114,7 @@ public sealed class PvpRespawnAndSettlementView : MonoBehaviour
             _settlementTopBorder.color = isBlueWin ? PvpDarkGlassTheme.AccentCyan : PvpDarkGlassTheme.AccentRed;
         if (_settlementWinnerText != null)
         {
-            _settlementWinnerText.text = isBlueWin ? "蓝队获胜" : "红队获胜";
+            _settlementWinnerText.text = isBlueWin ? ClientContentEvents.Labels.BlueWin : ClientContentEvents.Labels.RedWin;
             _settlementWinnerText.color = isBlueWin ? PvpDarkGlassTheme.TextBlueTeam : PvpDarkGlassTheme.TextRedTeam;
         }
         if (_settlementBlueScoreText != null)
@@ -124,20 +124,20 @@ public sealed class PvpRespawnAndSettlementView : MonoBehaviour
         if (_settlementReturnText == null) return;
 
         if (isUnavailable)
-            _settlementReturnText.text = "无法返回大厅，请检查 GameLobby 场景配置。";
+            _settlementReturnText.text = ClientContentEvents.Labels.ReturnFailure;
         else if (seconds > 0)
-            _settlementReturnText.text = _builder.Clear().Append(seconds).Append(" 秒后全员返回大厅（保留原房间）").ToString();
+            _settlementReturnText.text = _builder.Clear().Append(seconds).Append(ClientContentEvents.Labels.ReturnCountdown).ToString();
         else
-            _settlementReturnText.text = "正在返回房间大厅…";
+            _settlementReturnText.text = ClientContentEvents.Labels.Returning;
     }
 
     private void HandleKillFeedReceived(PvpKillFeedEvent evt)
     {
         if (NetworkManager.Singleton == null || evt.VictimClientId != NetworkManager.Singleton.LocalClientId)
             return;
-        string killer = string.IsNullOrWhiteSpace(evt.KillerName.ToString()) ? "敌方干员" : evt.KillerName.ToString();
-        _builder.Clear().Append("已被击败 · 击败者：").Append(killer).Append(" (").Append(WeaponLoadoutRules.WeaponName(evt.WeaponId));
-        if (evt.IsHeadshot) _builder.Append(" · 爆头");
+        string killer = string.IsNullOrWhiteSpace(evt.KillerName.ToString()) ? ClientContentEvents.Labels.EnemyAgent : evt.KillerName.ToString();
+        _builder.Clear().Append(ClientContentEvents.Labels.DefeatedBy).Append(killer).Append(" (").Append(WeaponLoadoutRules.WeaponName(evt.WeaponId));
+        if (evt.IsHeadshot) _builder.Append(ClientContentEvents.Labels.HeadshotTag);
         _builder.Append(')');
         _cachedKillerSummary = _builder.ToString();
         if (_respawnRoot != null && _respawnRoot.activeSelf && _killerInfoText != null)

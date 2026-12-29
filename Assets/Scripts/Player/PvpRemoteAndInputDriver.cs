@@ -177,28 +177,21 @@ internal sealed class PvpLocalInputSampler
 
     public void SampleStanceAndLook(
         bool active, bool combatBusy, float sensitivity, float fovScale, float ads, float deltaTime,
-        bool valAim, bool valCrouch, float valLean, bool controlsEnabled,
+        bool validationAim,
         ref float yaw, ref float pitch, out Vector2 move, out Vector2 look,
         out bool aiming, out bool wantsFire, out bool sprinting, out int desiredLeanDir)
     {
         _configuredInput.Tick(active);
-        GameSettingsData settings = GameSettingsService.Current;
-        look = active ? _input.Player.Look.ReadValue<Vector2>() : Vector2.zero;
+        Vector2 rawLook = active ? _input.Player.Look.ReadValue<Vector2>() : Vector2.zero;
         move = active ? Vector2.ClampMagnitude(_input.Player.Move.ReadValue<Vector2>(), 1f) : Vector2.zero;
-        float sens = sensitivity * settings.sens * Mathf.Lerp(1f, settings.ads, ads) * fovScale;
-        yaw += look.x * sens;
-        pitch = Mathf.Clamp(pitch - look.y * sens, -80f, 80f);
+        look = ResolveScaledLook(rawLook, ads, fovScale);
+        yaw += look.x * sensitivity;
+        pitch = Mathf.Clamp(pitch - look.y * sensitivity, -80f, 80f);
         if (combatBusy) _configuredInput.CancelAim();
-        aiming = active && _configuredInput.Aim && !combatBusy;
+        aiming = (active && _configuredInput.Aim || validationAim) && !combatBusy;
         wantsFire = active && _input.Player.Fire.IsPressed();
         bool desiredCrouch = active && _configuredInput.Crouch;
         desiredLeanDir = active ? _configuredInput.LeanDirection : 0;
-        if (!controlsEnabled)
-        {
-            if (valAim) aiming = !combatBusy;
-            if (valCrouch) desiredCrouch = true;
-            if (Mathf.Abs(valLean) > 0.01f) desiredLeanDir = valLean > 0f ? 1 : -1;
-        }
         if (active && _input.Player.IsSprint.WasPressedThisFrame() && move.y > 0.1f && !desiredCrouch && !aiming && !wantsFire)
         { _configuredInput.CancelLean(); desiredLeanDir = 0; }
         _crouch.Tick(desiredCrouch, deltaTime);
@@ -220,5 +213,13 @@ internal sealed class PvpLocalInputSampler
         if (_configuredInput.InspectPressed && !busy) rig.StartInspect();
         if (busy) rig.CancelInspect();
         combat.SetTrigger(wantsFire, _input.Player.Fire.WasPressedThisFrame(), aiming, aimForward);
+    }
+
+    private static Vector2 ResolveScaledLook(Vector2 rawLook, float ads, float fovScale)
+    {
+        // 将玩家灵敏度、开镜倍率与倍镜视场角缩放在输入端一次性折算，保证相机转向与枪械摇曳共用同一角度量纲。
+        GameSettingsData settings = GameSettingsService.Current;
+        float lookScale = settings.sens * Mathf.Lerp(1f, settings.ads, ads) * fovScale;
+        return rawLook * lookScale;
     }
 }

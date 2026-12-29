@@ -128,11 +128,11 @@ public class LobbyManager : MonoBehaviour
     /// <summary>自动挑选空闲专用服槽位并请求创建公开 PVP 房间，由自定义房间控制器调用。</summary>
     public bool TryCreateDedicatedPvpRoom(string roomName, out string message) => _rt.Client.TryCreateRoom(this, _rt.State, _rt.ProfileSync, _transport, _rt.EnsureCallbacks, roomName, out message);
     /// <summary>在指定专用服槽位上请求创建公开 PVP 房间，由自定义房间界面或烟雾探针调用。</summary>
-    public bool TryCreateDedicatedPvpRoom(string roomName, LanDiscovery.RoomEntry server, out string message) => _rt.Client.TryCreateRoomOnServer(this, _rt.State, _rt.ProfileSync, _transport, _rt.EnsureCallbacks, roomName, server, out message);
+    public bool TryCreateDedicatedPvpRoom(string roomName, LanDiscovery.RoomEntry server, out string message, CustomRoomRules? rules = null, string password = null) => _rt.Client.TryCreateRoomOnServer(this, _rt.State, _rt.ProfileSync, _transport, _rt.EnsureCallbacks, roomName, server, out message, rules, password);
     /// <summary>从已发现列表中挑选首个可加入公开房间并发起连接，由快捷入房逻辑调用。</summary>
     public bool TryJoinDedicatedPvpRoom(out string message) => _rt.Client.TryJoinAnyRoom(this, _rt.State, _rt.ProfileSync, _transport, _rt.EnsureCallbacks, out message);
     /// <summary>请求加入指定的公开专用服 PVP 房间，由房间列表界面或烟雾探针调用。</summary>
-    public bool TryJoinDedicatedPvpRoom(LanDiscovery.RoomEntry room, out string message) => _rt.Client.TryJoinRoom(this, _rt.State, _rt.ProfileSync, _transport, _rt.EnsureCallbacks, room, out message);
+    public bool TryJoinDedicatedPvpRoom(LanDiscovery.RoomEntry room, out string message, string password = null, string inviter = null) => _rt.Client.TryJoinRoom(this, _rt.State, _rt.ProfileSync, _transport, _rt.EnsureCallbacks, room, out message, password, inviter);
     /// <summary>凭匹配服下发的专用服地址与端口连接组队匹配房间，由 PartyLobbyClient 调用。</summary>
     public bool TryJoinMatchedPvp(string address, int port, out string message) => _rt.Client.TryConnect(this, _rt.State, _rt.ProfileSync, _transport, _rt.EnsureCallbacks, LobbyConnectionOperation.JoinMatchedPvp, "团队对抗", address, port, out message);
     /// <summary>启动对配置端口池的专用服房间轮询探测，由自定义房间页面打开时调用。</summary>
@@ -157,8 +157,6 @@ public class LobbyManager : MonoBehaviour
     public void DisplayServerStartGameResult(string message) { _rt.State.ConnectionStatus = message; RaiseLobbyChanged(); }
     /// <summary>记录客户端开局前档案准备失败原因以中止本次开局，由 LobbyState 服务端调用。</summary>
     public void HandlePvpMatchPreparationFailure(ulong clientId, int preparationId, string error) => _rt.MatchPrep.HandlePreparationFailure(_rt.State, clientId, preparationId, error);
-    /// <summary>客户端在不更换账号的前提下向房间增量同步最新外观与配装，由档案变更监听调用。</summary>
-    public void RefreshLocalPvpProfile() => _rt.ProfileSync.RefreshProfile(this, _rt.State);
     /// <summary>客户端响应服务器开局前核验指令并上报最新账号票据，由 LobbyState 客户端 RPC 调用。</summary>
     public void PrepareLocalPvpMatchProfile(int preparationId) => _rt.ProfileSync.PrepareMatchProfile(this, _rt.State, preparationId);
     /// <summary>取消指定批次的客户端开局前档案核验等待，由 LobbyState 客户端 RPC 调用。</summary>
@@ -188,7 +186,21 @@ public class LobbyManager : MonoBehaviour
     internal void RaiseLobbyChanged() => OnLobbyChanged?.Invoke();
     internal void UnbindCurrentLobbyReference() => _rt.UnbindCurrentLobbyReference();
 
-    private void OnLocalSceneLoaded(Scene scene, LoadSceneMode mode) => _rt.Client.ReturnFlow.OnLocalSceneLoaded(this, _rt.State, scene);
+    internal string AccountFor(ulong id) => _rt.State.ClientProfiles.TryGetValue(id, out var profile) ? profile.accountId : null;
+
+    internal void DissolveRoom() => _rt.Server.ReturnCoordinator.DissolveDedicatedRoom(
+        this, _rt.State, _rt.MatchPrep, UnbindCurrentLobbyReference, RaiseLobbyChanged);
+
+    private void OnLocalSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name == GameFlowScenes.PvpMatch && CurrentLobby != null && CurrentLobby.Rules.Value.map == 1)
+        {
+            // 双端同步移除中场两组斜置集装箱，打开中线，保留两侧掩体及双方基地。
+            SceneHierarchyLookup.FindInScene(scene, "集装箱4")?.SetActive(false);
+            SceneHierarchyLookup.FindInScene(scene, "集装箱4 (1)")?.SetActive(false);
+        }
+        _rt.Client.ReturnFlow.OnLocalSceneLoaded(this, _rt.State, scene);
+    }
     private int GetClampedRoomCount() => Mathf.Clamp(_dedicatedServerRoomCount, 1, Mathf.Max(1, ushort.MaxValue - (GetDedicatedServerPort() + LanDiscovery.DedicatedDiscoveryPortOffset) + 1));
     private void ResolveCoreComponents() { if (_transport == null && NetworkManager.Singleton != null) NetworkManager.Singleton.TryGetComponent(out _transport); if (_transport == null) TryGetComponent(out _transport); if (_discovery == null) TryGetComponent(out _discovery); }
     private bool EvaluateCanManageRoom()

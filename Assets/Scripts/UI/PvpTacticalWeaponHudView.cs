@@ -1,4 +1,6 @@
 using System.Text;
+using FPS.UI;
+using FPS.Resource;
 using FPS.Settings;
 using TMPro;
 using UnityEngine;
@@ -68,9 +70,50 @@ public sealed class PvpTacticalWeaponHudView : MonoBehaviour
     public GameObject fixedFireGroup => _fixedFireGroup; public UnityEngine.UI.Image semiModeBg => _semiModeBg;
     public UnityEngine.UI.Image autoModeBg => _autoModeBg;
 
-    private void Awake() { if (_activeCardRect == null || _inactiveCardRect == null || _activeAmmoText == null) Debug.LogError("[PvpWeaponHud] 缺少核心引用: " + name, this); }
-    private void OnEnable() { ApplyKeyLabels(GameSettingsService.Current); GameSettingsService.Changed += ApplyKeyLabels; }
-    private void OnDisable() { GameSettingsService.Changed -= ApplyKeyLabels; }
+    private string[] _suppressed;
+    private FPS.Contracts.DisplayLabels _labels;
+
+    private void Awake()
+    {
+        _labels = ClientContentEvents.Labels;
+        _suppressed = TacticalHudFormatting.BuildSuppressedSightLabels(_labels.Suppressed);
+        if (_activeCardRect == null || _inactiveCardRect == null || _activeAmmoText == null) Debug.LogError("[PvpWeaponHud] 缺少核心引用: " + name, this);
+    }
+    private PanelAssets _images;
+#if FPS_TEST_PLAYER && !UNITY_SERVER
+    internal bool SilhouettesReady => _weaponSilhouettes != null && _weaponSilhouettes.Length == PanelCatalog.WeaponCount
+        && _weaponSilhouettes[0] != null && _weaponSilhouettes[1] != null && _weaponSilhouettes[2] != null;
+#endif
+
+    private async void OnEnable()
+    {
+        ApplyKeyLabels(GameSettingsService.Current);
+        GameSettingsService.Changed += ApplyKeyLabels;
+        var images = _images = new PanelAssets();
+        try
+        {
+            if (_weaponSilhouettes == null || _weaponSilhouettes.Length != PanelCatalog.WeaponCount)
+                _weaponSilhouettes = new Texture2D[PanelCatalog.WeaponCount];
+            for (int i = 0; i < _weaponSilhouettes.Length; i++)
+            {
+                var texture = await images.LoadAsync<Texture2D>(PanelCatalog.Silhouette(i));
+                if (images.Closed) return;
+                _weaponSilhouettes[i] = texture;
+            }
+        }
+        catch (System.ObjectDisposedException) when (images.Closed) { return; }
+        catch (System.Exception error) { Debug.LogException(error, this); }
+    }
+
+    private void OnDisable()
+    {
+        GameSettingsService.Changed -= ApplyKeyLabels;
+        if (_activeSilhouette != null) _activeSilhouette.texture = null;
+        if (_inactiveSilhouette != null) _inactiveSilhouette.texture = null;
+        if (_weaponSilhouettes != null) System.Array.Clear(_weaponSilhouettes, 0, _weaponSilhouettes.Length);
+        _images?.Dispose();
+        _images = null;
+    }
 
     private void ApplyKeyLabels(GameSettingsData data)
     {
@@ -124,7 +167,7 @@ public sealed class PvpTacticalWeaponHudView : MonoBehaviour
     {
         if (_activeSlotText != null) _activeSlotText.text = slot == 0 ? "[1]" : "[2]";
         if (_activeWeaponName != null) _activeWeaponName.text = WeaponLoadoutRules.WeaponName(weaponId);
-        if (_activeAttachmentText != null) _activeAttachmentText.text = TacticalHudFormatting.SightAttachmentLabel(sightId, muzzleId);
+        if (_activeAttachmentText != null) _activeAttachmentText.text = TacticalHudFormatting.SightAttachmentLabel(sightId, muzzleId, _suppressed);
         if (_activeSilhouette != null && _weaponSilhouettes != null && weaponId < _weaponSilhouettes.Length && _weaponSilhouettes[weaponId] != null) _activeSilhouette.texture = _weaponSilhouettes[weaponId];
         Color idle = new Color(0.55f, 0.72f, 0.92f, 0.25f);
         TacticalHudFormatting.PlaceDot(_opticDotRect, _opticDotImage, TacticalHudFormatting.SafeAnchor(TacticalHudFormatting.OpticAnchors, weaponId), sightId > 0 ? SignalYellow : idle, sightId > 0 ? 13f : 8f);
@@ -138,7 +181,7 @@ public sealed class PvpTacticalWeaponHudView : MonoBehaviour
         if (_chamberPlusOnePill != null && _chamberPlusOnePill.activeSelf != hasBonus) _chamberPlusOnePill.SetActive(hasBonus);
         if (_activeAmmoText != null)
         {
-            _activeAmmoText.text = reloading ? "换弹中" : PvpHudFormattingLogic.IntToText(hasBonus ? magCap : ammo, _textBuilder);
+            _activeAmmoText.text = reloading ? _labels.Reload : PvpHudFormattingLogic.IntToText(hasBonus ? magCap : ammo, _textBuilder);
             _activeAmmoText.fontSize = reloading ? 26f : 46f;
             _activeAmmoText.color = reloading ? CyanGlow : (ammo <= Mathf.Max(1, magCap / 4) ? LowAmmoCoral : PvpDarkGlassTheme.TextPrimary);
         }
@@ -177,7 +220,7 @@ public sealed class PvpTacticalWeaponHudView : MonoBehaviour
     {
         if (_selectiveFireGroup != null && _selectiveFireGroup.activeSelf != selective) _selectiveFireGroup.SetActive(selective);
         if (_fixedFireGroup != null && _fixedFireGroup.activeSelf == selective) _fixedFireGroup.SetActive(!selective);
-        if (!selective) { if (_fixedFireText != null) _fixedFireText.text = weaponId == 2 ? "栓动单发" : "半自动点射"; return; }
+        if (!selective) { if (_fixedFireText != null) _fixedFireText.text = weaponId == 2 ? _labels.Bolt : _labels.Semi; return; }
         if (_autoModeBg != null) _autoModeBg.color = isAuto ? CyanGlow : new Color(1f, 1f, 1f, 0f);
         if (_autoModeText != null) _autoModeText.color = isAuto ? InkNavy : PvpDarkGlassTheme.TextSecondary;
         if (_semiModeBg != null) _semiModeBg.color = !isAuto ? SignalYellow : new Color(1f, 1f, 1f, 0f);
@@ -188,7 +231,7 @@ public sealed class PvpTacticalWeaponHudView : MonoBehaviour
     {
         if (_laserBadgeGroup != null) _laserBadgeGroup.alpha = underId > 0 ? 1f : 0.48f;
         if (_laserDotImage != null) { _laserDotImage.gameObject.SetActive(underId > 0); if (underId > 0) _laserDotImage.color = laserOn ? MintGlow : AmberWarn; }
-        if (_laserBadgeText != null) { _laserBadgeText.text = _textBuilder.Clear().Append('[').Append(_laserKeyName).Append(']').Append(underId == 0 ? " 无下挂" : (laserOn ? " 激光开启" : " 激光关闭")).ToString(); _laserBadgeText.color = underId > 0 && laserOn ? PvpDarkGlassTheme.TextPrimary : PvpDarkGlassTheme.TextSecondary; }
+        if (_laserBadgeText != null) { _laserBadgeText.text = _textBuilder.Clear().Append('[').Append(_laserKeyName).Append(']').Append(underId == 0 ? _labels.NoRail : (laserOn ? _labels.LaserOn : _labels.LaserOff)).ToString(); _laserBadgeText.color = underId > 0 && laserOn ? PvpDarkGlassTheme.TextPrimary : PvpDarkGlassTheme.TextSecondary; }
         if (_inspectBadgeBg != null) _inspectBadgeBg.color = inspecting ? CyanGlow : PvpDarkGlassTheme.GlassDeep;
         if (_inspectBadgeText != null) { _inspectBadgeText.text = _textBuilder.Clear().Append('[').Append(_inspectKeyName).Append("] 检视").ToString(); _inspectBadgeText.color = inspecting ? InkNavy : PvpDarkGlassTheme.TextPrimary; }
     }

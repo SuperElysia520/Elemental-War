@@ -128,6 +128,52 @@ var uidSearch = await host.Client.SendAsync(new HttpRequestMessage(HttpMethod.Po
 var uidSearchArr = JsonNode.Parse(await uidSearch.Content.ReadAsStringAsync())!.AsArray();
 Check(uidSearchArr.Count == 1 && uidSearchArr[0]!["player"]!["id"]!.GetValue<string>() == secondAccountId,
     "Social friend search locates self-hosted players by their 9-digit numeric UID");
+const string roomRoute = "/api/custom-room/ticket";
+Check((await Send("POST", roomRoute, new { code = 628415, inviter = accountId }, secondToken)).status == 409,
+    "Claiming a room invitation without an accepted message fails");
+await Send("POST", "/api/social", new { command = "request", target = secondAccountId }, token);
+await Send("POST", "/api/social", new { command = "accept", target = accountId }, secondToken);
+const int INVITE_LIFETIME_MS = 30_000;
+var roomNonce = Guid.NewGuid().ToString("N");
+Check((await Send("POST", "/api/social", new { command = "room-invite", target = secondAccountId, text = "628415", nonce = roomNonce }, token)).status == 200,
+    "Send a custom room invitation to a friend");
+var sentSnapshot = (await Send("POST", "/api/social", new { command = "sync" }, token)).body;
+var sentContact = sentSnapshot["contacts"]![0]!;
+Check(sentSnapshot["pendingInvites"]!.AsArray().Count == 0, "The sender never receives their own invitation card");
+var incoming = (await Send("POST", "/api/social", new { command = "sync" }, secondToken)).body;
+var card = incoming["pendingInvites"]!.AsArray().Single()!;
+Check(card["sender"]!.GetValue<string>() == accountId && card["id"]!.GetValue<string>() == roomNonce
+    && card["invite"]!["roomCode"]!.GetValue<int>() == 628415 && incoming["invites"]!.GetValue<int>() == 1,
+    "Friends sync includes actionable room invitation details without opening a conversation");
+long roomExpires = card["invite"]!["expires"]!.GetValue<long>();
+Check(roomExpires - card["time"]!.GetValue<long>() == INVITE_LIFETIME_MS,
+    "A custom room invitation lasts exactly 30 seconds from sending");
+Check(roomExpires - incoming["serverTimeMs"]!.GetValue<long>() is > 0 and <= INVITE_LIFETIME_MS,
+    "The recipient can compute remaining time using the server clock");
+Check(incoming["messages"]!.AsArray().Count == 0 && incoming["unread"]!.GetValue<int>() == 1,
+    "Showing an invitation card does not fetch or mark private messages read");
+Check(sentContact["invitedRoom"]!.GetValue<int>() == 628415 && sentContact["inviteRemainingMs"]!.GetValue<long>() is > 0 and <= INVITE_LIFETIME_MS,
+    "The sender can restore the pending room invitation countdown from the friends list");
+Check((await Send("POST", "/api/social", new { command = "room-invite", target = secondAccountId, text = "628415",
+    nonce = Guid.NewGuid().ToString("N") }, token)).status == 409, "A second invitation to the same room is blocked while pending");
+Check((await Send("POST", "/api/social", new { command = "accept-invite", target = accountId, nonce = roomNonce }, secondToken)).status == 200,
+    "Accepting a room invitation does not create a matchmaking party");
+Check((await Send("POST", "/api/social", new { command = "sync" }, secondToken)).body["pendingInvites"]!.AsArray().Count == 0,
+    "Accepted invitations disappear from the recipient's next sync");
+Check((await Send("POST", "/api/social", new { command = "sync" }, token)).body["contacts"]![0]!["invitedRoom"]!.GetValue<int>() == 0,
+    "Accepted invitations are no longer pending");
+var roomTicket = (await Send("POST", roomRoute, new { code = 628415, inviter = accountId }, secondToken)).body["ticket"]!.GetValue<string>();
+var guestAccess = (await Send("POST", "/api/game-ticket/redeem", new { ticket = roomTicket })).body["roomAccess"]!;
+Check(guestAccess["inviter"]!.GetValue<string>() == accountId && guestAccess["code"]!.GetValue<int>() == 628415,
+    "Dedicated server receives the accepted invitation and room number");
+Check((await Send("POST", roomRoute, new { code = 628416, inviter = accountId }, secondToken)).status == 409,
+    "Room invitations cannot be used for a different room");
+Check((await Send("POST", roomRoute, new { password = "bad space" }, token)).status == 400,
+    "Room password format is checked");
+var lockedTicket = (await Send("POST", roomRoute, new { password = "Test123" }, token)).body["ticket"]!.GetValue<string>();
+var lockedAccess = (await Send("POST", "/api/game-ticket/redeem", new { ticket = lockedTicket })).body["roomAccess"]!;
+Check(lockedAccess["passwordKey"]!.GetValue<string>() != "Test123" && (await Send("GET", "/api/profile", token: token)).body["roomAccess"] == null,
+    "Room credentials stay off the persistent profile");
 Check((await Send("PUT", "/api/profile/avatar", new { avatarId = 3 }, secondToken)).body["avatarId"]!.GetValue<int>() == 3,
     "A selected preset avatar is saved to the authenticated account");
 Check((await Send("PUT", "/api/profile/avatar", new { avatarId = 255 }, secondToken)).status == 400,
@@ -140,14 +186,58 @@ Check((await Send("POST", "/api/party/queue", token: token)).status == 409, "HTT
 Check((await Send("POST", "/api/party/queue", token: secondToken)).status == 403, "HTTP matching checks owner identity on the server");
 Check((await Send("POST", "/api/party/ready", new { ready = true }, secondToken)).status == 200,
     "A member can prepare through the authenticated HTTP endpoint");
-Check((await Send("POST", "/api/party/queue", token: token)).body["party"]!["state"]!.GetValue<string>() == "Matching",
-    "Owner starts the queue after all members are ready");
+var queuedHttp = (await Send("POST", "/api/party/queue", token: token)).body;
+Check(queuedHttp["party"]!["state"]!.GetValue<string>() == "Matching"
+    && queuedHttp["serverUnixSeconds"]!.GetValue<long>() > 0
+    && queuedHttp["party"]!["queuedAtUnixSeconds"]!.GetValue<long>() > 0
+    && queuedHttp["party"]!["estimatedWaitSeconds"]!.GetValue<int>() == 45,
+    "Owner starts the queue after all members are ready and receives authoritative timing fields over HTTP");
+Check((await Send("POST", "/api/social", new { command = "room-invite", target = accountId, text = "628415", nonce = Guid.NewGuid().ToString("N") }, secondToken)).status == 409,
+    "A player currently matchmaking cannot receive a room invitation");
 await Send("POST", "/api/party/ready", new { ready = false }, secondToken);
 Check((await Send("GET", "/api/party", token: token)).body["party"]!["state"]!.GetValue<string>() == "Waiting",
     "Cancel Ready is visible to the owner");
+Check((await Send("POST", "/api/social", new { command = "room-invite", target = accountId, text = "628415", nonce = Guid.NewGuid().ToString("N") }, secondToken)).status == 409,
+    "A player in a waiting party cannot receive a room invitation");
 await Send("POST", "/api/party/leave", token: token);
 Check((await Send("GET", "/api/party", token: secondToken)).body["party"] == null,
     "Owner Leave dissolves the HTTP party rather than transferring ownership");
+
+var customPartyResp = await Send("POST", "/api/party/create", new { roomName = "晚间冲分车队", mapName = "测试地图1", maxMembers = 4, password = "2468" }, token);
+Check(customPartyResp.status == 200
+    && customPartyResp.body["party"]!["name"]!.GetValue<string>() == "晚间冲分车队"
+    && customPartyResp.body["party"]!["maxMembers"]!.GetValue<int>() == 4
+    && customPartyResp.body["party"]!["hasPassword"]!.GetValue<bool>(),
+    "HTTP /api/party/create accepts custom room parameters and marks hasPassword");
+string lockedPartyId = customPartyResp.body["party"]!["id"]!.GetValue<string>();
+var partyNonce = Guid.NewGuid().ToString("N");
+await Task.Delay(800); // Allow the sender's 750 ms chat rate limit to elapse.
+await Send("POST", "/api/social", new { command = "invite", target = secondAccountId, nonce = partyNonce }, token);
+var partyCard = (await Send("POST", "/api/social", new { command = "sync" }, secondToken)).body["pendingInvites"]!.AsArray().Single()!;
+Check(partyCard["invite"]!["partyId"]!.GetValue<string>() == lockedPartyId,
+    "A party invitation is also visible on the recipient's friends page");
+Check(partyCard["invite"]!["expires"]!.GetValue<long>() - partyCard["time"]!.GetValue<long>() == INVITE_LIFETIME_MS,
+    "A party invitation lasts exactly 30 seconds from sending");
+Check((await Send("POST", "/api/social", new { command = "decline-invite", target = accountId, nonce = partyNonce }, secondToken)).status == 200 &&
+    (await Send("POST", "/api/social", new { command = "sync" }, secondToken)).body["pendingInvites"]!.AsArray().Count == 0,
+    "Declining a party invitation removes the card");
+var roomListJson = (await Send("GET", "/api/party/rooms", token: secondToken)).body.ToJsonString();
+Check(!roomListJson.Contains("2468"), "Room list response never leaks plaintext room passwords");
+Check((await Send("POST", "/api/party/join", new { partyId = lockedPartyId }, secondToken)).status == 403,
+    "HTTP /api/party/join rejects missing password on locked room");
+Check((await Send("POST", "/api/party/join", new { partyId = lockedPartyId, password = "9999" }, secondToken)).status == 403,
+    "HTTP /api/party/join rejects wrong password on locked room");
+await Task.Delay(800);
+var pendingRoomId = Guid.NewGuid().ToString("N");
+Check((await Send("POST", "/api/social", new { command = "room-invite", target = secondAccountId, text = "628416", nonce = pendingRoomId }, token)).status == 200,
+    "An independent friend receives a room invitation before joining a party");
+Check((await Send("POST", "/api/party/join", new { partyId = lockedPartyId, password = "2468" }, secondToken)).status == 200,
+    "HTTP /api/party/join admits player with matching password");
+Check((await Send("POST", "/api/social", new { command = "sync" }, secondToken)).body["pendingInvites"]!.AsArray().Count == 0,
+    "Joining a party hides outstanding invitations from sync");
+Check((await Send("POST", "/api/social", new { command = "accept-invite", target = accountId, nonce = pendingRoomId }, secondToken)).status == 409,
+    "A stale room invitation cannot be accepted in a party");
+await Send("POST", "/api/party/leave", token: token);
 
 var issued = await Send("POST", "/api/game-ticket", token: token);
 var ticket = issued.body["ticket"]!.GetValue<string>();
@@ -157,6 +247,19 @@ var oldTicket = (await Send("POST", "/api/game-ticket", token: token)).body["tic
 var liveTicket = (await Send("POST", "/api/game-ticket", token: token)).body["ticket"]!.GetValue<string>();
 Check((await Send("POST", "/api/game-ticket/redeem", new { ticket = oldTicket })).status == 401, "New join attempt revokes the previous ticket");
 Check((await Send("POST", "/api/auth/logout", token: token)).status == 204, "Logout revokes the current session");
+var offlineContact = (await Send("POST", "/api/social", new { command = "sync" }, secondToken)).body["contacts"]!.AsArray().Single()!;
+Check(offlineContact["presence"]!.GetValue<string>() == "offline", "Last logout marks the friend offline immediately");
+foreach (string command in new[] { "room-invite", "invite" })
+{
+    var request = new { command, target = accountId, text = command == "room-invite" ? "628415" : null, nonce = Guid.NewGuid().ToString("N") };
+    var response = await Send("POST", "/api/social", request, secondToken);
+    Check(response.status == 409 && response.body["code"]!.GetValue<string>() == "target_offline",
+        $"Offline friend cannot receive {command} even when the sender has stale presence data");
+}
+Check((await Send("GET", "/api/party", token: secondToken)).body["party"] == null,
+    "Inviting an offline friend does not create a party");
+Check((await Send("POST", "/api/social", new { command = "send", target = accountId, text = "下次一起玩", nonce = Guid.NewGuid().ToString("N") }, secondToken)).status == 200,
+    "Private messages to offline friends still work");
 Check((await Send("GET", "/api/profile", token: token)).status == 401, "Logged-out bearer token is unusable");
 Check((await Send("POST", "/api/game-ticket/redeem", new { ticket = liveTicket })).status == 401, "Logout also invalidates outstanding game tickets");
 

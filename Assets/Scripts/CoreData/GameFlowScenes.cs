@@ -4,11 +4,9 @@ using UnityEngine;
 public static class GameFlowScenes
 {
     public const string Login = "Login";
-    // Both client menu stages are pages inside the authored GameLobby scene.
-    public const string MainMenu = "GameLobby";
     public const string MultiplayerLobby = "GameLobby";
     public const string PvpMatch = "GamePVP";
-    public const string Match = PvpMatch;
+    public const string TrainingRange = "TrainingRange";
 
     public static bool TryValidateSceneAvailable(string sceneName, out string message)
     {

@@ -20,7 +20,6 @@ public class PvpScoreboardUI : MonoBehaviour
 
     private PvpPlayerRegistry _playerRegistry;
     private PvpDarkScoreboardView _darkBoardView;
-    private CanvasGroup _legacyCanvasGroup;
     private string _boundPath = "<Keyboard>/tab";
     private bool _isVisible;
     private bool _toggleLatch;
@@ -49,7 +48,6 @@ public class PvpScoreboardUI : MonoBehaviour
     private void Awake()
     {
         _scoreboardAction.AddBinding("<Keyboard>/tab");
-        SuppressLegacyRecordPanelVisuals();
         ResolveOrCreateDarkScoreboard();
         SetVisible(false);
     }
@@ -172,27 +170,11 @@ public class PvpScoreboardUI : MonoBehaviour
         }
     }
 
-    private void SuppressLegacyRecordPanelVisuals()
-    {
-        if (!TryGetComponent(out _legacyCanvasGroup))
-            _legacyCanvasGroup = gameObject.AddComponent<CanvasGroup>();
-        _legacyCanvasGroup.alpha = 0f;
-        _legacyCanvasGroup.interactable = false;
-        _legacyCanvasGroup.blocksRaycasts = false;
-        for (int i = 0; i < transform.childCount; i++)
-            transform.GetChild(i).gameObject.SetActive(false);
-    }
-
     private void ResolveOrCreateDarkScoreboard()
     {
         Scene hostScene = gameObject.scene.IsValid() ? gameObject.scene : SceneManager.GetActiveScene();
-        GameObject[] roots = hostScene.GetRootGameObjects();
-        for (int i = 0; i < roots.Length; i++)
-        {
-            _darkBoardView = roots[i].GetComponentInChildren<PvpDarkScoreboardView>(true);
-            if (_darkBoardView != null) { _ownsBoardInstance = false; return; }
-        }
-        PvpDarkScoreboardView prefab = Resources.Load<PvpDarkScoreboardView>(SCOREBOARD_PREFAB_PATH);
+        if (TacticalHudFormatting.TryFindInScene(hostScene, out _darkBoardView)) return;
+        PvpDarkScoreboardView prefab = CombatHudMount.EditorFallback<PvpDarkScoreboardView>(FPS.Resource.PanelCatalog.Board);
         if (prefab == null) return;
         _darkBoardView = Instantiate(prefab);
         _darkBoardView.name = "PvpDarkScoreboard";

@@ -93,9 +93,18 @@ namespace FPS.Settings
         public static string[] QualityNames => QualitySettings.names
             .Select((name, index) => index == 0 ? "流畅" : index == 1 ? "均衡" : index == 2 ? "高" : name).ToArray();
 
+        private static readonly string[] FallbackResolutions =
+        {
+            "1024 × 768", "1280 × 720", "1280 × 800", "1280 × 960", "1280 × 1024",
+            "1366 × 768", "1440 × 900", "1600 × 900", "1680 × 1050",
+            "1920 × 1080", "1920 × 1200", "2560 × 1080", "2560 × 1440",
+            "3440 × 1440", "3840 × 1080", "3840 × 2160"
+        };
+
         public static string[] Resolutions => Screen.resolutions
             .Select(res => GameSettingsData.ResolutionName(res.width, res.height))
-            .Concat(new[] { GameSettingsData.Defaults().resolution, "1280 × 720", "1600 × 900", "1920 × 1080", "2560 × 1440", "3840 × 2160" })
+            .Concat(new[] { GameSettingsData.Defaults().resolution })
+            .Concat(FallbackResolutions)
             .Distinct().ToArray();
 
         public static readonly SettingDefinition[] Rows =

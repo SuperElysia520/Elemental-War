@@ -35,11 +35,6 @@ internal static class PvpCombatNameSanitizer
 /// <summary>PVP 角色受击血花、爆头受击声效、头部受击盒构建与死亡显隐碰撞协调器。</summary>
 internal sealed class PvpHitFeedbackPresenter
 {
-    private static GameObject _fallbackBloodPrefab;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStaticFallback() => _fallbackBloodPrefab = null;
-
     internal PvpFullBodyController FullBody;
     internal PvpWeaponRig WeaponRig;
     internal RifleGirlAppearance Appearance;
@@ -167,6 +162,7 @@ internal sealed class PvpHitFeedbackPresenter
 
     public void PlayHeadshotReceivedCue(GameObject host, AudioClip clip, float volume)
     {
+        if (clip == null) clip = PvpImpactEffects.Headshot;
         if (clip == null) return;
         if (_headshotAudioSource == null)
         {
@@ -222,8 +218,6 @@ internal sealed class PvpHitFeedbackPresenter
         GameObject secondary = isHeadshot ? cfg.BodyPrefab : cfg.HeadPrefab;
         GameObject resolved = primary != null ? primary : secondary;
         if (resolved != null) return resolved;
-        if (_fallbackBloodPrefab == null)
-            _fallbackBloodPrefab = Resources.Load<GameObject>("PvpWeapons/Effects/BloodImpact");
-        return _fallbackBloodPrefab;
+        return PvpImpactEffects.Blood;
     }
 }

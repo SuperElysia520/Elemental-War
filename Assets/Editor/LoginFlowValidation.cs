@@ -132,7 +132,10 @@ public static class LoginFlowValidation
         Action<PlayerProfileData> observe = profile => { if (profile != null && SceneManager.GetActiveScene().name == GameFlowScenes.Login) profileLoadedInLogin = true; };
         account.ProfileChanged += observe;
         flow.EnterGame();
-        while (SceneManager.GetActiveScene().name != GameFlowScenes.MainMenu) yield return null;
+        while (flow.ViewState != LoginViewState.InitialName) yield return null;
+        Check(account.IsAuthenticated, "新账号读取档案后进入起名流程");
+        flow.ConfirmInitialName("测试" + username.Substring(6, 6));
+        while (SceneManager.GetActiveScene().name != GameFlowScenes.MultiplayerLobby) yield return null;
         GameStartProfileLoader loader = LoginSceneBootstrap.FindLoader(SceneManager.GetActiveScene());
         Check(loader != null, "进入真实 GameLobby 场景并创建数据读取组件");
         while (!loader.IsReady) yield return null;
@@ -140,7 +143,7 @@ public static class LoginFlowValidation
         yield return new WaitForSecondsRealtime(0.3f);
         var mvc = UnityEngine.Object.FindObjectOfType<LobbyUIRoot>();
         while (mvc.Controller == null) yield return null;
-        Check(mvc.Controller.Model.Page == (mvc.homeView != null ? LobbyPage.Home : LobbyPage.MainMenu), "读取成功后才显示游戏首页");
+        Check(mvc.Controller.Model.Page == LobbyPage.Home, "读取成功后才显示游戏首页");
         bool done = false, ok = false;
         CharacterAppearanceData appearance = CharacterAppearanceData.Default;
         appearance.faceId = 3;
@@ -170,7 +173,7 @@ public static class LoginFlowValidation
         Check(SceneManager.GetActiveScene().name == GameFlowScenes.Login && flow.ViewState == LoginViewState.Ready && account.HasSession && flow.Message.Contains("HTTPS"), "档案读取失败留在 Login、显示原因并保留会话供重试");
         Environment.SetEnvironmentVariable(EnvironmentKey, Endpoint);
         flow.EnterGame();
-        while (SceneManager.GetActiveScene().name != GameFlowScenes.MainMenu) yield return null;
+        while (SceneManager.GetActiveScene().name != GameFlowScenes.MultiplayerLobby) yield return null;
         loader = LoginSceneBootstrap.FindLoader(SceneManager.GetActiveScene());
         while (!loader.IsReady) yield return null;
         Check(account.Profile.accountId == firstId && account.Profile.appearance.faceId == 3, "重新进入后读取同一账号的已保存数据");
@@ -189,7 +192,9 @@ public static class LoginFlowValidation
         flow.enterGameAfterLogin = true;
         flow.onLoginSucceeded.AddListener(id => correctLoginOrder = account.Profile == null && SceneManager.GetActiveScene().name == GameFlowScenes.Login);
         flow.Login(secondUsername, password);
-        while (SceneManager.GetActiveScene().name != GameFlowScenes.MainMenu) yield return null;
+        while (flow.ViewState != LoginViewState.InitialName) yield return null;
+        flow.ConfirmInitialName("验证" + secondUsername.Substring(6, 6));
+        while (SceneManager.GetActiveScene().name != GameFlowScenes.MultiplayerLobby) yield return null;
         loader = LoginSceneBootstrap.FindLoader(SceneManager.GetActiveScene());
         while (!loader.IsReady) yield return null;
         Check(correctLoginOrder && account.Profile.accountId != firstId && account.Profile.appearance.faceId == 0,
@@ -206,8 +211,8 @@ public static class LoginFlowValidation
         yield return null;
         flow = UnityEngine.Object.FindObjectOfType<LoginSceneController>();
         Check(!account.HasSession && account.Profile == null && flow.ViewState == LoginViewState.Login, "HTTP 401 清空失效账号并返回登录");
-        SceneManager.LoadSceneAsync(GameFlowScenes.MainMenu);
-        while (SceneManager.GetActiveScene().name != GameFlowScenes.MainMenu) yield return null;
+        SceneManager.LoadSceneAsync(GameFlowScenes.MultiplayerLobby);
+        while (SceneManager.GetActiveScene().name != GameFlowScenes.MultiplayerLobby) yield return null;
         while (SceneManager.GetActiveScene().name != GameFlowScenes.Login) yield return null;
         Check(account.Profile == null, "未登录直接进入 GameLobby 会返回 Login");
         account.ProfileChanged -= observe;

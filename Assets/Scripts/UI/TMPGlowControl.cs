@@ -1,8 +1,6 @@
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using TMPro;
-using Unity.VisualScripting;
 using UnityEngine.EventSystems;
 
 /// <summary>
@@ -23,9 +21,6 @@ public class TMPGlowControl : MonoBehaviour, IPointerEnterHandler, IPointerExitH
         glowMaterial = textComponent.fontMaterial;
         DisableUnderlay();
     }
-    
-    void Update()
-    {}
     
     public void OnPointerEnter(PointerEventData eventData)
     {

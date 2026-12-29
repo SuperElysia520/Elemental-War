@@ -6,9 +6,6 @@ using UnityEngine.SceneManagement;
 /// <summary>基于 Scene 根对象递归遍历的层级节点查找工具，替代全局 GameObject.Find。</summary>
 internal static class SceneHierarchyLookup
 {
-    public static GameObject FindInActiveScene(string targetName) =>
-        FindInScene(SceneManager.GetActiveScene(), targetName);
-
     public static GameObject FindInScene(Scene scene, string targetName)
     {
         if (!scene.IsValid() || !scene.isLoaded || string.IsNullOrEmpty(targetName))

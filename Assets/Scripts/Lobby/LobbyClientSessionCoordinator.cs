@@ -175,13 +175,14 @@ internal sealed class LobbyClientSessionCoordinator
 
     public bool TryCreateRoomOnServer(
         LobbyManager owner, LobbySessionStateStore state, LobbyLocalProfileSyncService profileSync,
-        UnityTransport transport, Action ensureCallbacks, string roomName, LanDiscovery.RoomEntry server, out string message)
+        UnityTransport transport, Action ensureCallbacks, string roomName, LanDiscovery.RoomEntry server, out string message, CustomRoomRules? rules = null, string password = null)
     {
         if (!LobbyProtocolHelper.ValidateDedicatedServerEntry(server, true, out message)) return false;
         string normalized = string.IsNullOrWhiteSpace(roomName) ? "PVP公开房间" : roomName.Trim();
         if (normalized.Length > 32) normalized = normalized.Substring(0, 32);
         return TryConnect(owner, state, profileSync, transport, ensureCallbacks,
-            LobbyConnectionOperation.CreateDedicatedPvp, normalized, server.hostEndPoint.Address.ToString(), server.gamePort, out message);
+            LobbyConnectionOperation.CreateDedicatedPvp, normalized, server.hostEndPoint.Address.ToString(), server.gamePort, out message,
+            new RoomTicketRequest { password = password }, rules ?? CustomRoomRules.Default);
     }
 
     public bool TryJoinAnyRoom(
@@ -203,17 +204,19 @@ internal sealed class LobbyClientSessionCoordinator
 
     public bool TryJoinRoom(
         LobbyManager owner, LobbySessionStateStore state, LobbyLocalProfileSyncService profileSync,
-        UnityTransport transport, Action ensureCallbacks, LanDiscovery.RoomEntry room, out string message)
+        UnityTransport transport, Action ensureCallbacks, LanDiscovery.RoomEntry room, out string message, string password = null, string inviter = null)
     {
         if (!LobbyProtocolHelper.ValidateDedicatedServerEntry(room, false, out message)) return false;
         return TryConnect(owner, state, profileSync, transport, ensureCallbacks,
-            LobbyConnectionOperation.JoinDedicatedPvp, string.Empty, room.hostEndPoint.Address.ToString(), room.gamePort, out message);
+            LobbyConnectionOperation.JoinDedicatedPvp, string.Empty, room.hostEndPoint.Address.ToString(), room.gamePort, out message,
+            new RoomTicketRequest { code = room.code, password = password, inviter = inviter });
     }
 
     public bool TryConnect(
         LobbyManager owner, LobbySessionStateStore state, LobbyLocalProfileSyncService profileSync,
         UnityTransport transport, Action ensureCallbacks,
-        LobbyConnectionOperation operation, string roomName, string serverAddress, int serverPort, out string message)
+        LobbyConnectionOperation operation, string roomName, string serverAddress, int serverPort, out string message,
+        RoomTicketRequest roomRequest = null, CustomRoomRules rules = default)
     {
         if (!ValidateConnectPreconditions(state, transport, serverAddress, out AccountClient account, out NetworkManager net, out message))
             return false;
@@ -233,9 +236,10 @@ internal sealed class LobbyClientSessionCoordinator
         state.IsConnecting = true;
         state.ConnectionStatus = message = "正在验证账号并连接 PVP 房间…";
 
-        Action<Action<string, string>> requestTicket = operation == LobbyConnectionOperation.JoinMatchedPvp
-            ? account.RequestMatchedGameTicket : account.RequestGameTicket;
-        requestTicket((ticket, error) => CompleteTicketAndStartClient(owner, state, net, attempt, operation, roomName, ticket, error));
+        void Connect(string ticket, string error) =>
+            CompleteTicketAndStartClient(owner, state, net, attempt, operation, roomName, ticket, error, rules);
+        if (operation == LobbyConnectionOperation.JoinMatchedPvp) account.RequestMatchedGameTicket(Connect);
+        else account.RequestRoomTicket(roomRequest, Connect);
         message = state.ConnectionStatus;
         return state.IsConnecting || state.IsInLobby;
     }
@@ -260,7 +264,7 @@ internal sealed class LobbyClientSessionCoordinator
 
     private static void CompleteTicketAndStartClient(
         LobbyManager owner, LobbySessionStateStore state, NetworkManager net, int attempt,
-        LobbyConnectionOperation operation, string roomName, string ticket, string error)
+        LobbyConnectionOperation operation, string roomName, string ticket, string error, CustomRoomRules rules)
     {
         if (owner == null || attempt != state.ConnectionAttempt) return;
         state.RequestingTicket = false;
@@ -272,12 +276,12 @@ internal sealed class LobbyClientSessionCoordinator
             owner.RaiseLobbyChanged();
             return;
         }
-        net.NetworkConfig.ConnectionData = LobbyProtocolHelper.EncodePayload(owner.PlayerName, LobbyGameMode.PVP, operation, roomName, ticket);
+        net.NetworkConfig.ConnectionData = LobbyProtocolHelper.EncodePayload(owner.PlayerName, LobbyGameMode.PVP, operation, roomName, ticket, rules);
         if (!net.StartClient())
         {
             state.IsConnecting = false;
             state.IsDedicatedPvpSession = false;
-            state.ConnectionStatus = "连接专用服务器失败。";
+            state.ConnectionStatus = ClientContentEvents.Labels.ConnectionFailure;
         }
         else
         {

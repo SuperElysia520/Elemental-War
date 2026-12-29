@@ -1,0 +1,63 @@
+Unity 2022.3.62f3c1
+Edit Mode | GameLobby | 1920 x 1080
+PASS Live scene instance has nested modal
+PASS Roster UID round trip through Netcode
+PASS New modal registered
+PASS Close popup
+PASS Member can invite
+PASS Available friends
+PASS Red team contact
+PASS Pending invite
+PASS Offline
+PASS Expiry
+PASS UID search
+PASS Name search
+PASS Unassigned friend
+PASS Departed friend
+PASS Host can invite
+PASS Nonmember
+PASS Locked
+PASS Full
+PASS Owner, member, waiting admission Password
+PASS Inviter must belong to live room Password
+PASS Incorrect room code Password
+PASS Direct entry Password
+PASS Password entry Password
+PASS Owner, member, waiting admission InviteOnly
+PASS Inviter must belong to live room InviteOnly
+PASS Incorrect room code InviteOnly
+PASS Direct entry InviteOnly
+PASS Password entry InviteOnly
+PASS Owner, member, waiting admission Public
+PASS Inviter must belong to live room Public
+PASS Incorrect room code Public
+PASS Direct entry Public
+PASS Password entry Public
+
+Play Mode | isolated room prefab, simulated social transport
+PASS Member invite button
+PASS Settings remain owner only
+PASS Open via button
+PASS List and input geometry
+PASS Input system
+PASS Send to correct UID
+PASS Filter tab
+PASS Nickname input
+PASS UID input
+PASS Empty state
+PASS Dismiss unsubscribes
+PASS Reopen once
+PASS Virtual list last friend
+PASS Lock while open
+PASS Room change resets popup
+PASS Locked button
+PASS Host invite and settings
+PASS Member vacant seat interactable
+PASS Vacant seat opens invite
+PASS Click inside popup stays inside
+PASS Background click can dismiss
+PASS Button raycast Invite,Viewport,Card,Backdrop,Seat 2 depth 166 cull False pos (1293.00, 691.50) screen 1920x1080
+PASS Member room invite request without full social screen
+PASS Successful callback shows timer
+PASS Block repeated send
+PASS Failure visible and allows retry

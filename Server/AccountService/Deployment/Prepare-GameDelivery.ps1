@@ -20,7 +20,8 @@ if ($normalizedPin.Length -gt 0 -and $normalizedPin -notmatch '^[0-9A-F]{64}$') 
     throw 'CertificateSha256 must be a 64-character hexadecimal SHA-256 fingerprint.'
 }
 $accountUrl = if ($HttpsPort -eq 443) { 'https://' + $ip.ToString() } else { 'https://' + $ip.ToString() + ':' + $HttpsPort }
-foreach ($executable in @((Join-Path $clientDirectory 'FPS.exe'), (Join-Path $serverDirectory 'FPS_PVP_Server.exe'))) {
+$clientExe = if (Test-Path -LiteralPath (Join-Path $clientDirectory 'NeverGiveUp.exe')) { 'NeverGiveUp.exe' } else { 'FPS.exe' }
+foreach ($executable in @((Join-Path $clientDirectory $clientExe), (Join-Path $serverDirectory 'FPS_PVP_Server.exe'))) {
     if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw ('Build the matching new client and server first: ' + $executable) }
 }
 $encoding = New-Object Text.UTF8Encoding($false)
@@ -136,7 +137,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0__SCRIPT__"
 if errorlevel 1 pause
 endlocal
 '@
-Write-DeliveryFile $clientDirectory 'Start-FPS.ps1' ($clientScript.Replace('__ACCOUNT_URL__', $accountUrl).Replace('__CERT_PIN__', $normalizedPin))
+Write-DeliveryFile $clientDirectory 'Start-FPS.ps1' ($clientScript.Replace('FPS.exe', $clientExe).Replace('__ACCOUNT_URL__', $accountUrl).Replace('__CERT_PIN__', $normalizedPin))
 Write-DeliveryFile $clientDirectory 'Start-FPS.cmd' ($wrapper.Replace('__SCRIPT__', 'Start-FPS.ps1'))
 Write-DeliveryFile $serverDirectory 'Start-PvpServer.ps1' ($serverScript.Replace('__GAME_PORT__', $GamePort.ToString()))
 Write-DeliveryFile $serverDirectory 'Start-PvpServer.cmd' ($wrapper.Replace('__SCRIPT__', 'Start-PvpServer.ps1'))

@@ -9,9 +9,9 @@ using Object = UnityEngine.Object;
 /// <summary>方案B深色毛玻璃双槽战术武器 HUD 预制体构建器（规则 §1 例外：Editor UI 构建类）。</summary>
 public static class PvpTacticalHudBuilder
 {
-    private const string OutputPrefabPath = "Assets/Resources/UI/PvpTacticalWeaponHud.prefab";
+    private const string OutputPrefabPath = "Assets/Resource/UI/PvpTacticalWeaponHud.prefab";
 
-    /// <summary>生成方案B深色毛玻璃双槽战术武器 HUD 预制体并写入 Resources/UI。</summary>
+    /// <summary>生成方案B深色毛玻璃双槽战术武器 HUD 预制体并写入 Resource/UI。</summary>
     [MenuItem("Tools/FPS/PVP/Build Tactical Weapon HUD")]
     public static void Build()
     {
@@ -31,12 +31,13 @@ public static class PvpTacticalHudBuilder
             SerializedProperty silProp = so.FindProperty("_weaponSilhouettes");
             silProp.arraySize = silhouettes.Length;
             for (int i = 0; i < silhouettes.Length; i++)
-                silProp.GetArrayElementAtIndex(i).objectReferenceValue = silhouettes[i];
+                silProp.GetArrayElementAtIndex(i).objectReferenceValue = null;
 
             DesignReloadArc(root.transform, so);
             DesignBottomRightDock(root.transform, silhouettes, so);
             so.ApplyModifiedPropertiesWithoutUndo();
 
+            FpsPatchAssets.BindIcons(root);
             if (!PrefabUtility.SaveAsPrefabAsset(root, OutputPrefabPath))
                 throw new IOException("无法保存预制体: " + OutputPrefabPath);
 
@@ -90,7 +91,7 @@ public static class PvpTacticalHudBuilder
 
         var inSilRect = PvpDarkHudUiKit.NewRect("Silhouette", inactive, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(142f, 9f), new Vector2(96f, 46f));
         var inRaw = inSilRect.gameObject.AddComponent<RawImage>();
-        inRaw.texture = silhouettes[1];
+        inRaw.texture = null;
         inRaw.color = new Color32(198, 224, 255, 185);
         inRaw.raycastTarget = false;
         so.FindProperty("_inactiveSilhouette").objectReferenceValue = inRaw;
@@ -118,7 +119,7 @@ public static class PvpTacticalHudBuilder
 
         var silBox = PvpDarkHudUiKit.NewRect("SilhouetteBox", active, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(224f, 10f), new Vector2(164f, 84f));
         var actRaw = silBox.gameObject.AddComponent<RawImage>();
-        actRaw.texture = silhouettes[0];
+        actRaw.texture = null;
         actRaw.color = new Color32(236, 246, 255, 240);
         actRaw.raycastTarget = false;
         so.FindProperty("_activeSilhouette").objectReferenceValue = actRaw;

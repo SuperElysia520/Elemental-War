@@ -29,7 +29,8 @@ namespace FPS.UI
             roomsButton.interactable = !busy && party == null;
             leaveButton.gameObject.SetActive(party != null);
             leaveButton.interactable = !busy && !matched;
-            leaveLabel.text = owner ? "解散队伍" : "离开队伍";
+            var presentation = ClientContentEvents.GetRules();
+            leaveLabel.text = presentation?.PartyExit(owner) ?? (owner ? "解散队伍" : "离开队伍");
             for (int i = 0; i < memberAvatars.Length; i++)
             {
                 var member = party?.members != null && i < party.members.Length ? party.members[i] : null;
@@ -38,7 +39,9 @@ namespace FPS.UI
                 occupiedSlots[i].SetActive(occupied); emptySlots[i].SetActive(!occupied);
                 memberAvatars[i].Show(occupied ? current.avatarId : (byte)255, catalog);
                 memberNames[i].text = occupied ? current.DisplayName : "";
-                memberStates[i].text = !occupied ? "" : current.accountId == party.ownerAccountId ? "队长" : member.ready ? "已准备" : "未准备";
+                memberStates[i].text = !occupied ? "" :
+                    presentation?.PartyMember(current.accountId == party.ownerAccountId, member.ready)
+                    ?? (current.accountId == party.ownerAccountId ? "队长" : member.ready ? "已准备" : "未准备");
             }
         }
     }

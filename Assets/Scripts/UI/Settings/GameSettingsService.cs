@@ -10,13 +10,37 @@ namespace FPS.Settings
     public sealed class GameSettingsService : MonoBehaviour
     {
         public const string PreferenceKey = "FPS.Settings.v1";
+        private const string CROSSHAIR_PATH = "UI/ConfiguredCrosshairCanvas";
         private const string REMEMBERED_USER_KEY = "FPS.Settings.RememberedUsername";
         public static event Action<GameSettingsData> Changed;
 
         private static GameSettingsData _current;
         private static GameSettingsService _instance;
         private AudioSource _uiAudio;
+        private GameObject _crosshair;
+        private FPS.Resource.GameResources _assets;
         private AudioClip _clickClip;
+
+        private void OnEnable() => ClientContentEvents.Ready += ReplaceCrosshair;
+        private void OnDisable() => ClientContentEvents.Ready -= ReplaceCrosshair;
+
+        private void ReplaceCrosshair()
+        {
+            _assets = ClientContentEvents.CreateScope();
+            var prefab = _assets.LoadVerifiedPrefab(FPS.Resource.PanelCatalog.Crosshair);
+            if (prefab.GetComponentInChildren<SettingsGameplayCrosshair>(true) == null)
+            {
+                Debug.LogError("准星预制体缺少 SettingsGameplayCrosshair，保留内置准星", this);
+                return;
+            }
+            if (_crosshair != null)
+            {
+                _crosshair.SetActive(false);
+                Destroy(_crosshair);
+            }
+            _crosshair = Instantiate(prefab, transform, false);
+            _crosshair.name = prefab.name;
+        }
 
         public static GameSettingsData Current => _current ?? (_current = ReadSaved());
         public static string LastSaved => PlayerPrefs.GetString(PreferenceKey + ".time", "");
@@ -41,24 +65,17 @@ namespace FPS.Settings
             _instance = this;
             ApplyRuntime(Current, true);
             SceneManager.sceneLoaded += HandleSceneLoaded;
-            CreateCrosshairCanvas();
+            var crosshair = Resources.Load<GameObject>(CROSSHAIR_PATH);
+            if (crosshair != null)
+            {
+                _crosshair = Instantiate(crosshair, transform, false);
+                _crosshair.name = crosshair.name;
+            }
+            else
+                Debug.LogError($"[{name}] 找不到准星预制体 Resources/{CROSSHAIR_PATH}。", this);
             _uiAudio = gameObject.AddComponent<AudioSource>();
             _uiAudio.playOnAwake = false;
             _uiAudio.spatialBlend = 0f;
-        }
-
-        private void CreateCrosshairCanvas()
-        {
-            var canvasObj = new GameObject("ConfiguredCrosshairCanvas",
-                typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(SettingsGameplayCrosshair));
-            canvasObj.transform.SetParent(transform, false);
-            var canvas = canvasObj.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 5;
-            var scaler = canvasObj.GetComponent<UnityEngine.UI.CanvasScaler>();
-            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
         }
 
         /// <summary>从本地 PlayerPrefs 读取并清洗玩家保存的设置，供首次访问与校验测试调用，异常时回退默认值并打印警告。</summary>
@@ -162,14 +179,20 @@ namespace FPS.Settings
 
         private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            bool isMenu = scene.name == "Login" || scene.name == "GameLobby";
-            foreach (var root in scene.GetRootGameObjects()) SettingsSceneChannelBinder.ProcessSceneRoot(root, isMenu);
+            if (scene.name != GameFlowScenes.Login && scene.name != GameFlowScenes.MultiplayerLobby) return;
+            foreach (var root in scene.GetRootGameObjects()) SettingsSceneChannelBinder.AttachMenuAudioChannels(root);
         }
 
-        /// <summary>播放轻量的合成界面点击音效，由设置面板控件变更时调用，按界面音效音量播放一次短音频。</summary>
+        /// <summary>优先使用已验证的界面点击音效，启动前使用合成声，由设置面板控件变更时调用，按界面音效音量播放一次短音频。</summary>
         public static void PlayUiClick()
         {
             if (_instance == null || _instance._uiAudio == null || Current.uiSfx <= 0f) return;
+            AudioClip click = ClientContentEvents.Click;
+            if (click != null)
+            {
+                _instance._uiAudio.PlayOneShot(click, Current.uiSfx / 100f);
+                return;
+            }
             if (_instance._clickClip == null)
             {
                 const int SAMPLE_COUNT = 1000;
@@ -183,6 +206,7 @@ namespace FPS.Settings
 
         private void OnDestroy()
         {
+            _assets?.Dispose();
             SceneManager.sceneLoaded -= HandleSceneLoaded;
             if (_clickClip != null) Destroy(_clickClip);
             if (_instance == this) _instance = null;

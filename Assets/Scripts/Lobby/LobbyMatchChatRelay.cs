@@ -30,7 +30,7 @@ internal sealed class LobbyMatchChatRelay
     {
         plan = default;
         NetworkManager net = lobby != null ? lobby.NetworkManager : null;
-        if (net == null || !net.IsServer || !lobby.IsStarted.Value)
+        if (net == null || !net.IsServer || (!lobby.IsStarted.Value && lobby.IsMatchmaking))
             return false;
 
         string cleanText = LobbyRosterQueries.SanitizeChatContent(rawText);
@@ -40,7 +40,7 @@ internal sealed class LobbyMatchChatRelay
         if (!TryResolveSender(net, lobby, senderClientId, out SenderSnapshot sender))
             return false;
 
-        PvpChatChannel channel = channelValue == (byte)PvpChatChannel.Team ? PvpChatChannel.Team : PvpChatChannel.All;
+        PvpChatChannel channel = lobby.IsStarted.Value && channelValue == (byte)PvpChatChannel.Team ? PvpChatChannel.Team : PvpChatChannel.All;
         plan.Message = new PvpChatNetMessage
         {
             SenderClientId = senderClientId,
@@ -99,7 +99,7 @@ internal sealed class LobbyMatchChatRelay
                 snap.Name = lobby.PvpPlayers[idx].PlayerName.ToString();
             }
         }
-        return snap.Team == LobbyTeam.Red || snap.Team == LobbyTeam.Blue;
+        return !string.IsNullOrEmpty(snap.Name) && (!lobby.IsStarted.Value || snap.Team == LobbyTeam.Red || snap.Team == LobbyTeam.Blue);
     }
 
     private ClientRpcParams BuildTeamTargetParams(NetworkManager net, LobbyState lobby, LobbyTeam senderTeam, ulong senderId)

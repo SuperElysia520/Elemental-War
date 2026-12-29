@@ -17,7 +17,7 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     private readonly PvpLoadoutPresentationCoordinator _rt = new PvpLoadoutPresentationCoordinator();
     private Action<Vector3, Vector3> _envImpactCallback;
     private PvpPlayerCombat _subscribedHealth;
-    private bool _validationForceRemote;
+    private bool _validationForceRemote, _infiniteReserve;
 
     private bool EffectiveIsOwner => IsOwner && !_validationForceRemote;
     private double Now => NetworkManager != null ? NetworkManager.ServerTime.Time : Time.timeAsDouble;
@@ -44,6 +44,10 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     internal void SimulateValidationImpactRpc(Vector3 point, Vector3 normal) => HandleImpactPresentation(point, normal);
 #endif
 
+    /// <summary>配置单机靶场远端假人禁射标记与本地玩家无限备弹开关，由靶场组合根在生成角色时调用。</summary>
+    public void ConfigureTrainingRules(bool isAutonomousBot, bool infiniteReserve) { _validationForceRemote = isAutonomousBot; _infiniteReserve = infiniteReserve; }
+    /// <summary>在单机靶场服务端切换配装后重新装填新武器弹匣与备弹并刷新当前槽位表现，由靶场整备台调用。</summary>
+    public void ReapplyServerLoadout(byte preferredSlot) { if (!IsServer) return; Refill(); if (preferredSlot <= 1 && preferredSlot != slot.Value) slot.Value = preferredSlot; else _rt.OnSlotChanged(slot.Value, ActiveDefinition, transform.position); }
     /// <summary>查询指定槽位（0 主武器 / 1 副武器）对应的武器配置资产，供战术 HUD 调用。</summary>
     public PvpWeaponDefinition GetSlotDefinition(byte targetSlot) => PvpWeaponCatalog.Get(_rt.ResolveSlotWeaponId(targetSlot));
     /// <summary>查询指定槽位当前弹匣余弹数，供战术 HUD 双卡显示调用。</summary>
@@ -58,7 +62,6 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
     public byte GetSlotUnderbarrelId(byte targetSlot) => _rt.Profile != null ? WeaponLoadoutRules.UnderbarrelForSlot(_rt.Profile.Loadout.Value, targetSlot) : (byte)0;
 
     private void Awake() { _rt.InitializeComponents(gameObject); _envImpactCallback = BroadcastEnvironmentImpact; }
-
     /// <summary>在网络对象生成时绑定槽位与死亡网络变量回调并初始化弹药装填，由 NGO 运行时调用。</summary>
     public override void OnNetworkSpawn()
     {
@@ -72,7 +75,6 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         if (!IsServer && IsReloading && ActiveDefinition != null)
             _rt.BeginReload(slot.Value, slot.Value, reloadAt.Value, Now, CurrentAmmo == 0 ? ActiveDefinition.emptyReloadDuration : ActiveDefinition.reloadDuration, CurrentAmmo == 0);
     }
-
     /// <summary>在网络对象反生成时退订网络变量并回收运行中曳光对象，由 NGO 运行时调用。</summary>
     public override void OnNetworkDespawn() { UnbindNetworkEvents(); _rt.ClearRuntimeState(); }
     /// <summary>在组件销毁时兜底退订网络变量并销毁全部池化曳光对象，由 Unity 生命周期调用。</summary>
@@ -139,6 +141,7 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         acknowledgedSequence.Value = ackSeq;
         if (!valid) return;
         if (slot.Value == 0) primaryAmmo.Value--; else secondaryAmmo.Value--;
+        BallisticShotTelemetryBus.PublishShotFired(_rt.Health, def.weaponId);
 
         Physics.SyncTransforms();
         byte muzzleId = ActiveMuzzleId;
@@ -179,8 +182,8 @@ public sealed class PvpLoadoutCombat : NetworkBehaviour
         {
             int ammo = slot.Value == 0 ? primaryAmmo.Value : secondaryAmmo.Value;
             int count = Mathf.Min(def.magazineCapacity + (def.keepChamberedRound && ammo > 0 ? 1 : 0) - ammo, ReserveAmmo);
-            if (slot.Value == 0) { primaryAmmo.Value += count; primaryReserve.Value -= count; }
-            else { secondaryAmmo.Value += count; secondaryReserve.Value -= count; }
+            if (slot.Value == 0) { primaryAmmo.Value += count; primaryReserve.Value = _infiniteReserve ? def.reserveAmmo : primaryReserve.Value - count; }
+            else { secondaryAmmo.Value += count; secondaryReserve.Value = _infiniteReserve ? def.reserveAmmo : secondaryReserve.Value - count; }
         }
         reloadAt.Value = 0d;
     }

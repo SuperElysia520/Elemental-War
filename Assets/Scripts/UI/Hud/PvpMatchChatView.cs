@@ -42,8 +42,9 @@ public sealed class PvpMatchChatView : MonoBehaviour
 
     private void Awake()
     {
-        if (_rootCanvasGroup == null || _scrollRect == null || _contentRect == null || _inputField == null)
+        if (_rootCanvasGroup == null || _historyTextGroup == null || _scrollRect == null || _contentRect == null || _inputField == null)
             Debug.LogError("[PvpChat] PvpMatchChatView 缺少核心序列化字段: " + name, this);
+        _helper.BindScrollTargets(_pooledLineTexts, _contentRect, _scrollRect);
         if (_inputField != null) _inputField.characterLimit = PvpMatchChatLogic.MAX_INPUT_CHARS;
         ApplyVisualState(false);
     }
@@ -107,7 +108,7 @@ public sealed class PvpMatchChatView : MonoBehaviour
         ApplyVisualState(true); RefreshChannelBadge();
         if (_inputField != null) _inputField.SetTextWithoutNotify(string.Empty);
         UpdateCharCounter(string.Empty);
-        if (_scrollRect != null) _scrollRect.verticalNormalizedPosition = 0f;
+        _helper.ResetScrollToBottom();
         FocusInputField();
     }
 
@@ -118,7 +119,7 @@ public sealed class PvpMatchChatView : MonoBehaviour
         InMatchOverlayRegistry.SetChatInputOpen(false);
         if (_inputField != null) { _inputField.SetTextWithoutNotify(string.Empty); _inputField.DeactivateInputField(); }
         ApplyVisualState(false);
-        if (_scrollRect != null) _scrollRect.verticalNormalizedPosition = 0f;
+        _helper.ResetScrollToBottom();
         LobbyState lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
         if (relockCursorForCombat && (lobby == null || !lobby.IsPvpMatchOver) && !InMatchOverlayRegistry.IsOverlayOpen)
         {
@@ -153,7 +154,7 @@ public sealed class PvpMatchChatView : MonoBehaviour
 
     private void AppendFormattedLine(string formattedLine)
     {
-        _helper.AppendToPool(formattedLine, _pooledLineTexts, _contentRect, _scrollRect);
+        _helper.AppendToPool(formattedLine, _isInputOpen);
         _lastMessageTime = Time.unscaledTime;
     }
 
@@ -161,7 +162,7 @@ public sealed class PvpMatchChatView : MonoBehaviour
     {
         LobbyState lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
         if (lobby == null || lobby.GameMode != LobbyGameMode.PVP) return;
-        string notice = _logic.PollMatchMilestoneSystemNotice(lobby.IsStarted.Value, lobby.IsPvpSuddenDeath.Value, lobby.IsPvpMatchOver, lobby.WinnerTeam);
+        string notice = _logic.PollMatchMilestoneSystemNotice(lobby.IsStarted.Value, lobby.IsPvpSuddenDeath.Value, lobby.IsPvpMatchOver, lobby.WinnerTeam, lobby.Rules.Value.minutes, lobby.Rules.Value.target);
         if (!string.IsNullOrEmpty(notice)) AppendFormattedLine(notice);
     }
 
@@ -191,12 +192,11 @@ public sealed class PvpMatchChatView : MonoBehaviour
         _charCountText.text = _uiBuilder.Clear().Append(string.IsNullOrEmpty(text) ? 0 : text.Length).Append('/').Append(PvpMatchChatLogic.MAX_INPUT_CHARS).ToString();
     }
 
-    private void ApplyVisualState(bool open)
+    private void ApplyVisualState(bool isOpen)
     {
-        if (_historyBackdropGroup != null) { _historyBackdropGroup.alpha = open ? 1f : 0f; _historyBackdropGroup.blocksRaycasts = open; _historyBackdropGroup.interactable = open; }
-        if (_scrollRect != null) _scrollRect.enabled = open;
-        if (_composerRoot != null && _composerRoot.activeSelf != open) _composerRoot.SetActive(open);
-        if (_passiveKeyHintText != null && _passiveKeyHintText.gameObject.activeSelf == open) _passiveKeyHintText.gameObject.SetActive(!open);
+        _helper.ApplyHistoryVisualState(_historyBackdropGroup, _historyTextGroup, isOpen);
+        if (_composerRoot != null && _composerRoot.activeSelf != isOpen) _composerRoot.SetActive(isOpen);
+        if (_passiveKeyHintText != null && _passiveKeyHintText.gameObject.activeSelf == isOpen) _passiveKeyHintText.gameObject.SetActive(!isOpen);
     }
 
     private void UpdatePassiveFade()

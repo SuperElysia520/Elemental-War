@@ -86,6 +86,7 @@ public sealed record Profile(string AccountId, string Username, int Revision, Ap
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Uid { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MatchAdmission? Match { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public RoomAccess? RoomAccess { get; init; }
     public byte AvatarId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PersonalProfile? Personal { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int PersonalRevision { get; init; }
@@ -100,6 +101,8 @@ public sealed record RegistrationCheckResponse(bool Registered);
 public sealed record RegistrationResponse(string Username);
 public sealed record SaveProfileRequest(int Revision, Appearance? Appearance, Loadout? Loadout);
 public sealed record AuthResponse(string AccessToken, long ExpiresAtUnixSeconds, Profile Profile);
+public sealed record RoomTicketRequest(int Code, string? Password, string? Inviter);
+public sealed record RoomAccess(int Code, string? PasswordKey, string? Inviter);
 public sealed record GameTicketResponse(string Ticket, long ExpiresAtUnixSeconds);
 public sealed record RedeemTicketRequest(string? Ticket);
 public sealed record ApiError(string Code, string Message);

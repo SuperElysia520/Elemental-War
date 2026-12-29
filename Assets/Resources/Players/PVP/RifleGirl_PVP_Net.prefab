@@ -1902,7 +1902,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  GlobalObjectIdHash: 0
+  GlobalObjectIdHash: 1636521751
   InScenePlacedSourceGlobalObjectIdHash: 0
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
@@ -1984,9 +1984,9 @@ MonoBehaviour:
   _crouchEyeHeight: 0.90738606
   _crouchMoveEyeHeight: 1.0870608
   _eyeForwardOffset: 0.04
-  _walkSpeed: 5
-  _crouchSpeed: 3
-  _sprintSpeed: 10
+  _walkSpeed: 4
+  _crouchSpeed: 2.5
+  _sprintSpeed: 6.5
   _movementSmoothTime: 0.13
   _crouchSmoothTime: 0.13
   _crouchHeightRatio: 0.7777778
@@ -2051,15 +2051,12 @@ MonoBehaviour:
   _respawnDelay: 5
   _headHitboxRadius: 0.14
   _headHitboxVerticalOffset: 0.06
-  _bodyBloodImpactPrefab: {fileID: 2058035180154977513, guid: 6f37b9a9ea8e0854d8fa7ea01d0b638a,
-    type: 3}
-  _headBloodImpactPrefab: {fileID: 2058035180154977513, guid: 6f37b9a9ea8e0854d8fa7ea01d0b638a,
-    type: 3}
+  _bodyBloodImpactPrefab: {fileID: 0}
+  _headBloodImpactPrefab: {fileID: 0}
   _bodyBloodScale: 1
   _headshotBloodScale: 1.65
   _bloodImpactLifetime: 3
-  _headshotReceivedSound: {fileID: 8300000, guid: 26a2f687958e22e4c99c40ae61695f5a,
-    type: 3}
+  _headshotReceivedSound: {fileID: 0}
   _headshotReceivedVolume: 1
 --- !u!1 &2525341850428183927
 GameObject:

@@ -2,26 +2,10 @@ using UnityEngine;
 
 namespace FPS.Settings
 {
-    /// <summary>大厅与登录场景加载时绑定菜单音乐/视频音量通道并隐藏旧版静态准心。</summary>
+    /// <summary>大厅与登录场景加载时绑定菜单音乐和视频音量通道。</summary>
     internal static class SettingsSceneChannelBinder
     {
-        public static void ProcessSceneRoot(GameObject root, bool isMenuScene)
-        {
-            DisableLegacyCrosshairs(root);
-            if (isMenuScene) AttachMenuAudioChannels(root);
-        }
-
-        private static void DisableLegacyCrosshairs(GameObject root)
-        {
-            foreach (var rect in root.GetComponentsInChildren<RectTransform>(true))
-            {
-                if (rect.name != "CrossHair" && rect.name != "CrossHairPoint") continue;
-                foreach (var graphic in rect.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
-                    graphic.enabled = false;
-            }
-        }
-
-        private static void AttachMenuAudioChannels(GameObject root)
+        public static void AttachMenuAudioChannels(GameObject root)
         {
             foreach (var audio in root.GetComponentsInChildren<AudioSource>(true))
             {

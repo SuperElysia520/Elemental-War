@@ -112,6 +112,12 @@ internal sealed class PvpWeaponRecoilSpringState
 public sealed class PvpWeaponProceduralMotion
 {
     private const float INSPECT_DURATION = 2.4f;
+    private const float MIN_SWAY_DELTA_TIME = 0.001f;
+    private const float LOOK_VELOCITY_SCALE = 0.5f;
+    private const float AIM_SWAY_INPUT_SCALE = 0.015f;
+    private const float AIM_SWAY_POSITION_LIMIT = 0.0006f;
+    private const float AIM_SWAY_ROTATION_LIMIT = 0.12f;
+    private const float AIM_SWAY_SMOOTHNESS = 28f;
     private static readonly Vector3 InspectPoseAPos = new Vector3(-0.042f, 0.036f, 0.022f);
     private static readonly Vector3 InspectPoseARot = new Vector3(7f, -24f, 27f);
     private static readonly Vector3 InspectPoseBPos = new Vector3(0.024f, 0.026f, 0.016f);
@@ -125,6 +131,7 @@ public sealed class PvpWeaponProceduralMotion
     private bool _inspecting;
 
     public float Ads => _ads;
+    public float SprintProgress => _sprintProgress;
     public bool IsInspecting => _inspecting;
     public float WallTuckProgress => _wallAvoidance.TuckProgress;
     public bool IsWallFireBlocked => _wallAvoidance.IsFireBlocked;
@@ -188,7 +195,8 @@ public sealed class PvpWeaponProceduralMotion
         PvpMotionDefinition motion = definition.motion;
 
         _springs.StepSprings(definition, _ads, hipWeight, sprintPlaying, deltaTime, out Vector3 springPos, out Vector3 springRot);
-        StepSwayAndBob(motion, deltaTime, hipWeight, lookDelta, moveSpeed, grounded, out Vector3 bobPos, out Vector3 bobRot);
+        StepLookSway(motion, lookDelta, deltaTime);
+        StepBreathAndBob(motion, deltaTime, hipWeight, moveSpeed, grounded, out Vector3 bobPos, out Vector3 bobRot);
         StepStanceAndLean(motion, deltaTime, hipWeight, sprintPlaying, lean, crouch, out Vector3 stancePos, out Vector3 stanceRot);
         EvaluateInspect(deltaTime, hipWeight, isReloading, sprintPlaying, out Vector3 inspectPos, out Vector3 inspectRot);
 
@@ -196,16 +204,28 @@ public sealed class PvpWeaponProceduralMotion
         LocalRotationOffset = Quaternion.Euler(springRot + _swayRotation + bobRot + stanceRot + inspectRot + _wallAvoidance.RotationEulerOffset * hipWeight);
     }
 
-    private void StepSwayAndBob(
-        PvpMotionDefinition motion, float deltaTime, float hipWeight, Vector2 lookDelta,
+    private void StepLookSway(PvpMotionDefinition motion, Vector2 lookDelta, float deltaTime)
+    {
+        // 开镜时瞄具贴近人眼且视场收窄，需按三次方快速收紧摇曳上限并加快回正，避免大幅甩枪时枪体与准心脱节。
+        float hipWeight = 1f - _ads;
+        float hipSwayFactor = hipWeight * hipWeight * hipWeight;
+        Vector2 lookVelocity = lookDelta / Mathf.Max(deltaTime, MIN_SWAY_DELTA_TIME) * LOOK_VELOCITY_SCALE;
+        float swayScale = Mathf.Lerp(AIM_SWAY_INPUT_SCALE, 1f, hipSwayFactor) * motion.swayAmplification;
+        float posLimit = Mathf.Lerp(AIM_SWAY_POSITION_LIMIT, motion.swayPositionLimit * motion.swayAmplification, hipSwayFactor);
+        float rotLimit = Mathf.Lerp(AIM_SWAY_ROTATION_LIMIT, motion.swayRotationLimit * motion.swayAmplification, hipSwayFactor);
+
+        Vector3 targetPos = ClampAxes(new Vector3(lookVelocity.x, lookVelocity.y, 0f) * (motion.swayPositionInput * swayScale), posLimit);
+        Vector3 targetRot = ClampAxes(new Vector3(-lookVelocity.y, lookVelocity.x, 0f) * (motion.swayRotationInput * swayScale), rotLimit);
+        float smoothRate = Mathf.Lerp(AIM_SWAY_SMOOTHNESS, motion.swaySmoothness, hipSwayFactor);
+        float blendFactor = 1f - Mathf.Exp(-smoothRate * deltaTime);
+        _swayPosition = ClampAxes(Vector3.Lerp(_swayPosition, targetPos, blendFactor), posLimit);
+        _swayRotation = ClampAxes(Vector3.Lerp(_swayRotation, targetRot, blendFactor), rotLimit);
+    }
+
+    private void StepBreathAndBob(
+        PvpMotionDefinition motion, float deltaTime, float hipWeight,
         float moveSpeed, bool grounded, out Vector3 breathAndBobPos, out Vector3 breathAndBobRot)
     {
-        Vector2 lookVelocity = lookDelta / Mathf.Max(deltaTime, 0.001f) * 0.5f;
-        Vector3 targetSwayPos = ClampAxes(new Vector3(lookVelocity.x, lookVelocity.y, 0f) * motion.swayPositionInput, motion.swayPositionLimit) * motion.swayAmplification;
-        Vector3 targetSwayRot = ClampAxes(new Vector3(-lookVelocity.y, lookVelocity.x, 0f) * motion.swayRotationInput, motion.swayRotationLimit) * motion.swayAmplification;
-        _swayPosition = Vector3.Lerp(_swayPosition, targetSwayPos, motion.swaySmoothness * deltaTime);
-        _swayRotation = Vector3.Lerp(_swayRotation, targetSwayRot, motion.swaySmoothness * deltaTime);
-
         Vector3 breathPos = SampleWave(motion.aimBreathPosition, motion.aimBreathPositionFrequency, _elapsed) + Mathf.Sin(_elapsed) * motion.hipBreathPosition * hipWeight;
         Vector3 breathRot = Mathf.Sin(_elapsed) * (motion.aimBreathRotation + motion.hipBreathRotation * hipWeight);
         _walkingSpeed = Mathf.Lerp(_walkingSpeed, moveSpeed, deltaTime * 5f);

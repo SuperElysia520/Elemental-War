@@ -52,7 +52,12 @@ function Get-RuntimeFiles([string]$Directory, [string]$ExecutableName, [string[]
     $root = (Resolve-Path -LiteralPath $Directory).Path.TrimEnd('\', '/')
     Assert-NoReparseAncestors $root
     $dataDirectoryName = [IO.Path]::GetFileNameWithoutExtension($ExecutableName) + '_Data'
-    foreach ($required in @($ExecutableName, $dataDirectoryName, 'UnityPlayer.dll', 'MonoBleedingEdge') + $Launchers) {
+    $runtime = if ($ExecutableName -eq 'FPS_PVP_Server.exe') { @('MonoBleedingEdge', "$dataDirectoryName/Managed") }
+        elseif (Test-Path -LiteralPath (Join-Path $root 'GameAssembly.dll')) {
+            @('GameAssembly.dll', "$dataDirectoryName/StreamingAssets/FpsPatch/bootstrap.json",
+                "$dataDirectoryName/StreamingAssets/FpsPatch/base/version.sig", "$dataDirectoryName/StreamingAssets/FpsPatch/base/FPS.HotUpdate.dll.bytes")
+        } else { @('MonoBleedingEdge') }
+    foreach ($required in @($ExecutableName, $dataDirectoryName, 'UnityPlayer.dll') + $runtime + $Launchers) {
         if (-not (Test-Path -LiteralPath (Join-Path $root $required))) { throw ('Incomplete game build or missing launcher: ' + (Join-Path $root $required)) }
     }
     $directories = New-Object 'Collections.Generic.Stack[string]'
@@ -108,7 +113,8 @@ foreach ($role in @('Client', 'Server')) {
         throw 'OutputDirectory must be separate from both runtime input directories.'
     }
 }
-$clientFiles = @(Get-RuntimeFiles (Join-Path $deliveryRoot 'Client') 'FPS.exe' @('Start-FPS.cmd', 'Start-FPS.ps1'))
+$clientExe = if (Test-Path -LiteralPath (Join-Path $deliveryRoot 'Client/NeverGiveUp.exe')) { 'NeverGiveUp.exe' } else { 'FPS.exe' }
+$clientFiles = @(Get-RuntimeFiles (Join-Path $deliveryRoot 'Client') $clientExe @('Start-FPS.cmd', 'Start-FPS.ps1'))
 $serverFiles = @(Get-RuntimeFiles (Join-Path $deliveryRoot 'Server') 'FPS_PVP_Server.exe' @('Start-PvpServer.cmd', 'Start-PvpServer.ps1', 'Stop-PvpServer.cmd', 'Stop-PvpServer.ps1'))
 $readmePath = Join-Path $deliveryRoot 'README-Deployment.md'
 if (-not (Test-Path -LiteralPath $readmePath)) { throw 'Run Prepare-GameDelivery.ps1 after building to create the delivery instructions and launchers.' }

@@ -22,9 +22,8 @@ public static class LobbyMvcValidation
     {
         public bool success, restored;
         public string scope = "Actual Login/GameLobby scenes, prefab references, button actions, layout and lifecycle; offline self-hosted boundary; no online services.";
-        public List<string> checks = new List<string>(), errors = new List<string>(), baselineErrors = new List<string>();
+        public List<string> checks = new List<string>(), errors = new List<string>();
     }
-    [Serializable] private sealed class Layout { public List<string> ui; }
     private static Report report;
     private static OfflineBackend fake;
     private static object originalHandler;
@@ -53,10 +52,10 @@ public static class LobbyMvcValidation
         if (scene.name == "Login")
         {
             var lobby = EditorSceneManager.OpenScene("Assets/Scenes/GameLobby.unity", OpenSceneMode.Additive);
-            try { ValidateAssets(false); }
+            try { ValidateAssets(); }
             finally { EditorSceneManager.CloseScene(lobby, true); }
         }
-        else ValidateAssets(false);
+        else ValidateAssets();
         Store();
         SessionState.SetBool(Prefix + "background", Application.runInBackground);
         SessionState.SetString(Prefix + "started", DateTime.UtcNow.Ticks.ToString());
@@ -68,8 +67,9 @@ public static class LobbyMvcValidation
     }
     public static void Audit()
     {
-        if (UnityEngine.Object.FindObjectOfType<LobbyUIRoot>(true)?.homeView != null) { UnifiedLobbyBuilder.Validate(); return; }
+        UnifiedLobbyBuilder.Validate();
         report = new Report(); ValidateAssets(); report.success = report.errors.Count == 0;
+        Directory.CreateDirectory("tmp/LobbyMvc");
         File.WriteAllText("tmp/LobbyMvc/asset-validation.json", JsonUtility.ToJson(report, true));
     }
 
@@ -78,17 +78,15 @@ public static class LobbyMvcValidation
         if (Running) Finish("Validation cancelled before restart.");
     }
 
-    private static void ValidateAssets(bool compareMigrationLayout = true)
+    private static void ValidateAssets()
     {
         var root = UnityEngine.Object.FindObjectOfType<LobbyUIRoot>(true);
-        Check(root != null && root.pages.Length == 7 && root.pages.Select(page => page.page).Distinct().Count() == 7, "Seven unique scene panel bindings");
+        Check(root != null && root.pages.All(page => page != null) && root.pages.Select(page => page.page).OrderBy(page => page).SequenceEqual(Enum.GetValues(typeof(LobbyPage)).Cast<LobbyPage>()), "Each lobby page has a unique scene binding");
         Check(root.pages.All(page => PrefabUtility.GetCorrespondingObjectFromSource(page) != null), "Every page is a prefab instance");
         Check(root.messageDialog != null && root.confirmDialog != null, "Modal layers are bound");
         Check(!root.gameObject.scene.GetRootGameObjects().SelectMany(item => item.GetComponentsInChildren<Transform>(true)).Any(item => item.name == "LoadingOverlay"), "GameLobby has no LoadingOverlay instance");
-        Check(root.partyCharacters.Length == 5 && root.partyCharacters.All(item => item != null), "Five scene character previews remain bound");
-        Check(root.roomsView.entryPrefab.mapName != null && root.roomsView.entryPrefab.roomState != null && root.roomsView.entryPrefab.avatars.All(avatar => avatar != null), "Room cards bind map, state, join and five avatar fields");
-        uint[] missingCharacters;
-        Check(root.partyView.status.font.HasCharacters("正在创建队伍等待成员准备团队对抗", out missingCharacters, true, true), "Lobby status fonts cover required Chinese characters");
+        Check(root.homeView.memberNames.Length == 5 && root.homeView.memberAvatars.Length == 5, "Unified homepage has five party slots");
+        Check(root.roomsView.entryPrefab.joinButton != null, "Party room cards have a join button");
         var clients = GameFlowBuildScenes.Get(false); var servers = GameFlowBuildScenes.Get(true);
         Check(clients[0].EndsWith("Login.unity") && clients.Count(path => path.EndsWith("GameLobby.unity")) == 1 && !clients.Any(path => path.EndsWith("GameStart.unity")), "Client build uses Login, one GameLobby and no GameStart");
         Check(servers[0].EndsWith("GameLobby.unity") && !servers.Any(path => path.EndsWith("Login.unity")), "Dedicated-server build starts in GameLobby");
@@ -120,31 +118,6 @@ public static class LobbyMvcValidation
             finally { PrefabUtility.UnloadPrefabContents(contents); }
         }
         Check(true, "Panel prefabs have no external scene-object references");
-        // The migration audit can compare its historical snapshot. Runtime validation
-        // accepts later authored layout edits and checks current prefab wiring instead.
-        if (compareMigrationLayout)
-        {
-            var layout = JsonUtility.FromJson<Layout>(File.ReadAllText("tmp/LobbyMvc/baseline.json"));
-            var prefixes = new Dictionary<LobbyPage, string> { { LobbyPage.MainMenu, "StartMenuCanvas/MainMenu" }, { LobbyPage.Home, "OverlayCanvas/HomePanel" },
-                { LobbyPage.Party, "OverlayCanvas/LobbyPanel" }, { LobbyPage.Rooms, "OverlayCanvas/RoomPanel" }, { LobbyPage.CustomRoom, "StartMenuCanvas/LobbyMenu" }, { LobbyPage.Profile, "OverlayCanvas/PersonalHomepage" } };
-            int compared = 0;
-            foreach (var page in root.pages)
-            {
-                if (!prefixes.TryGetValue(page.page, out string prefix)) continue;
-                foreach (string line in layout.ui)
-                {
-                    string[] values = line.Split('|'); if (!values[0].StartsWith(prefix + "/", StringComparison.Ordinal)) continue;
-                    // TMP creates and rebuilds these transient rendering children; they are not authored layout.
-                    if (values[0].Contains("/TMP SubMeshUI [") || values[0].EndsWith(" Input Caret", StringComparison.Ordinal)) continue;
-                    var rect = page.transform.Find(values[0].Substring(prefix.Length + 1)) as RectTransform;
-                    if (rect == null) throw new InvalidOperationException("Authored UI was removed: " + values[0]);
-                    if (rect.anchorMin.ToString() != values[1] || rect.anchorMax.ToString() != values[2] || rect.anchoredPosition.ToString() != values[3] || rect.sizeDelta.ToString() != values[4])
-                        throw new InvalidOperationException("Authored layout changed: " + values[0]);
-                    compared++;
-                }
-            }
-            Check(compared > 150, "Preserved " + compared + " authored child RectTransform layouts");
-        }
         Check(root.GetComponents<FPS.UI.LobbyUIRoot>().Length == 1, "Only one lobby UI composition root");
     }
     private static void Tick()
@@ -255,46 +228,17 @@ public static class LobbyMvcValidation
         yield return Wait(() => root.Controller != null, "MVC composition after profile load");
         var controller = root.Controller;
         LobbyManager.Instance.OverrideDedicatedEndpoint("127.0.0.1"); // Runtime clone only: custom discovery remains local.
-        Check(fake.LastLoadScene == "Login" && fake.LoadCalls == 2 && controller.Model.Page == LobbyPage.MainMenu, "GameLobby reuses Login's profile and first displays MainMenu without a second read");
+        Check(fake.LastLoadScene == "Login" && fake.LoadCalls == 2 && controller.Model.Page == LobbyPage.Home, "GameLobby reuses Login's profile and first displays Home without a second read");
         Check(ActivePages(root) == 1, "Exactly one page visible after startup");
         Check(loadingStages.Contains("正在读取用户数据…") && loadingStages.Contains("用户数据读取完成，正在加载大厅…") && loadingStages.Contains("加载完成，正在进入大厅…"), "Authored Status reports all three loading stages");
         Check(progressCompletedInLogin, "Login renders real scene progress and TMP 100% before activating GameLobby");
         int instance = root.GetInstanceID();
-        yield return Capture("main-menu");
-        Click(root, LobbyPage.MainMenu, LobbyAction.Multiplayer);
-        Check(controller.Model.Page == LobbyPage.Home && root.GetInstanceID() == instance, "Multiplayer opens HomePanel inside the same scene");
-        Check(root.identity != null && (root.identity.uid != null ? root.identity.uid.text : root.identity.legacyUid.text) == "UID: " + AccountUid.Format(account.PublicUid), "Lobby displays the public numeric UID");
         yield return Capture("home");
-        Click(root, LobbyPage.Home, LobbyAction.Back);
-        Check(controller.Model.Page == LobbyPage.MainMenu && root.GetInstanceID() == instance, "HomePanel returns to MainMenu without scene reload");
-        Click(root, LobbyPage.MainMenu, LobbyAction.Placeholder);
-        Check(controller.IsModalOpen && !Page(root, LobbyPage.MainMenu).GetComponent<CanvasGroup>().interactable, "Modal blocks the underlying page");
-        root.messageDialog.confirmButton.onClick.Invoke();
-        Check(!controller.IsModalOpen && controller.Model.Page == LobbyPage.MainMenu, "Message closes without resetting navigation");
-        Click(root, LobbyPage.MainMenu, LobbyAction.Exit); root.confirmDialog.cancelButton.onClick.Invoke();
-        Check(!controller.IsModalOpen, "Exit confirmation can be cancelled");
-
-        Click(root, LobbyPage.MainMenu, LobbyAction.Character);
-        yield return Wait(() => root.customizationView.preview.image.texture != null, "3D customization preview");
-        var saved = account.Profile.appearance;
-        root.customizationView.next[0].onClick.Invoke();
-        Check(controller.Draft.IsDirty && account.Profile.appearance.Equals(saved), "Customization modifies a draft without changing the account profile");
-        yield return Capture("customization");
-        controller.Back(); Check(controller.IsModalOpen, "Unsaved changes require a discard decision");
+        Click(root, LobbyPage.Home, LobbyAction.Exit);
+        Check(controller.IsModalOpen, "Exit opens the confirmation dialog");
         root.confirmDialog.cancelButton.onClick.Invoke();
-        Check(controller.Model.Page == LobbyPage.Customization && controller.Draft.IsDirty, "Cancelling discard preserves the draft");
-        fake.SaveGate = new TaskCompletionSource<bool>();
-        Click(root, LobbyPage.Customization, LobbyAction.SaveProfile);
-        Check(account.IsBusy && !root.customizationView.saveButton.interactable, "Saving prevents duplicate submissions");
-        fake.SaveGate.SetResult(true);
-        yield return Wait(() => !account.IsBusy, "Save completion");
-        Check(!controller.Draft.IsDirty && !account.Profile.appearance.Equals(saved) && fake.SaveCalls == 1, "Successful save applies the acknowledged cloud profile");
-        root.customizationView.next[1].onClick.Invoke(); controller.Back(); root.confirmDialog.confirmButton.onClick.Invoke();
-        Check(controller.Model.Page == LobbyPage.MainMenu && !controller.Draft.IsDirty, "Confirming discard returns to the prior page");
-        for (int i = 0; i < 3; i++) { Click(root, LobbyPage.MainMenu, LobbyAction.Clothes); controller.Back(); }
-        Check(controller.Model.Page == LobbyPage.MainMenu && fake.SaveCalls == 1, "Repeated open/close adds no save listeners or operations");
+        Check(!controller.IsModalOpen && controller.Model.Page == LobbyPage.Home, "Cancelling exit keeps Home active");
 
-        Click(root, LobbyPage.MainMenu, LobbyAction.Multiplayer);
         fake.Profile.career = new PlayerCareerRecord { matches = 4, wins = 3, kills = 30, deaths = 10, headshotKills = 12 };
         Click(root, LobbyPage.Home, LobbyAction.Profile);
         var redesigned = (ProfilePanelView)Page(root, LobbyPage.Profile);
@@ -367,7 +311,7 @@ public static class LobbyMvcValidation
 
         var delayedCreate = fake.CreateGate = new TaskCompletionSource<(long, string, string)>();
         Click(root, LobbyPage.Home, LobbyAction.CreateParty);
-        Check(PartyLobbyClient.Instance.IsBusy && controller.Model.Page == LobbyPage.Home && !root.partyView.gameObject.activeSelf, "Pending party creation keeps HomePanel visible");
+        Check(PartyLobbyClient.Instance.IsBusy && controller.Model.Page == LobbyPage.Home && !root.homeView.squadCard.activeSelf, "Pending party creation keeps HomePanel visible");
         Click(root, LobbyPage.Home, LobbyAction.CreateParty);
         Check(fake.CreateCalls == 1, "Repeated start clicks submit one party request");
         delayedCreate.SetResult((503L, "{\"code\":\"test_failure\",\"message\":\"离线验证建队失败\"}", "离线验证建队失败"));
@@ -375,18 +319,16 @@ public static class LobbyMvcValidation
         Check(controller.Model.Page == LobbyPage.Home && !string.IsNullOrEmpty(Page(root, LobbyPage.Home).status.text), "Failed creation remains on HomePanel with an error");
         Click(root, LobbyPage.Home, LobbyAction.CreateParty);
         yield return Wait(() => !PartyLobbyClient.Instance.IsBusy, "Successful party creation");
-        Check(controller.Model.Page == LobbyPage.Party && ActivePages(root) == 1, "Confirmed party opens the five-player panel");
-        Check(root.partyView.members[0].playerName.text == account.Profile.DisplayName && root.partyView.members[0].playerName.text != account.Username,
-            "Party slot displays the saved game name instead of the login username");
-        Check(root.partyCharacters[0].gameObject.activeSelf && root.partyCharacters.Skip(1).All(character => !character.gameObject.activeSelf), "Only occupied member previews are visible");
+        Check(controller.Model.Page == LobbyPage.Home && ActivePages(root) == 1 && root.homeView.squadCard.activeSelf, "A confirmed party appears on Home");
+        Check(root.homeView.memberNames[0].text == account.Profile.DisplayName, "Party slot displays the saved game name");
         yield return Capture("party");
-        Click(root, LobbyPage.Party, LobbyAction.Primary);
+        Click(root, LobbyPage.Home, LobbyAction.Primary);
         yield return Wait(() => !PartyLobbyClient.Instance.IsBusy, "Start matching");
         Check(PartyLobbyClient.Instance.Party.state == "Matching", "Owner primary button starts matching");
-        Click(root, LobbyPage.Party, LobbyAction.Primary);
+        Click(root, LobbyPage.Home, LobbyAction.Primary);
         yield return Wait(() => !PartyLobbyClient.Instance.IsBusy, "Cancel matching");
         Check(PartyLobbyClient.Instance.Party.state == "Waiting", "Matching can be cancelled");
-        controller.Back(); yield return Wait(() => !PartyLobbyClient.Instance.IsBusy, "Leave party");
+        Click(root, LobbyPage.Home, LobbyAction.LeaveParty); yield return Wait(() => !PartyLobbyClient.Instance.IsBusy, "Leave party");
         Check(controller.Model.Page == LobbyPage.Home && PartyLobbyClient.Instance.Party == null, "Party return leaves the party and restores HomePanel");
         Click(root, LobbyPage.Home, LobbyAction.Rooms);
         yield return Wait(() => root.roomsView.content.childCount > 0, "Party room list");
@@ -398,26 +340,28 @@ public static class LobbyMvcValidation
         var canvasCamera = root.roomsView.GetComponentInParent<Canvas>().worldCamera;
         Check(RectTransformUtility.WorldToScreenPoint(canvasCamera, joinCorners[2]).x <= Screen.width + 1f, "Room-card join button remains fully on screen");
         root.roomsView.content.GetChild(0).GetComponent<RoomEntryUI>().joinButton.onClick.Invoke();
-        yield return Wait(() => !PartyLobbyClient.Instance.IsBusy && controller.Model.Page == LobbyPage.Party, "Join existing party");
+        yield return Wait(() => !PartyLobbyClient.Instance.IsBusy && PartyLobbyClient.Instance.Party != null && controller.Model.Page == LobbyPage.Home, "Join existing party");
         Check(!PartyLobbyClient.Instance.IsOwner && !PartyLobbyClient.Instance.BrowseRooms, "Join opens member UI and stops room browsing");
-        Click(root, LobbyPage.Party, LobbyAction.Primary); yield return Wait(() => !PartyLobbyClient.Instance.IsBusy, "Member ready");
+        Click(root, LobbyPage.Home, LobbyAction.Primary); yield return Wait(() => !PartyLobbyClient.Instance.IsBusy, "Member ready");
         Check(PartyLobbyClient.Instance.LocalReady, "Member primary button toggles readiness");
-        controller.Back(); yield return Wait(() => !PartyLobbyClient.Instance.IsBusy, "Leave joined party");
-        controller.Back();
-        Click(root, LobbyPage.MainMenu, LobbyAction.CustomPvp);
-        Check(controller.Model.Page == LobbyPage.CustomRoom && root.customRoomView.teamSlots.Length == 10, "Custom room uses a prefab with ten baked team slots");
+        Click(root, LobbyPage.Home, LobbyAction.LeaveParty); yield return Wait(() => !PartyLobbyClient.Instance.IsBusy, "Leave joined party");
+        Click(root, LobbyPage.Home, LobbyAction.CustomPvp);
+        Check(controller.Model.Page == LobbyPage.CustomRoom && root.customRoomView.SeatCount == 10, "Custom room uses a prefab with ten baked team slots");
         yield return Capture("custom-room");
         Click(root, LobbyPage.CustomRoom, LobbyAction.CreateRoom);
+        Check(root.customRoomView.HasPopup, "Create opens room settings");
+        var create = root.customRoomView.GetComponentInChildren<RoomSettingsModal>().GetComponentsInChildren<UnityEngine.UI.Button>().First(b => b.name == "Submit");
+        create.onClick.Invoke();
         yield return Wait(() => !controller.Model.IsBusy, "Local custom-room discovery timeout");
         Check(!string.IsNullOrEmpty(controller.Model.Status), "Unavailable custom server produces a recoverable status");
         controller.Back();
-        Check(controller.Model.Page == LobbyPage.MainMenu && ActivePages(root) == 1, "Custom room returns to MainMenu");
+        Check(controller.Model.Page == LobbyPage.Home && ActivePages(root) == 1, "Custom room returns to Home");
         int loads = fake.LoadCalls;
         var reload = SceneManager.LoadSceneAsync("GameLobby");
         yield return Wait(() => reload.isDone, "Scene activation");
         yield return Wait(() => UnityEngine.Object.FindObjectOfType<LobbyUIRoot>()?.Controller != null, "Lobby reload");
         root = UnityEngine.Object.FindObjectOfType<LobbyUIRoot>();
-        Check(fake.LoadCalls == loads && root.Controller.Model.Page == LobbyPage.MainMenu && root.GetInstanceID() != instance, "Reentering lobby retains authenticated profile and recreates local navigation");
+        Check(fake.LoadCalls == loads && root.Controller.Model.Page == LobbyPage.Home && root.GetInstanceID() != instance, "Reentering lobby retains authenticated profile and recreates local navigation");
         Check(UnityEngine.Object.FindObjectsOfType<Unity.Netcode.NetworkManager>().Length == 1, "Scene reload retains exactly one network manager");
         Check(UnityEngine.Object.FindObjectsOfType<UnityEngine.EventSystems.EventSystem>().Length == 1, "Exactly one active EventSystem");
         Check(UnityEngine.Object.FindObjectsOfType<AudioListener>().Count(listener => listener.isActiveAndEnabled) == 1, "Exactly one active audio listener");
@@ -497,9 +441,7 @@ public static class LobbyMvcValidation
     private static void Log(string message, string trace, LogType type)
     {
         if (!Running || Stage == "stopping" || type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
-        bool baseline = message.Contains("Failed to late initialize plugin module 'VisualScripting.Core.BoltCoreConfiguration'")
-            || trace.Contains("Unity.VisualScripting.Codebase.IncludeInSettings") || trace.Contains("Unity.VisualScripting.XmlDocumentation.BackgroundWork");
-        (baseline ? Read().baselineErrors : Read().errors).Add(baseline ? "Known Visual Scripting initialization failure" : message.Split('\n')[0]); Store();
+        Read().errors.Add(message.Split('\n')[0]); Store();
     }
     private static Report Read() => report ?? (report = JsonUtility.FromJson<Report>(SessionState.GetString(Prefix + "report", "{}")));
     private static void Store() => SessionState.SetString(Prefix + "report", JsonUtility.ToJson(Read()));
@@ -511,7 +453,6 @@ public static class LobbyMvcValidation
         career = data.career == null ? null : new PlayerCareerRecord { matches = data.career.matches, wins = data.career.wins, kills = data.career.kills, deaths = data.career.deaths, headshotKills = data.career.headshotKills }
     };
     [Serializable] private sealed class OfflineAuthResponse { public string accessToken; public long expiresAtUnixSeconds; public PlayerProfileData profile; }
-    [Serializable] private sealed class OfflineSaveRequest { public int revision; public CharacterAppearanceData appearance; public PvpLoadoutData loadout; }
     [Serializable] private sealed class OfflineSavePersonalRequest { public int revision; public PersonalProfileData personal; }
     [Serializable] private sealed class OfflineAvatarRequest { public byte avatarId; }
     [Serializable] private sealed class OfflineReadyRequest { public bool ready; }
@@ -522,11 +463,11 @@ public static class LobbyMvcValidation
         public int PublicUid => Profile.uid;
         public PlayerProfileData Profile = new PlayerProfileData { accountId = "mvc-offline-player", uid = AccountUid.First, username = "mvc_validation", avatarId = 0 };
         public TaskCompletionSource<(long, string, string)> LoadGate = new TaskCompletionSource<(long, string, string)>();
-        public TaskCompletionSource<bool> SaveGate, PersonalGate;
+        public TaskCompletionSource<bool> PersonalGate;
         public bool FailPersonal;
         public int PersonalCalls;
         public TaskCompletionSource<(long, string, string)> CreateGate;
-        public int LoadCalls, SaveCalls, AvatarCalls, CreateCalls;
+        public int LoadCalls, AvatarCalls, CreateCalls;
         public string LastLoadScene;
         private PartyData party;
 
@@ -544,14 +485,6 @@ public static class LobbyMvcValidation
                 LoadCalls++; LastLoadScene = SceneManager.GetActiveScene().name;
                 if (LoadGate == null) return (200L, JsonUtility.ToJson(Clone(Profile)), "");
                 var gate = LoadGate; LoadGate = null; return await gate.Task;
-            }
-            if (method == "PUT" && route == "/api/profile")
-            {
-                SaveCalls++;
-                if (SaveGate != null) await SaveGate.Task;
-                var req = JsonUtility.FromJson<OfflineSaveRequest>(body);
-                Profile.appearance = req.appearance; Profile.loadout = req.loadout; Profile.revision++;
-                return (200L, JsonUtility.ToJson(Clone(Profile)), "");
             }
             if (method == "PUT" && route == "/api/profile/avatar")
             {

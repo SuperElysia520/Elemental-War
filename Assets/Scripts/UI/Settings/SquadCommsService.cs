@@ -46,7 +46,6 @@ namespace FPS.Settings
     {
         private const float MIN_MEMBER_VOLUME = 0f;
         private const float MAX_MEMBER_VOLUME = 100f;
-        private const float PERCENT_DIVISOR = 100f;
         private const int CHAT_CHANNEL_ALL = 0;
         private const int CHAT_CHANNEL_TEAM_ONLY = 1;
 
@@ -107,17 +106,6 @@ namespace FPS.Settings
             if (IsAllVoiceMuted == isMuted) return;
             IsAllVoiceMuted = isMuted;
             Changed?.Invoke();
-        }
-
-        /// <summary>结合全局主静音、小队语音总音量与队友个人状态计算最终语音增益（0-1），供语音播放端查询，无副作用。</summary>
-        public static float CalculateEffectiveVoiceGain(ulong clientId, GameSettingsData settings)
-        {
-            if (settings == null || settings.mute || IsAllVoiceMuted) return 0f;
-            SquadMemberCommsState memberState = GetMemberState(clientId);
-            if (memberState.IsMicMuted) return 0f;
-            float teamScale = Mathf.Clamp01(settings.teamVoice / PERCENT_DIVISOR);
-            float memberScale = Mathf.Clamp01(memberState.VolumePercent / PERCENT_DIVISOR);
-            return teamScale * memberScale;
         }
 
         /// <summary>按局内文字频道设置与发送者屏蔽状态判定是否展示其聊天消息，供聊天组件过滤调用，无副作用。</summary>

@@ -1116,7 +1116,7 @@ public sealed class DemoAlignmentRuntimeProbe : MonoBehaviour
     {
         if (type != LogType.Error && type != LogType.Exception) return;
         string combined = message + "\n" + trace;
-        if (combined.Contains("VisualScripting") || combined.Contains("TokenExchange") || combined.Contains("UserRoleRequest")) return;
+        if (combined.Contains("TokenExchange") || combined.Contains("UserRoleRequest")) return;
         if (report.runtimeErrors.Count < 30)
             report.runtimeErrors.Add(combined);
     }

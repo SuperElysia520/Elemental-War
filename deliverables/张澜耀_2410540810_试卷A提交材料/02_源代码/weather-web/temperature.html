@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="author" content="张澜耀">
+  <meta name="description" content="NOAA ISD-Lite 2023 年逐日平均、最高、最低气温交互式折线图">
+  <title>2023年逐日气温变化｜张澜耀 2410540810</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <div class="brand-block">
+        <div class="eyebrow"><span class="eyebrow-dot"></span>气象大数据可视化 <span class="slash">/</span> 课程综合案例</div>
+        <h1>2023年逐日气温变化</h1>
+        <p class="subtitle">NOAA NCEI ISD-Lite <span class="dot">·</span> 2023 年 5 系列站点（397 个归档） <span class="dot">·</span> 全年 365 天</p>
+      </div>
+      <div class="signature" aria-label="作者信息">
+        <span class="sig-label">数据可视化</span>
+        <strong>张澜耀</strong>
+        <span class="student-id">2410540810</span>
+      </div>
+    </header>
+
+    <section class="metrics" aria-label="年度核心指标">
+      <article class="metric metric-avg">
+        <span class="metric-label">年平均气温</span>
+        <div class="metric-value"><span id="annualMean">--</span><span class="unit">℃</span></div>
+        <span class="metric-note">365 个日平均温的算术平均</span>
+      </article>
+      <article class="metric metric-max">
+        <span class="metric-label">全年最高气温</span>
+        <div class="metric-value"><span id="annualMax">--</span><span class="unit">℃</span></div>
+        <span class="metric-note" id="maxDate">日最高温中的最大值</span>
+      </article>
+      <article class="metric metric-min">
+        <span class="metric-label">全年最低气温</span>
+        <div class="metric-value"><span id="annualMin">--</span><span class="unit">℃</span></div>
+        <span class="metric-note" id="minDate">日最低温中的最小值</span>
+      </article>
+      <article class="metric metric-days">
+        <span class="metric-label">高于年均温的天数</span>
+        <div class="metric-value"><span id="daysAbove">--</span><span class="unit unit-days">天</span></div>
+        <span class="metric-note">年均温保留一位小数后比较</span>
+      </article>
+    </section>
+
+    <section class="chart-card" aria-labelledby="chartHeading">
+      <div class="card-heading">
+        <div>
+          <h2 id="chartHeading">全年气温走势</h2>
+          <p>三条折线分别对应逐日平均、最高与最低气温；刻度单位：摄氏度（℃）。</p>
+        </div>
+        <div class="period-badge"><span class="period-dot"></span>2023.01.01 — 2023.12.31</div>
+      </div>
+      <div id="temperatureChart" class="chart" role="img" aria-label="2023年全年逐日平均、最高、最低气温三条折线图"></div>
+      <div id="chartStatus" class="chart-status" role="status">正在加载观测数据…</div>
+    </section>
+
+    <footer class="page-footer">
+      <span>口径：397 个归档中排除 −9999 后，按日汇总有效小时观测；年均温为 365 个日平均温的等权平均。</span>
+      <span class="footer-right">原始整数值 ÷ 10 → ℃　｜　数据：NOAA NCEI ISD-Lite · 2023</span>
+    </footer>
+  </main>
+
+  <script src="vendor/echarts.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

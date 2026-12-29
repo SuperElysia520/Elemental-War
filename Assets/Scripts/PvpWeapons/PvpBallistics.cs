@@ -13,26 +13,6 @@ public static class PvpBallistics
         return origin + initialVelocity / k * (1f - decay) + g / k * t + g / (k * k) * (decay - 1f);
     }
 
-    public static bool CastSegment(Vector3 from, Vector3 to, float radius, LayerMask mask,
-        Transform ignoredRoot, RaycastHit[] buffer, out RaycastHit closest)
-    {
-        closest = default;
-        Vector3 delta = to - from;
-        float length = delta.magnitude;
-        if (length <= 0.00001f || buffer == null || buffer.Length == 0) return false;
-        int count = Physics.SphereCastNonAlloc(from, Mathf.Max(0.001f, radius), delta / length,
-            buffer, length, mask, QueryTriggerInteraction.Ignore);
-        bool found = false;
-        float nearest = float.PositiveInfinity;
-        for (int i = 0; i < count; i++)
-        {
-            var hit = buffer[i];
-            if (hit.collider == null || (ignoredRoot != null && hit.collider.transform.IsChildOf(ignoredRoot))) continue;
-            if (hit.distance < nearest) { closest = hit; nearest = hit.distance; found = true; }
-        }
-        return found;
-    }
-
     public static Vector3 ApplySpray(Vector3 forward, Vector3 right, Vector3 up,
         PvpSprayDefinition pattern, int shotIndex, float magnitude)
     {
@@ -50,11 +30,5 @@ public static class PvpBallistics
         else point = pattern.points[Mathf.Min(index, count - 1)];
         // The Demo applies its normalized pattern as an offset scaled by 2 / 180.
         return (forward + (right * point.x + up * point.y) * (pattern.maxAmount * Mathf.Clamp01(magnitude) / 90f)).normalized;
-    }
-
-    public static float DamageAtDistance(PvpWeaponDefinition definition, float distance)
-    {
-        if (definition == null) return 0f;
-        return definition.damage * definition.damageOverRange.Evaluate(Mathf.Clamp01(distance / Mathf.Max(1f, definition.range)));
     }
 }

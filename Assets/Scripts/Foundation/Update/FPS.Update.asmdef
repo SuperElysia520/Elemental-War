@@ -1,0 +1,8 @@
+{
+    "name": "FPS.Update",
+    "references": [
+        "FPS.Contracts",
+        "FPS.Resource",
+        "HybridCLR.Runtime"
+    ]
+}

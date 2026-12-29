@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Unity FPS · 游戏客户端实习学习手册</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--teal:#00665e;--ink:#142f33;--muted:#506666;--line:#d5e2de;--paper:#fff;--tint:#e3f3ec;scroll-padding-top:20px;color:var(--ink);background:#f4f7f5;font-family:"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif}
+*{box-sizing:border-box}body{margin:0;line-height:1.8;font-size:16px}a{color:var(--teal);text-underline-offset:4px;text-decoration-color:#98bdb4;overflow-wrap:anywhere}a:hover{text-decoration-color:currentColor}button,input,select{font:inherit;color:inherit}button,select,input[type=checkbox],summary{cursor:pointer}button,select,input[type=search],input[type=number]{border:1px solid #b4cbc3;background:#fff;border-radius:8px;padding:5px 10px;font-size:14px}button:hover,select:hover{background:#e7f3ef}button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #3680c6;outline-offset:3px}
+.layout{max-width:1280px;padding:32px 34px 80px;margin:auto;display:grid;grid-template-columns:232px minmax(0,1fr);gap:46px}aside{position:sticky;align-self:start;top:26px;max-height:calc(100vh - 50px);overflow:auto}aside h4{font-size:13px;letter-spacing:1px;margin:18px 0 6px;color:var(--muted)}.logo{font:700 14px/1.5 Consolas,monospace;letter-spacing:1.4px;display:flex;align-items:center;gap:10px;color:var(--teal);margin-bottom:24px}.mark{display:grid;place-items:center;background:#114944;color:#d2ffbf;width:36px;height:36px;font-size:22px;border-radius:10px}.progress{border:1px solid var(--line);background:white;padding:14px 16px;border-radius:14px}.progress strong{display:block;font-size:24px;line-height:1.4}.progress small,aside p{font-size:13px;color:var(--muted)}progress{appearance:none;width:100%;height:7px;overflow:hidden;background:#deece5;border:none;border-radius:12px}progress::-webkit-progress-bar{background:#deece5}progress::-webkit-progress-value{background:var(--teal)}nav a{display:block;text-decoration:none;font-size:15px;color:var(--ink);margin:2px 0;padding:6px 10px;border-radius:8px}nav a:hover,nav a.here{background:#dfeee8;color:var(--teal)}
+main{min-width:0;overflow-wrap:anywhere}.hero{position:relative;isolation:isolate;overflow:hidden;background:#103f41;border-radius:20px;color:#fff;padding:34px 36px}.hero:after{content:"";position:absolute;z-index:-1;right:-92px;top:-44px;width:350px;height:350px;border-radius:50%;opacity:.28;background:repeating-radial-gradient(transparent 0 28px,#b0e8c8 29px 30px,transparent 31px 41px),linear-gradient(90deg,transparent 49.7%,#ddfbdc 50%,transparent 50.3%),linear-gradient(transparent 49.7%,#ddfbdc 50%,transparent 50.3%)}.hero label{font:600 13px/1.8 Consolas,monospace;letter-spacing:1.4px;color:#b9edd6}.hero h1{font-size:clamp(26px,3.1vw,40px);line-height:1.38;margin:12px 0}.hero p{color:#e3f2ec;margin:5px 0 20px}.hero a{display:inline-block;border-radius:8px;padding:7px 16px;text-decoration:none;background:#cafaac;color:#113a36;font-size:15px;font-weight:650;margin:4px 8px 0 0}.hero a+a{color:#fff;background:#185557;border:1px solid #82b6a9}
+h2{margin:50px 0 18px;font-size:26px;line-height:1.4;padding:13px 0;border-top:2px solid #285c55}h3{font-size:20px;margin:26px 0 9px;line-height:1.5}p{margin:9px 0 15px}p.step{padding-left:33px;position:relative}p.step b{color:var(--teal);position:absolute;left:0;top:2px;text-align:center;min-width:24px;background:#dceddf;border-radius:7px;font:bold 14px/24px Consolas,monospace}table{width:100%;border-collapse:collapse;background:white;text-align:left;font-size:15px;line-height:1.65}th,td{padding:11px 13px;border-bottom:1px solid #e2ebe8;vertical-align:top}th{background:#e4efe9;color:#244944}th:first-child,td:first-child{white-space:nowrap;font-weight:600}tr:last-child td{border-bottom:none}.scroll{overflow:auto;border:1px solid var(--line);margin:16px 0 22px;border-radius:12px}
+#filters{padding:12px;border:1px solid var(--line);border-radius:12px;background:white;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px}#filters input[type=search]{min-width:145px;flex:1}#filters b{color:var(--teal);font-size:14px}.stage h3 i,em{font:600 14px/1.5 Consolas,monospace;color:var(--teal);margin-right:12px}.stage h3 i{background:#d9ebe4;padding:5px 9px;border-radius:8px}.stage>p{color:var(--muted);font-size:15px}.stage{margin-top:34px}article,.qa{background:#fff;border:1px solid var(--line);border-radius:11px;margin:8px 0}article{position:relative;padding-left:46px}article.done{background:#edf6ef}article>input{accent-color:var(--teal);position:absolute;left:14px;top:16px;width:18px;height:18px;margin:0}summary{list-style:none;display:flex;align-items:center;padding:12px 16px 12px 0;line-height:1.55}summary::-webkit-details-marker{display:none}summary:after{content:"+";font:20px Consolas;color:var(--teal);margin-left:14px}details[open]>summary:after{content:"−"}summary strong{flex:1;font-weight:600}summary small{font-size:12px;background:#daefe5;color:#185c43;padding:2px 8px;border-radius:6px;margin-left:8px}[data-tier="进阶"] small{color:#385f91;background:#e9effc}[data-tier="拓展"] small{color:#7a5116;background:#f8edd7}.body{margin:0 20px 0 0;border-top:1px solid var(--line);padding:8px 0 14px}.row{padding:5px 0;display:grid;grid-template-columns:50px minmax(0,1fr);font-size:15px;line-height:1.8}.row span{font-weight:650;color:#3b6a62}.row a{font-size:14px}.qa{padding:0 0 0 16px}.qa p{padding:0 22px 8px 30px}.lab{background:#e6f1ed;border:1px solid #c8ddd6;border-radius:12px;padding:14px 18px;margin:18px 0}.lab h3{margin:0 0 8px}.lab label{display:inline-flex;gap:8px;align-items:center;margin:4px 12px 4px 0;font-size:14px}.lab input{width:100px}.lab output{display:block;font-weight:600;margin-top:8px;color:#105948}.lab p{font-size:14px;margin:6px 0}.foot{display:flex;gap:18px;margin-top:24px}
+@media(max-width:930px){.layout{grid-template-columns:1fr;padding:16px;gap:20px}aside{position:static;max-height:none;overflow:visible}.logo,aside h4,aside>p{display:none}.progress{display:flex;align-items:center;gap:10px;padding:9px 12px;flex-wrap:wrap}.progress strong{font-size:18px}.progress progress{flex:1;min-width:40px}nav{display:flex;flex-wrap:wrap;margin-top:12px}nav a{font-size:14px;padding:4px 8px}.hero{padding:22px}.hero:after{opacity:.12}h2{font-size:23px;margin-top:32px}h3{font-size:18px}.scroll table{min-width:550px}.scroll td:first-child{white-space:normal;min-width:74px}.body{margin-left:-30px}.row{grid-template-columns:42px minmax(0,1fr)}article{padding-left:39px}article>input{left:11px}summary{font-size:15px}summary:after{margin-left:8px}em{margin-right:8px}}
+@media print{aside,.hero a,#filters,.lab,.foot,article>input{display:none}.layout{display:block;padding:0}.hero{background:none;padding:0}.hero *{color:#123!important}article,table,.qa{break-inside:avoid}article{padding-left:8px}.scroll{overflow:visible}body{font-size:11pt;background:white}h2,h3{break-after:avoid}}
+</style>
+</head>
+<body>
+<div class="layout"><aside><div class="logo"><span class="mark">◎</span>FPS / CLIENT</div>
+<div class="progress"><small>已通过验收</small><strong id="counter">0 / 56</strong><progress max="56" value="0"></progress><small id="core">必修 0 / 32</small></div>
+<h4>学习目录</h4><nav><a href="#start">先做这三件事</a><a href="#first">第一课 · 让一枪变成一个数字</a><a href="#guide">56 项学习清单</a><a href="#labs">四个进阶实验</a><a href="#plan">12 周计划与求职</a><a href="#qa">18 道项目答辩题</a></nav>
+<p id="save">进度保存在当前浏览器。更换文件位置或清理浏览器数据可能丢失记录。</p>
+<p><a href="游戏客户端实习学习手册.md">打开 Markdown 版</a></p></aside>
+<main><header class="hero"><label>UNITY 2022.3　 /　FPS　 /　C#</label><h1>游戏客户端实习学习手册</h1><p>沿着一枪的执行过程，学会写功能、排查问题、验证结果。</p><a href="#first">开始第一课</a><a href="#guide">56 项学习清单</a><a href="#plan">12 周计划</a></header>
+<h2 id="start">先做这三件事</h2>
+<h3>确定主投方向</h3>
+<p>以国内 Unity / C# 游戏客户端、玩法与系统开发实习为主。先做一个训练场功能，证明你会写规则、接界面和测边界。第二个选房间筛选或联网射击。投递从有可信作品时开始，无需等到学完所有专题。</p>
+<p>这份手册按当前工作区静态核对，覆盖客户端的主要技术、关键相邻服务与面试基础。课程顺序是建议，按列出的验收题跳级。它不能替代独立实现、实机联调或面试，也无法保证录用。</p>
+<div class="scroll"><table>
+<tr><th>方向</th><th>优先课号</th><th>拿什么给面试官看</th></tr>
+<tr><td>通用 Unity 客户端</td><td>01–16、18–19、22–25、29–30、32–33、41、43–45、50–51</td><td>训练统计或房间列表，外加一次定位问题的记录</td></tr>
+<tr><td>FPS 玩法与战斗</td><td>通用基础加 17、20–21、36–39</td><td>贴墙弹道案例、弹药对账和双端录像</td></tr>
+<tr><td>UI 与系统</td><td>通用基础加 26–28、31、34、46</td><td>带异常处理的列表、持久化设置、分辨率对照</td></tr>
+<tr><td>图形与角色表现</td><td>通用基础加 39–42、56</td><td>握枪姿势、相机叠层、描边的帧调试截图</td></tr>
+<tr><td>明确要求 C++ 或 UE</td><td>提前 50、51、53，另做对应引擎小样</td><td>同一算法双语言实现，写清引擎经验边界</td></tr>
+</table></div>
+<h3>用招聘要求校准</h3>
+<p>公开样本只用于提取能力，包含过往批次。毕业届别、城市、每周到岗天数、持续月份与在招状态请在实际投递时核对。不要用下列样本推断所有公司统一门槛。</p>
+<p class="step"><b>•</b><a target="_blank" rel="noopener" title="https://huanle.jobs.feishu.cn/campus/position/7678285881115756836/detail" href="https://huanle.jobs.feishu.cn/campus/position/7678285881115756836/detail">欢乐互娱 · 研发实习</a> 强调语言、数据结构和算法，独立游戏经历与图形基础能增加辨识度。对应 03–07、41、50。</p>
+<p class="step"><b>•</b><a target="_blank" rel="noopener" title="https://www.nowcoder.com/jobs/detail/421805" href="https://www.nowcoder.com/jobs/detail/421805">王牌互娱 · U3D 开发</a> 涵盖 C# 玩法、编辑器工具、性能与调试。对应 15–25、43–46。</p>
+<p class="step"><b>•</b><a target="_blank" rel="noopener" title="https://www.nowcoder.com/jobs/detail/436720" href="https://www.nowcoder.com/jobs/detail/436720">巨人网络 · 游戏客户端</a> 的往期岗位提到编程、单元测试、性能和多线程。对应 43–45、50–51。数据库、STL 按具体岗位补。</p>
+<p class="step"><b>•</b><a target="_blank" rel="noopener" title="https://www.nowcoder.com/jobs/detail/396400" href="https://www.nowcoder.com/jobs/detail/396400">游卡 · Unity3D 开发</a> 的往期岗位把算法、网络、设计模式及协作放在一起。对应 29–37、50、52。准备一次与美术或策划对齐需求的真实案例。</p>
+<h3>先分清项目里有什么</h3>
+<p class="step"><b>•</b>编辑器 Unity 2022.3.62f3c1，URP 14.0.12。嵌入包 Input System 1.14.2、Cinemachine 2.10.5。uGUI、TextMesh Pro 3.0.7、NGO 1.15.1、Unity Transport 1.5.0。<a target="_blank" rel="noopener" title="../README.md" href="../README.md">README.md</a> 介绍全局，具体实现看本地源码和资源。</p>
+<p class="step"><b>•</b>客户端从 Login 到 GameLobby。可进 GamePVP 再返回，也可进 TrainingRange 再返回。默认每队 5 人、目标 40 杀、600 秒，另有自定义规则。正式对战用 Unity 专服。训练场走本机回环 Host，复用网络战斗组件。</p>
+<p class="step"><b>•</b>账号与匹配用自建 ASP.NET Core 服务。旧《技术栈学习路线》里的 UGS、Cloud Code、合作 PvE 和三场景描述不适用于当前主线。不要把安装的 AI Navigation、Animation Rigging、Burst、Collections、数学包、Timeline、ProBuilder 等一概写成自己实现的功能。</p>
+<p class="step"><b>•</b>先分清第三方角色、美术、Unity Toon Shader、MagicaCloth2、MMD4Mecanim、ParrelSync 等依赖与自己的代码。学习插件先找使用点、开关对比效果、测成本，再决定是否读插件内部。项目里本地相机会接管镜头，手部有自定义 IK，假人按路径运动。</p>
+<p class="step"><b>•</b>教程链接优先匹配项目版本。Unity Learn 课程可练基本概念，界面可能随版本变化。NGO 入口指向本机 Library/PackageCache 中的 1.15.1 文档，拷出本手册或重建缓存时需保持工程目录结构。项目 UI 和规则以实际代码为准。</p>
+<h3>自测起点</h3>
+<p>不看项目，给自己 20 分钟写一个能记录、清空、计算命中率的 C# 类，再尝试解释三发两中和零发两种输入。写不出就先用 <a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/">C# 入门与类型</a> 和 <a target="_blank" rel="noopener" title="https://learn.unity.com/pathway/junior-programmer" href="https://learn.unity.com/pathway/junior-programmer">Junior Programmer</a>，做变量、循环、集合、类的练习。能写就直接进入第一课。能写、能测、能解释，再用第 36 课检查联机深度。</p>
+<h2 id="first">第一课 · 让一枪变成一个数字</h2>
+<h3>前 90 分钟</h3>
+<p class="step"><b>1</b>前 10 分钟在练习副本打开 <a target="_blank" rel="noopener" title="../Assets/Scenes/TrainingRange.unity" href="../Assets/Scenes/TrainingRange.unity">TrainingRange.unity</a>，检查 Console 第一条错误与 Bootstrap 绑定。先保存自己的未保存工作。直接进训练场有默认档案回退和回环 Host 路径，实际能否运行仍需本机验证。不要点击重建场景或重建预制件的工具。</p>
+<p class="step"><b>2</b>第 10–25 分钟读 <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs" href="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs">TrainingRangeBootstrap.cs</a> 的 Awake、OnEnable、Start 和 <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingHostSessionHelper.cs" href="../Assets/Scripts/Training/View/TrainingHostSessionHelper.cs">TrainingHostSessionHelper.cs</a> 的 StartLoopbackHost。找默认玩家、Host、出生与事件订阅。若场景暂时跑不通，先拿下面的固定输入做纯逻辑测试。</p>
+<p class="step"><b>3</b>第 25–45 分钟附加 IDE，给 <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs">TrainingShotStatsLogic.cs</a> 的 RecordShot 和 RecordHit 下断点。关闭设置和整备面板，按 F4 清统计。各打一枪空气、直立翻靶、压枪墙，观察调用栈。确保每枪被接受，三发只命中一次有效靶，预期快照命中率约 33.33%，HUD 四舍五入显示 33%。</p>
+<p class="step"><b>4</b>第 45–60 分钟对照 <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingFlipTargetView.cs" href="../Assets/Scripts/Training/View/TrainingFlipTargetView.cs">TrainingFlipTargetView.cs</a> 和 <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRecoilWallView.cs" href="../Assets/Scripts/Training/View/TrainingRecoilWallView.cs">TrainingRecoilWallView.cs</a> 的 OnBallisticHit 返回值。压枪墙画弹孔但不计有效命中，已倒下的翻靶也不会重复得分。F2 切速度，F3 重置靶与墙，F4 清统计，H 或 F1 开关整备台。入口在 <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRuntimeHudCoordinator.cs" href="../Assets/Scripts/Training/View/TrainingRuntimeHudCoordinator.cs">TrainingRuntimeHudCoordinator.cs</a>。</p>
+<p class="step"><b>5</b>第 60–90 分钟关掉源码，从零写累计统计并运行下表。最后用一分钟解释为什么有枪声不一定增加有效开火数，为什么看见弹孔不一定增加有效命中数。</p>
+<h3>跟读顺序</h3>
+<div class="scroll"><table>
+<tr><th>观察点</th><th>源码入口</th><th>你应该在断点里确认什么</th></tr>
+<tr><td>输入</td><td><a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpRemoteAndInputDriver.cs" href="../Assets/Scripts/Player/PvpRemoteAndInputDriver.cs">PvpRemoteAndInputDriver.cs</a> → DispatchWeaponCommands</td><td>wantsFire 是持续输入，WasPressedThisFrame 是边沿</td></tr>
+<tr><td>本地</td><td><a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLoadoutCombat.cs" href="../Assets/Scripts/Player/PvpLoadoutCombat.cs">PvpLoadoutCombat.cs</a> → SetTrigger → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLoadoutPresentationCoordinator.cs" href="../Assets/Scripts/Player/PvpLoadoutPresentationCoordinator.cs">PvpLoadoutPresentationCoordinator.cs</a></td><td>冷却、弹量、本地序号入队、后坐力与即时表现</td></tr>
+<tr><td>授权开火</td><td>FireServerRpc → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs" href="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs">PvpBallisticSimulationLogic.cs</a> → ValidateShotRequest</td><td>先写确认序号，有效请求才扣弹并发布 ShotFired</td></tr>
+<tr><td>飞行</td><td>ResolveShotRay → LaunchServerFlight → AdvanceSubsteps</td><td>先处理遮挡与初始重叠，再查每段和后续 TickFlights</td></tr>
+<tr><td>命中</td><td><a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpPlayerCombat.cs" href="../Assets/Scripts/Player/PvpPlayerCombat.cs">PvpPlayerCombat.cs</a> 或 <a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/IBallisticTarget.cs" href="../Assets/Scripts/CoreData/IBallisticTarget.cs">IBallisticTarget.cs</a></td><td>角色走服务端伤害分支，非玩家靶由接口决定是否计数</td></tr>
+<tr><td>统计</td><td><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs" href="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs">TrainingRangeBootstrap.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs">TrainingShotStatsLogic.cs</a></td><td>筛选本地攻击者，传入真实时间和爆头标记</td></tr>
+<tr><td>显示</td><td>BuildSnapshot → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingStatsCardView.cs" href="../Assets/Scripts/Training/View/TrainingStatsCardView.cs">TrainingStatsCardView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingHudTextFormatter.cs" href="../Assets/Scripts/Training/Logic/TrainingHudTextFormatter.cs">TrainingHudTextFormatter.cs</a></td><td>快照里是数值，显示层只在需要时更新对应文本</td></tr>
+</table></div>
+<h3>手算测试，先遮住右列</h3>
+<p>以下是从代码推导的期望值。每组从空状态开始。时间单位是秒，计算命中率时另调 RecordShot，单测 DPS 时只需要命中事件。固定输入不等同于实际枪械衰减后的实战伤害。</p>
+<div class="scroll"><table>
+<tr><th>测试</th><th>输入</th><th>应得到什么</th></tr>
+<tr><td>空统计</td><td>新建或 Clear 后读取</td><td>开火、命中、两种百分比、DPS 都为 0</td></tr>
+<tr><td>分母</td><td>开火 3 次，命中 2 次，其中 1 次爆头</td><td>命中率 2/3，爆头率 1/2</td></tr>
+<tr><td>无效伤害</td><td>RecordHit 伤害为 0 或负值</td><td>命中数和窗口均不变</td></tr>
+<tr><td>首个样本</td><td>t=1 命中 25，立刻读取</td><td>25 ÷ 0.25 = 100 DPS</td></tr>
+<tr><td>累计</td><td>t=1 命中 25，t=2 命中 35，t=3 读取</td><td>60 ÷ 2 = 30 DPS</td></tr>
+<tr><td>边界</td><td>仅 t=1 命中 30，在 4 和 4.01 读取</td><td>10，随后为 0，累计命中仍为 1</td></tr>
+<tr><td>覆盖</td><td>t=1 连写 129 条，每条伤害 1，t=2 读取</td><td>累计 129 次命中，窗口只留 128 条，128 DPS</td></tr>
+</table></div>
+<p>窗口规则来自 <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Data/TrainingRangeConfig.cs" href="../Assets/Scripts/Training/Data/TrainingRangeConfig.cs">TrainingRangeConfig.cs</a> 与 <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs">TrainingShotStatsLogic.cs</a>。倒序扫描最近 3 秒，恰好在边界的记录保留。分母是当前时刻减窗口内最早命中时刻，夹在 0.25 到 3 秒之间。没有样本输出 0。先预测，再用断点核对。</p>
+<p>本次核验用项目当前的 TrainingShotStatsLogic.cs 和 TrainingRangeConfig.cs，引用本机 Unity 2022.3.62f3c1 的 UnityEngine.CoreModule.dll，单独编译并用 Mono 运行。以上 7 组逻辑测试全部通过，未运行场景、多人联调或性能采样。</p>
+<details class="qa"><summary><strong>自测参考代码 · 先自己写，再对照</strong></summary><p>这是独立控制台测试入口。可在单独练习工程里引用上述两个源文件及 Unity 引擎程序集，或把断言迁到测试程序集。每个 Verify 检查一组结果，失败会抛出带用例名的异常。无需把 Main 挂到游戏对象上。</p><pre style="padding:12px;overflow:auto;max-height:480px;background:#edf4f1;font-size:13px">using System;
+using FPS.Training;
+
+internal static class TestTraining
+{
+    private static void Verify(bool ok, string label)
+    {
+        if (!ok) throw new InvalidOperationException(label);
+        Console.WriteLine(&quot;PASS &quot; + label);
+    }
+
+    private static void Main()
+    {
+        var stats = new TrainingShotStatsLogic();
+        var empty = stats.BuildSnapshot(1f, 0, false);
+        Verify(empty.TotalShots == 0 &amp;&amp; empty.TotalHits == 0 &amp;&amp; empty.CurrentDps == 0 &amp;&amp; empty.AccuracyPercent == 0 &amp;&amp; empty.HeadshotPercent == 0, &quot;empty&quot;);
+        for (int i = 0; i &lt; 3; i++) stats.RecordShot();
+        stats.RecordHit(25, false, 1f);
+        stats.RecordHit(35, true, 2f);
+        var sample = stats.BuildSnapshot(3f, 2, true);
+        Verify(sample.TotalShots == 3 &amp;&amp; sample.TotalHits == 2 &amp;&amp; sample.HeadshotHits == 1 &amp;&amp;
+            Math.Abs(sample.AccuracyPercent - 66.66667f) &lt; 0.001f &amp;&amp; sample.HeadshotPercent == 50, &quot;percentages&quot;);
+        stats.Clear();
+        stats.RecordHit(0, true, 1f);
+        stats.RecordHit(-1, false, 1f);
+        var invalid = stats.BuildSnapshot(1f, 0, false);
+        Verify(invalid.TotalShots == 0 &amp;&amp; invalid.TotalHits == 0 &amp;&amp; invalid.CurrentDps == 0, &quot;clear and invalid damage&quot;);
+        stats.RecordHit(25, false, 1f);
+        Verify(stats.BuildSnapshot(1f, 0, false).CurrentDps == 100, &quot;25 / 0.25 = 100&quot;);
+        stats.RecordHit(35, false, 2f);
+        Verify(stats.BuildSnapshot(3f, 0, false).CurrentDps == 30, &quot;60 / 2 = 30&quot;);
+        stats.Clear();
+        stats.RecordHit(30, false, 1f);
+        var edge = stats.BuildSnapshot(4f, 0, false);
+        var past = stats.BuildSnapshot(4.01f, 0, false);
+        Verify(edge.CurrentDps == 10 &amp;&amp; past.CurrentDps == 0 &amp;&amp; past.TotalHits == 1, &quot;inclusive cutoff&quot;);
+        stats.Clear();
+        for (int i = 0; i &lt; 129; i++) stats.RecordHit(1, false, 1f);
+        var cap = stats.BuildSnapshot(2f, 0, false);
+        Verify(cap.CurrentDps == 128 &amp;&amp; cap.TotalHits == 129, &quot;129 hits, 128 dps&quot;);
+    }
+}</pre></details>
+<h2 id="guide">56 项学习清单</h2>
+<p>必修优先掌握，进阶选择一条做深，拓展按岗位补。50、51 从第一周穿插。每项按从左到右的顺序读链接，闭卷通过验收再勾选。</p><div id="filters"></div><p id="empty" hidden>未找到符合条件的专题，可清空筛选重试。</p>
+<section class="stage" id="s1"><h3><i>01</i>编程与调试</h3><p>跟踪一次开火，把“看得懂”变成“能定位”</p>
+<article data-tier="必修" id="t01"><input aria-label="完成第 01 项" type="checkbox" value="01"><details><summary><em>01</em><strong>工程、场景与依赖</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>辨认 Assets、Packages、ProjectSettings 与本机缓存 Library。跟 Unity Essentials 练层级、检查器、Scene 和 Game 窗口。</div></div>
+<div class="row"><span>动手</span><div>找四张启用场景，画出登录、回大厅和训练分支。再找磁盘上的 NetTest，检查正式构建列表。</div></div>
+<div class="row"><span>验收</span><div>能解释编辑器版本、包版本在哪里查，为什么装了一个包不代表在用。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../ProjectSettings/ProjectVersion.txt" href="../ProjectSettings/ProjectVersion.txt">ProjectVersion.txt</a> → <a target="_blank" rel="noopener" title="../Packages/manifest.json" href="../Packages/manifest.json">manifest.json</a> → <a target="_blank" rel="noopener" title="../Packages/packages-lock.json" href="../Packages/packages-lock.json">packages-lock.json</a> → <a target="_blank" rel="noopener" title="../ProjectSettings/EditorBuildSettings.asset" href="../ProjectSettings/EditorBuildSettings.asset">EditorBuildSettings.asset</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/GameFlowScenes.cs" href="../Assets/Scripts/CoreData/GameFlowScenes.cs">GameFlowScenes.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://learn.unity.com/pathway/unity-essentials" href="https://learn.unity.com/pathway/unity-essentials">Unity Essentials</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/BuildSettings.html" href="https://docs.unity3d.com/cn/2022.3/Manual/BuildSettings.html">构建 Player</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t02"><input aria-label="完成第 02 项" type="checkbox" value="02"><details><summary><em>02</em><strong>Git、资源引用与安全试验</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>学工作区、暂存、提交、分支、合并与 .meta 的 GUID。读 Pro Git 第 2、3 章。</div></div>
+<div class="row"><span>动手</span><div>先看 git status --short 和 git diff。在独立练习副本里用 Unity 移动一个新建预制件，对照 .meta 和场景差异。</div></div>
+<div class="row"><span>验收</span><div>能只提交练习文件，解释为什么单独复制资源或直接合并场景 YAML 会丢引用。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scenes/TrainingRange.unity" href="../Assets/Scenes/TrainingRange.unity">TrainingRange.unity</a> → <a target="_blank" rel="noopener" title="../Assets/Resources/Players/PVP/RifleGirl_PVP_Net.prefab" href="../Assets/Resources/Players/PVP/RifleGirl_PVP_Net.prefab">RifleGirl_PVP_Net.prefab</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://git-scm.com/book/zh/v2" href="https://git-scm.com/book/zh/v2">Pro Git 中文版</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/Prefabs.html" href="https://docs.unity3d.com/cn/2022.3/Manual/Prefabs.html">预制件</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t03"><input aria-label="完成第 03 项" type="checkbox" value="03"><details><summary><em>03</em><strong>C# 语法与数值</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>学变量、分支、循环、方法、枚举、可见性、属性、int 与 float。先手算命中率，再看 BuildSnapshot。</div></div>
+<div class="row"><span>动手</span><div>从空文件写 RecordShot、RecordHit、Clear。加入零分母分支，比较 2/3 与 2f/3，明确百分比何时取整。</div></div>
+<div class="row"><span>验收</span><div>3 发 2 中 1 爆头应得约 66.67% 和 50%。能解释分母不同，清零后不会出现 NaN。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs">TrainingShotStatsLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Data/TrainingRangeConfig.cs" href="../Assets/Scripts/Training/Data/TrainingRangeConfig.cs">TrainingRangeConfig.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/">C# 入门与类型</a> · <a target="_blank" rel="noopener" title="https://learn.unity.com/pathway/junior-programmer" href="https://learn.unity.com/pathway/junior-programmer">Junior Programmer</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t04"><input aria-label="完成第 04 项" type="checkbox" value="04"><details><summary><em>04</em><strong>值类型、引用、接口与泛型</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>比较 class、readonly struct、数组引用、in/ref/out、泛型、接口和装箱。看快照如何传给 UI。</div></div>
+<div class="row"><span>动手</span><div>复制快照，再改变统计对象，核对旧数据。实现两个简易靶标，分别返回有效命中和只做反馈。</div></div>
+<div class="row"><span>验收</span><div>说清复制结构体与复制其中引用的区别，解释第二种靶标出现时抽接口的收益。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Data/TrainingRangeConfig.cs" href="../Assets/Scripts/Training/Data/TrainingRangeConfig.cs">TrainingRangeConfig.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/IBallisticTarget.cs" href="../Assets/Scripts/CoreData/IBallisticTarget.cs">IBallisticTarget.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingFlipTargetView.cs" href="../Assets/Scripts/Training/View/TrainingFlipTargetView.cs">TrainingFlipTargetView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRecoilWallView.cs" href="../Assets/Scripts/Training/View/TrainingRecoilWallView.cs">TrainingRecoilWallView.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/">C# 入门与类型</a> · <a target="_blank" rel="noopener" title="CodingRules.md" href="CodingRules.md">项目编码规范</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t05"><input aria-label="完成第 05 项" type="checkbox" value="05"><details><summary><em>05</em><strong>集合、复杂度与位运算</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>学数组、List、栈、队列、字典、HashSet、扩容和位掩码。对照导航历史、筛选结果和 EncodePoseState。</div></div>
+<div class="row"><span>动手</span><div>用栈手写返回导航。将蹲、瞄准、左右倾编成一个字节，枚举合法组合做往返测试。</div></div>
+<div class="row"><span>验收</span><div>解释栈与队列的差别、字典平均查找代价和线性扫描代价，说明怎样避免左右倾同时置位。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/LobbyModel.cs" href="../Assets/Scripts/UI/Mvc/LobbyModel.cs">LobbyModel.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/RoomListFilterLogic.cs" href="../Assets/Scripts/UI/Mvc/RoomListFilterLogic.cs">RoomListFilterLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLocomotionLogic.cs" href="../Assets/Scripts/Player/PvpLocomotionLogic.cs">PvpLocomotionLogic.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://www.hello-algo.com/" href="https://www.hello-algo.com/">Hello 算法</a> · <a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/">C# 入门与类型</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t06"><input aria-label="完成第 06 项" type="checkbox" value="06"><details><summary><em>06</em><strong>委托、事件与观察者</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>从 event Action 追踪发布者、订阅者和退订时机。读 OnEnable、OnDisable、HandleServerShotFired。</div></div>
+<div class="row"><span>动手</span><div>区分有效开火和目标命中两个事件。模拟启用、停用、再次启用，分别输入自己和他人的消息。</div></div>
+<div class="row"><span>验收</span><div>每枪只记一次，停用时不记，别人的枪不计入自己。能解释临时匿名委托退订失败的原因。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/IBallisticTarget.cs" href="../Assets/Scripts/CoreData/IBallisticTarget.cs">IBallisticTarget.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs" href="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs">TrainingRangeBootstrap.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/programming-guide/events/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/programming-guide/events/">C# 事件</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ExecutionOrder.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ExecutionOrder.html">脚本执行顺序</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t07"><input aria-label="完成第 07 项" type="checkbox" value="07"><details><summary><em>07</em><strong>断点、调用栈与最小复现</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>学附加调试器、条件断点、局部变量、调用栈与单步执行。读控制台第一条相关错误。</div></div>
+<div class="row"><span>动手</span><div>在 RecordShot、RecordHit、BuildSnapshot 下断点。先打空，再打靶。用条件限制暂停次数，记录谁改变计数。</div></div>
+<div class="row"><span>验收</span><div>能区分事件未发送、被过滤、统计正确但 UI 未刷新，并给出各自的证据。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs" href="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs">TrainingRangeBootstrap.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs">TrainingShotStatsLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingStatsCardView.cs" href="../Assets/Scripts/Training/View/TrainingStatsCardView.cs">TrainingStatsCardView.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ManagedCodeDebugging.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ManagedCodeDebugging.html">调试 C#</a></div></div>
+</div></details></article>
+</section>
+<section class="stage" id="s2"><h3><i>02</i>Unity 与角色控制</h3><p>闭卷写出一个能走、跳、瞄准的练习角色</p>
+<article data-tier="必修" id="t08"><input aria-label="完成第 08 项" type="checkbox" value="08"><details><summary><em>08</em><strong>组件、生命周期与时间</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>区分 Awake、OnEnable、Start、Update、FixedUpdate、LateUpdate、OnDisable、OnDestroy。比较缩放时间、非缩放时间与网络时间。</div></div>
+<div class="row"><span>动手</span><div>在小场景记录首次启用与二次启用的顺序。改变时间缩放，观察计时和相机跟随。</div></div>
+<div class="row"><span>验收</span><div>解释 Start 不会在每次启用时重跑、物理步与渲染帧的关系，以及训练统计为何传入 unscaledTime。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs" href="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs">TrainingRangeBootstrap.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFullBodyController.cs" href="../Assets/Scripts/Player/PvpFullBodyController.cs">PvpFullBodyController.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ExecutionOrder.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ExecutionOrder.html">脚本执行顺序</a> · <a target="_blank" rel="noopener" title="https://learn.unity.com/pathway/junior-programmer" href="https://learn.unity.com/pathway/junior-programmer">Junior Programmer</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t09"><input aria-label="完成第 09 项" type="checkbox" value="09"><details><summary><em>09</em><strong>Prefab、序列化与配置资产</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>先看 ScriptableObject 定义，再看已序列化资产。区分字段默认值、共享配置与玩家运行状态。</div></div>
+<div class="row"><span>动手</span><div>在副本另建测试配置，只改射速。两个实例读同一配置、分别扣弹。找出字段重命名时迁移旧值的方法。</div></div>
+<div class="row"><span>验收</span><div>能说明改 C# 初始值为何未必改变已有武器，玩家 A 开火不会改变玩家 B 的弹匣。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/PvpWeaponDefinition.cs" href="../Assets/Scripts/CoreData/PvpWeaponDefinition.cs">PvpWeaponDefinition.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Resources/PvpWeapons/Definitions/AssaultRifle.asset" href="../Assets/Resources/PvpWeapons/Definitions/AssaultRifle.asset">AssaultRifle.asset</a> → <a target="_blank" rel="noopener" title="../Assets/Resources/PvpWeapons/Definitions/Sniper.asset" href="../Assets/Resources/PvpWeapons/Definitions/Sniper.asset">Sniper.asset</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/PvpWeapons/PvpWeaponCatalog.cs" href="../Assets/Scripts/PvpWeapons/PvpWeaponCatalog.cs">PvpWeaponCatalog.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/class-ScriptableObject.html" href="https://docs.unity3d.com/cn/2022.3/Manual/class-ScriptableObject.html">ScriptableObject</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/script-Serialization.html" href="https://docs.unity3d.com/cn/2022.3/Manual/script-Serialization.html">序列化</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/Prefabs.html" href="https://docs.unity3d.com/cn/2022.3/Manual/Prefabs.html">预制件</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t10"><input aria-label="完成第 10 项" type="checkbox" value="10"><details><summary><em>10</em><strong>分层、依赖注入与可测性</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>画 Data、Logic、View 的依赖箭头。组合根负责组装，逻辑接收值，界面展示快照。类名带 Logic 也要查实际依赖。</div></div>
+<div class="row"><span>动手</span><div>闭卷写命中统计，把当前时间作为参数传入。模拟测试和 HUD 共用规则，界面不自行累加。</div></div>
+<div class="row"><span>验收</span><div>能在没有场景对象的情况下验证规则，指出状态归属和事件清理时机。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Data/TrainingRangeConfig.cs" href="../Assets/Scripts/Training/Data/TrainingRangeConfig.cs">TrainingRangeConfig.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs">TrainingShotStatsLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs" href="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs">TrainingRangeBootstrap.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingStatsCardView.cs" href="../Assets/Scripts/Training/View/TrainingStatsCardView.cs">TrainingStatsCardView.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="CodingRules.md" href="CodingRules.md">项目编码规范</a> · <a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/">C# 入门与类型</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t11"><input aria-label="完成第 11 项" type="checkbox" value="11"><details><summary><em>11</em><strong>输入映射、焦点和改键</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>学习 Action Map、Binding、按下边沿与持续状态。查看 Player.Fire、WasPressedThisFrame 和输入启停。</div></div>
+<div class="row"><span>动手</span><div>实现按住连发和单击单发，加入聊天或菜单遮挡输入。追一次改键覆盖到真实输入的路径。</div></div>
+<div class="row"><span>验收</span><div>切入聊天时停止射击，关闭后不补发。解释直接读 Keyboard 与可改键 Action 的差异。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Settings/InputSystem/MyInputSystem.inputactions" href="../Assets/Settings/InputSystem/MyInputSystem.inputactions">MyInputSystem.inputactions</a> → <a target="_blank" rel="noopener" title="../Assets/Settings/InputSystem/FPS.Input.asmdef" href="../Assets/Settings/InputSystem/FPS.Input.asmdef">FPS.Input.asmdef</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpRemoteAndInputDriver.cs" href="../Assets/Scripts/Player/PvpRemoteAndInputDriver.cs">PvpRemoteAndInputDriver.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Settings/InputBindingOverrideApplier.cs" href="../Assets/Scripts/UI/Settings/InputBindingOverrideApplier.cs">InputBindingOverrideApplier.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/Packages/com.unity.inputsystem@1.14/manual/Actions.html" href="https://docs.unity3d.com/Packages/com.unity.inputsystem@1.14/manual/Actions.html">Input Actions</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/Packages/com.unity.inputsystem@1.14/manual/ActionBindings.html" href="https://docs.unity3d.com/Packages/com.unity.inputsystem@1.14/manual/ActionBindings.html">绑定与改键</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t12"><input aria-label="完成第 12 项" type="checkbox" value="12"><details><summary><em>12</em><strong>空间数学、坐标与插值</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>学向量、归一化、点积、叉积、投影、四元数、矩阵和局部到世界变换。先画坐标轴再写公式。</div></div>
+<div class="row"><span>动手</span><div>做视野检测，比较单位方向点积和半视角余弦。用叉积判断左右，用逆旋转把世界速度变到局部。再做坡面投影。</div></div>
+<div class="row"><span>验收</span><div>测正前、正后、边界和零距离。能解释旋转顺序、方向和点的变换差别及插值延迟。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingBotMotionLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingBotMotionLogic.cs">TrainingBotMotionLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLocomotionLogic.cs" href="../Assets/Scripts/Player/PvpLocomotionLogic.cs">PvpLocomotionLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/WardrobeCameraFramingMath.cs" href="../Assets/Scripts/UI/Mvc/WardrobeCameraFramingMath.cs">WardrobeCameraFramingMath.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html" href="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html">向量数学</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/QuaternionAndEulerRotationsInUnity.html" href="https://docs.unity3d.com/cn/2022.3/Manual/QuaternionAndEulerRotationsInUnity.html">旋转与四元数</a> · <a target="_blank" rel="noopener" title="https://sites.cs.ucsb.edu/~lingqi/teaching/games101.html" href="https://sites.cs.ucsb.edu/~lingqi/teaching/games101.html">GAMES101 课程</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t13"><input aria-label="完成第 13 项" type="checkbox" value="13"><details><summary><em>13</em><strong>角色运动与 CharacterController</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>按 StepKinematics → Controller.Move → ApplyMoveOutcome 阅读。区分速度、位移、接地采样和碰撞结果。</div></div>
+<div class="row"><span>动手</span><div>先实现平移、重力、跳跃，再加斜坡、侧倾和顶头。固定输入，比较不同帧率下 5 秒位移。</div></div>
+<div class="row"><span>验收</span><div>解释 deltaTime 在何处乘、顶头怎样消除向上速度、斜走为何要限速。留复现录像。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFullBodyRuntimeCoordinator.cs" href="../Assets/Scripts/Player/PvpFullBodyRuntimeCoordinator.cs">PvpFullBodyRuntimeCoordinator.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLocomotionLogic.cs" href="../Assets/Scripts/Player/PvpLocomotionLogic.cs">PvpLocomotionLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFullBodyController.cs" href="../Assets/Scripts/Player/PvpFullBodyController.cs">PvpFullBodyController.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/2022.3/Documentation/ScriptReference/CharacterController.Move.html" href="https://docs.unity3d.com/2022.3/Documentation/ScriptReference/CharacterController.Move.html">CharacterController.Move</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html" href="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html">向量数学</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t14"><input aria-label="完成第 14 项" type="checkbox" value="14"><details><summary><em>14</em><strong>相机、瞄准与第一人称手感</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>拆开偏航、俯仰、视场角 FOV、开镜 ADS、后坐力、贴墙避让与死亡镜头。注意接管相机时对 CinemachineBrain 的处理。</div></div>
+<div class="row"><span>动手</span><div>用两个物体模拟眼睛和枪口。先稳定视角，再逐项加开镜过渡、跳落冲击和回正，每次只改一个参数。</div></div>
+<div class="row"><span>验收</span><div>能找出最终写相机的时机，解释物理步和画面帧混用为何可能抖动，并验证一次修正。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFirstPersonCameraRig.cs" href="../Assets/Scripts/Player/PvpFirstPersonCameraRig.cs">PvpFirstPersonCameraRig.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFirstPersonClearanceLogic.cs" href="../Assets/Scripts/Player/PvpFirstPersonClearanceLogic.cs">PvpFirstPersonClearanceLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/PvpWeapons/PvpWeaponProceduralMotion.cs" href="../Assets/Scripts/PvpWeapons/PvpWeaponProceduralMotion.cs">PvpWeaponProceduralMotion.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/QuaternionAndEulerRotationsInUnity.html" href="https://docs.unity3d.com/cn/2022.3/Manual/QuaternionAndEulerRotationsInUnity.html">旋转与四元数</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ExecutionOrder.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ExecutionOrder.html">脚本执行顺序</a></div></div>
+</div></details></article>
+</section>
+<section class="stage" id="s3"><h3><i>03</i>战斗与训练场</h3><p>能从输入追到一次命中，重写统计和弹匣规则</p>
+<article data-tier="必修" id="t15"><input aria-label="完成第 15 项" type="checkbox" value="15"><details><summary><em>15</em><strong>射速、弹药、换弹与状态机</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>从 ShotInterval 读 RPM 与动作周期的约束。画可开火、切枪、换弹、死亡、复活的转换。</div></div>
+<div class="row"><span>动手</span><div>写可传入时间的弹匣。测打空、战术换弹、备弹不足、切枪时射击、换弹中死亡。对照 CompleteReloadServer。</div></div>
+<div class="row"><span>验收</span><div>能算步枪与狙击枪的间隔，证明普通有限备弹换弹时总弹量守恒，说清膛内弹与训练无限备弹。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/PvpWeaponDefinition.cs" href="../Assets/Scripts/CoreData/PvpWeaponDefinition.cs">PvpWeaponDefinition.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLoadoutCombat.cs" href="../Assets/Scripts/Player/PvpLoadoutCombat.cs">PvpLoadoutCombat.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLoadoutPresentationCoordinator.cs" href="../Assets/Scripts/Player/PvpLoadoutPresentationCoordinator.cs">PvpLoadoutPresentationCoordinator.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/class-ScriptableObject.html" href="https://docs.unity3d.com/cn/2022.3/Manual/class-ScriptableObject.html">ScriptableObject</a> · <a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/">C# 入门与类型</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t16"><input aria-label="完成第 16 项" type="checkbox" value="16"><details><summary><em>16</em><strong>碰撞、射线和枪口遮挡</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>分清 Trigger、Collider、LayerMask、Raycast、球形扫掠和起点重叠。跟踪眼睛瞄点、枪口和最近有效命中。</div></div>
+<div class="row"><span>动手</span><div>放玩家、矮墙和靶。测无遮挡、眼睛看见但枪口被挡、贴脸、头身重叠。打乱候选顺序再选最近目标。</div></div>
+<div class="row"><span>验收</span><div>解释为何不能盲取 hits[0]，只遍历返回的有效数量，说明缓冲区装满时漏掉最近命中的风险。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/PvpWeapons/PvpCloseQuartersBallisticLogic.cs" href="../Assets/Scripts/PvpWeapons/PvpCloseQuartersBallisticLogic.cs">PvpCloseQuartersBallisticLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs" href="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs">PvpBallisticSimulationLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpHeadHitbox.cs" href="../Assets/Scripts/Player/PvpHeadHitbox.cs">PvpHeadHitbox.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/IBallisticTarget.cs" href="../Assets/Scripts/CoreData/IBallisticTarget.cs">IBallisticTarget.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/2022.3/Documentation/ScriptReference/Physics.RaycastNonAlloc.html" href="https://docs.unity3d.com/2022.3/Documentation/ScriptReference/Physics.RaycastNonAlloc.html">RaycastNonAlloc</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html" href="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html">向量数学</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t17"><input aria-label="完成第 17 项" type="checkbox" value="17"><details><summary><em>17</em><strong>弹道、散布和分段检测</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>先推无阻力位移，再看线性阻力与散布。LaunchServerFlight 可先推进一段时间，后续 TickFlights 分步检查轨迹。</div></div>
+<div class="row"><span>动手</span><div>固定初速、重力和起点，算 0、0.1、0.2 秒位置。比较开关阻力的结果。画出跨薄墙时点检测与线段检测的区别。</div></div>
+<div class="row"><span>验收</span><div>能解释 0.025 秒子步上限、距离衰减、本地曳光与最终命中可能不同的原因。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/PvpWeapons/PvpBallistics.cs" href="../Assets/Scripts/PvpWeapons/PvpBallistics.cs">PvpBallistics.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs" href="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs">PvpBallisticSimulationLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpTracerAndPredictionView.cs" href="../Assets/Scripts/Player/PvpTracerAndPredictionView.cs">PvpTracerAndPredictionView.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html" href="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html">向量数学</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/2022.3/Documentation/ScriptReference/Physics.RaycastNonAlloc.html" href="https://docs.unity3d.com/2022.3/Documentation/ScriptReference/Physics.RaycastNonAlloc.html">RaycastNonAlloc</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t18"><input aria-label="完成第 18 项" type="checkbox" value="18"><details><summary><em>18</em><strong>受伤、死亡、复活与反馈</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>按 ApplyServerBallisticHit → 生命值 → 击杀 → 复活追踪。拆成规则、网络状态和击杀通知三栏。</div></div>
+<div class="row"><span>动手</span><div>列出生存命中、致死、重复命中死亡目标、队友、训练假人五种情况，逐个读分支并设计回归用例。</div></div>
+<div class="row"><span>验收</span><div>能定位谁写生命值、何时加分、谁播受击。能区分爆头命中率与爆头击杀率。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpPlayerCombat.cs" href="../Assets/Scripts/Player/PvpPlayerCombat.cs">PvpPlayerCombat.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpHitFeedbackPresenter.cs" href="../Assets/Scripts/Player/PvpHitFeedbackPresenter.cs">PvpHitFeedbackPresenter.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Hud/PvpKillFeedHudView.cs" href="../Assets/Scripts/UI/Hud/PvpKillFeedHudView.cs">PvpKillFeedHudView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/LobbyState.cs" href="../Assets/Scripts/Lobby/LobbyState.cs">LobbyState.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/networkvariable.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/networkvariable.md">NGO 状态同步</a> · <a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/advanced-topics/message-system/rpc.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/advanced-topics/message-system/rpc.md">NGO RPC</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t19"><input aria-label="完成第 19 项" type="checkbox" value="19"><details><summary><em>19</em><strong>靶场统计、环形数组与滑动窗口</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>读环形写指针、倒序扫描、过期提前结束和最短计时。记录容量是最近 128 条有效命中。</div></div>
+<div class="row"><span>动手</span><div>实现同口径 DPS，用简单全量扫描作对照。在时间递增且容量足够时比结果。测窗口边界、超时、清零和第 129 条。</div></div>
+<div class="row"><span>验收</span><div>解释写入 O(1)，查询最多查 128 项。能算 25 伤害在命中瞬间的窗口值并指出显示取整位置。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs">TrainingShotStatsLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Data/TrainingRangeConfig.cs" href="../Assets/Scripts/Training/Data/TrainingRangeConfig.cs">TrainingRangeConfig.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingHudTextFormatter.cs" href="../Assets/Scripts/Training/Logic/TrainingHudTextFormatter.cs">TrainingHudTextFormatter.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingStatsCardView.cs" href="../Assets/Scripts/Training/View/TrainingStatsCardView.cs">TrainingStatsCardView.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://www.hello-algo.com/" href="https://www.hello-algo.com/">Hello 算法</a> · <a target="_blank" rel="noopener" title="CodingRules.md" href="CodingRules.md">项目编码规范</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t20"><input aria-label="完成第 20 项" type="checkbox" value="20"><details><summary><em>20</em><strong>训练假人、翻靶与临时配装</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>把巡逻拆成沿线移动、端点暂停与反向。读靶标回弹、弹孔上限以及临时配装和正式档案的边界。</div></div>
+<div class="row"><span>动手</span><div>做两个端点和暂停计时，测 0、3、5、8 米每秒，加入速度切换与复位。训练换配件后退出，核对存档。</div></div>
+<div class="row"><span>验收</span><div>能复现停止、掉头和低帧率越界，区分重置对象与清空统计，解释当前假人路径为何无需 NavMesh。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingBotMotionLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingBotMotionLogic.cs">TrainingBotMotionLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingFlipTargetView.cs" href="../Assets/Scripts/Training/View/TrainingFlipTargetView.cs">TrainingFlipTargetView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRecoilWallView.cs" href="../Assets/Scripts/Training/View/TrainingRecoilWallView.cs">TrainingRecoilWallView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingLoadoutOverrideLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingLoadoutOverrideLogic.cs">TrainingLoadoutOverrideLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingArmoryOverlayView.cs" href="../Assets/Scripts/Training/View/TrainingArmoryOverlayView.cs">TrainingArmoryOverlayView.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html" href="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html">向量数学</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ExecutionOrder.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ExecutionOrder.html">脚本执行顺序</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t21"><input aria-label="完成第 21 项" type="checkbox" value="21"><details><summary><em>21</em><strong>音频、粒子、弹壳与对象复用</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>跟一次本地和远端开火，比较枪声、枪口火花、弹壳、脚步与环境命中。学习 AudioSource 空间混合和粒子生命周期。</div></div>
+<div class="row"><span>动手</span><div>做固定容量的受击特效池，明确池满策略，复用时重置位置、时间和粒子。比较首次播放与预热后成本。</div></div>
+<div class="row"><span>验收</span><div>连射时对象数有上限，远端反馈不会在本地重复播放。能拿出层级计数与分配数据。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/PvpWeapons/PvpWeaponCueAndCasingPlayer.cs" href="../Assets/Scripts/PvpWeapons/PvpWeaponCueAndCasingPlayer.cs">PvpWeaponCueAndCasingPlayer.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/PvpWeapons/PvpImpactEffects.cs" href="../Assets/Scripts/PvpWeapons/PvpImpactEffects.cs">PvpImpactEffects.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpMovementAudioPlayer.cs" href="../Assets/Scripts/Player/PvpMovementAudioPlayer.cs">PvpMovementAudioPlayer.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/PvpWeapons/PvpWeaponRig.cs" href="../Assets/Scripts/PvpWeapons/PvpWeaponRig.cs">PvpWeaponRig.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/class-AudioSource.html" href="https://docs.unity3d.com/cn/2022.3/Manual/class-AudioSource.html">Audio Source</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ParticleSystems.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ParticleSystems.html">粒子系统</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/performance-garbage-collection-best-practices.html" href="https://docs.unity3d.com/cn/2022.3/Manual/performance-garbage-collection-best-practices.html">GC 优化</a></div></div>
+</div></details></article>
+</section>
+<section class="stage" id="s4"><h3><i>04</i>界面、业务和资源</h3><p>交付一个可独立测试的大厅功能</p>
+<article data-tier="必修" id="t22"><input aria-label="完成第 22 项" type="checkbox" value="22"><details><summary><em>22</em><strong>uGUI、TMP 与分辨率适配</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>学 Canvas、RectTransform、锚点、轴心、布局、GraphicRaycaster、EventSystem 与 TMP 字形。画父子坐标关系。</div></div>
+<div class="row"><span>动手</span><div>做弹药条，测 1280×720、1920×1080、窄屏和超宽屏，换长中文名，检查点击穿透与遮挡。</div></div>
+<div class="row"><span>验收</span><div>能定位拉伸、截断、点击无响应的原因，说明哪些数值变化才需要刷新。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Responsive/ResponsiveCanvasScaler.cs" href="../Assets/Scripts/UI/Responsive/ResponsiveCanvasScaler.cs">ResponsiveCanvasScaler.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Responsive/ResponsiveStageFitter.cs" href="../Assets/Scripts/UI/Responsive/ResponsiveStageFitter.cs">ResponsiveStageFitter.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingStatsCardView.cs" href="../Assets/Scripts/Training/View/TrainingStatsCardView.cs">TrainingStatsCardView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/PvpTacticalWeaponHudView.cs" href="../Assets/Scripts/UI/PvpTacticalWeaponHudView.cs">PvpTacticalWeaponHudView.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/Packages/com.unity.ugui@1.0/manual/index.html" href="https://docs.unity3d.com/Packages/com.unity.ugui@1.0/manual/index.html">Unity UI</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/Packages/com.unity.textmeshpro@3.0/manual/index.html" href="https://docs.unity3d.com/Packages/com.unity.textmeshpro@3.0/manual/index.html">TextMesh Pro</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t23"><input aria-label="完成第 23 项" type="checkbox" value="23"><details><summary><em>23</em><strong>大厅 MVC、导航与弹窗</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>从 LobbyAction 追到 Controller，再看 Model 的 history、Changed 与界面重绘。区分页面、模态框和业务状态。</div></div>
+<div class="row"><span>动手</span><div>做首页、房间页、设置页和返回功能，加入确认弹窗。重复进退十次，测同页跳转、空栈返回、关闭弹窗。</div></div>
+<div class="row"><span>验收</span><div>一次点击只产生一次动作，返回顺序正确。能解释已有枚举编号为什么不能随意改。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/LobbyUIRoot.cs" href="../Assets/Scripts/UI/Mvc/LobbyUIRoot.cs">LobbyUIRoot.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/LobbyController.cs" href="../Assets/Scripts/UI/Mvc/LobbyController.cs">LobbyController.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/LobbyModel.cs" href="../Assets/Scripts/UI/Mvc/LobbyModel.cs">LobbyModel.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/LobbyDialogView.cs" href="../Assets/Scripts/UI/Mvc/LobbyDialogView.cs">LobbyDialogView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/UnifiedLobbyView.cs" href="../Assets/Scripts/UI/Mvc/UnifiedLobbyView.cs">UnifiedLobbyView.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/programming-guide/events/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/programming-guide/events/">C# 事件</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/Packages/com.unity.ugui@1.0/manual/index.html" href="https://docs.unity3d.com/Packages/com.unity.ugui@1.0/manual/index.html">Unity UI</a> · <a target="_blank" rel="noopener" title="CodingRules.md" href="CodingRules.md">项目编码规范</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t24"><input aria-label="完成第 24 项" type="checkbox" value="24"><details><summary><em>24</em><strong>列表筛选、快速加入与数据建模</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>读 FilterRooms 和 TryPickQuickJoinRoom，区分可见、可加入和快速加入候选。学习结果列表复用。</div></div>
+<div class="row"><span>动手</span><div>造公开、加密、满员、进行中、空列表和同人数样本。先写预期表，再写单趟择优和搜索，加自选筛选条件。</div></div>
+<div class="row"><span>验收</span><div>能解释为何挑一个房间无需整体排序，连续筛选不残留结果，规则可脱离 UI 测试。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/RoomListFilterLogic.cs" href="../Assets/Scripts/UI/Mvc/RoomListFilterLogic.cs">RoomListFilterLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/RoomListDataContracts.cs" href="../Assets/Scripts/CoreData/RoomListDataContracts.cs">RoomListDataContracts.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/LobbyRoomListCoordinator.cs" href="../Assets/Scripts/UI/Mvc/LobbyRoomListCoordinator.cs">LobbyRoomListCoordinator.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/RoomListView.cs" href="../Assets/Scripts/UI/Mvc/RoomListView.cs">RoomListView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Editor/RoomListSampleDataFactory.cs" href="../Assets/Editor/RoomListSampleDataFactory.cs">RoomListSampleDataFactory.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://www.hello-algo.com/" href="https://www.hello-algo.com/">Hello 算法</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/Packages/com.unity.test-framework@1.1/manual/index.html" href="https://docs.unity3d.com/Packages/com.unity.test-framework@1.1/manual/index.html">Unity Test Framework</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t25"><input aria-label="完成第 25 项" type="checkbox" value="25"><details><summary><em>25</em><strong>设置、JSON 存档与输入覆盖</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>追「打开 → 编辑副本 → 应用或取消 → 持久化 → 重启加载」。区分 PlayerPrefs 本机偏好与服务端档案。</div></div>
+<div class="row"><span>动手</span><div>做灵敏度和改键选项，测越界、重复键、取消、恢复默认、旧版缺字段。用测试键名与临时配置。</div></div>
+<div class="row"><span>验收</span><div>取消能恢复原值，重启按预期保存。能指出保存失败时的反馈路径，避免把凭据写入偏好设置。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Settings/GameSettingsData.cs" href="../Assets/Scripts/UI/Settings/GameSettingsData.cs">GameSettingsData.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Settings/GameSettingsService.cs" href="../Assets/Scripts/UI/Settings/GameSettingsService.cs">GameSettingsService.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Settings/SettingsBindingRules.cs" href="../Assets/Scripts/UI/Settings/SettingsBindingRules.cs">SettingsBindingRules.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Settings/InputBindingOverrideApplier.cs" href="../Assets/Scripts/UI/Settings/InputBindingOverrideApplier.cs">InputBindingOverrideApplier.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Settings/SettingsPanelView.cs" href="../Assets/Scripts/UI/Settings/SettingsPanelView.cs">SettingsPanelView.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/script-Serialization.html" href="https://docs.unity3d.com/cn/2022.3/Manual/script-Serialization.html">序列化</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/Packages/com.unity.inputsystem@1.14/manual/ActionBindings.html" href="https://docs.unity3d.com/Packages/com.unity.inputsystem@1.14/manual/ActionBindings.html">绑定与改键</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t26"><input aria-label="完成第 26 项" type="checkbox" value="26"><details><summary><em>26</em><strong>战术 HUD、比分、聊天与遥测</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>找血量、弹药、倒计时、战绩、聊天、帧率和延迟的数据来源。区分事件更新、按值更新和定时采样。</div></div>
+<div class="row"><span>动手</span><div>做模拟计分板并复用行。让玩家加入、离开、同分、改名，同时打开聊天，检查焦点和排序。</div></div>
+<div class="row"><span>验收</span><div>界面重开不重复加行。能说明 RTT 与帧时间的区别，何时要取初值、何时监听变化。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/UI/PvpGameHudUI.cs" href="../Assets/Scripts/UI/PvpGameHudUI.cs">PvpGameHudUI.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/PvpScoreboardUI.cs" href="../Assets/Scripts/UI/PvpScoreboardUI.cs">PvpScoreboardUI.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Hud/PvpMatchChatLogic.cs" href="../Assets/Scripts/UI/Hud/PvpMatchChatLogic.cs">PvpMatchChatLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Hud/PvpChatLinePoolAndInputHelper.cs" href="../Assets/Scripts/UI/Hud/PvpChatLinePoolAndInputHelper.cs">PvpChatLinePoolAndInputHelper.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Settings/MatchTelemetryFormatter.cs" href="../Assets/Scripts/UI/Settings/MatchTelemetryFormatter.cs">MatchTelemetryFormatter.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/Packages/com.unity.textmeshpro@3.0/manual/index.html" href="https://docs.unity3d.com/Packages/com.unity.textmeshpro@3.0/manual/index.html">TextMesh Pro</a> · <a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/programming-guide/events/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/programming-guide/events/">C# 事件</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ProfilerCPU.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ProfilerCPU.html">CPU Profiler</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t27"><input aria-label="完成第 27 项" type="checkbox" value="27"><details><summary><em>27</em><strong>武器库、衣柜、预览与校验</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>从外观和配装 ID 到合法性校验、预览、保存和同步。研究包围盒、FOV 和取景距离。</div></div>
+<div class="row"><span>动手</span><div>为两种枪和两类配件列兼容矩阵。试预览、取消、保存，改变窗口比例，检查裁切。</div></div>
+<div class="row"><span>验收</span><div>能区分草稿、已保存档案与对局运行值，并给出非法组合的回退结果。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/WardrobeItems.cs" href="../Assets/Scripts/CoreData/WardrobeItems.cs">WardrobeItems.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/WeaponLoadoutRules.cs" href="../Assets/Scripts/CoreData/WeaponLoadoutRules.cs">WeaponLoadoutRules.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/WeaponStatCalculator.cs" href="../Assets/Scripts/UI/Mvc/WeaponStatCalculator.cs">WeaponStatCalculator.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/WeaponArsenalFramingMath.cs" href="../Assets/Scripts/UI/Mvc/WeaponArsenalFramingMath.cs">WeaponArsenalFramingMath.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/WardrobePreview.cs" href="../Assets/Scripts/UI/Mvc/WardrobePreview.cs">WardrobePreview.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Customization/PvpCharacterProfile.cs" href="../Assets/Scripts/Customization/PvpCharacterProfile.cs">PvpCharacterProfile.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html" href="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html">向量数学</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/script-Serialization.html" href="https://docs.unity3d.com/cn/2022.3/Manual/script-Serialization.html">序列化</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t28"><input aria-label="完成第 28 项" type="checkbox" value="28"><details><summary><em>28</em><strong>资源加载、缓存与释放</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>整理 Inspector 直引、Resources 路径、实例、共享网格和缓存所有权。区分 Assets/Resource 与 Assets/Resources。</div></div>
+<div class="row"><span>动手</span><div>画角色预制件和手臂网格生命周期。预热后重复进出场景，比较 Texture、Mesh、Material 数量与引用。</div></div>
+<div class="row"><span>验收</span><div>能解释加载成功却看不见模型的原因，区分缓存保留、意外常驻和持续泄漏。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/PvpWeapons/PvpWeaponCatalog.cs" href="../Assets/Scripts/PvpWeapons/PvpWeaponCatalog.cs">PvpWeaponCatalog.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingActorSpawnFactory.cs" href="../Assets/Scripts/Training/View/TrainingActorSpawnFactory.cs">TrainingActorSpawnFactory.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Customization/FirstPersonArmMeshCache.cs" href="../Assets/Scripts/Customization/FirstPersonArmMeshCache.cs">FirstPersonArmMeshCache.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Customization/FirstPersonBodyVisualSwitcher.cs" href="../Assets/Scripts/Customization/FirstPersonBodyVisualSwitcher.cs">FirstPersonBodyVisualSwitcher.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/LoadingResourcesatRuntime.html" href="https://docs.unity3d.com/cn/2022.3/Manual/LoadingResourcesatRuntime.html">资源管理</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/AnatomyofaMesh.html" href="https://docs.unity3d.com/cn/2022.3/Manual/AnatomyofaMesh.html">网格数据</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ProfilerCPU.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ProfilerCPU.html">CPU Profiler</a></div></div>
+</div></details></article>
+</section>
+<section class="stage" id="s5"><h3><i>05</i>网络与多人游戏</h3><p>知道一条请求归谁处理，谁能修改状态</p>
+<article data-tier="必修" id="t29"><input aria-label="完成第 29 项" type="checkbox" value="29"><details><summary><em>29</em><strong>网络基础、进程和时间</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>学 IP、端口、TCP 字节流、UDP 数据报、HTTP、RTT、抖动、丢包与可靠性。区分渲染帧、物理步和网络 tick。</div></div>
+<div class="row"><span>动手</span><div>画客户端、账号匹配服务、Unity 专服三方。给登录、查房、入场、开火各标协议与失败后果。</div></div>
+<div class="row"><span>验收</span><div>解释为何匹配成功仍可能连不上专服，为什么无条件重发可能有副作用。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Account/AccountClient.cs" href="../Assets/Scripts/Account/AccountClient.cs">AccountClient.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/LanDiscovery.cs" href="../Assets/Scripts/Lobby/LanDiscovery.cs">LanDiscovery.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/PartyLobbyClient.cs" href="../Assets/Scripts/Lobby/PartyLobbyClient.cs">PartyLobbyClient.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://gaia.cs.umass.edu/kurose_ross/online_lectures.htm" href="https://gaia.cs.umass.edu/kurose_ross/online_lectures.htm">计算机网络</a> · <a target="_blank" rel="noopener" title="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Overview" href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Overview">HTTP 概述</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t30"><input aria-label="完成第 30 项" type="checkbox" value="30"><details><summary><em>30</em><strong>协程、异步与账号登录</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>读 UnityWebRequest、IEnumerator、yield return、状态码、超时、回调和清理。对比离线替身 Task 与常规请求。</div></div>
+<div class="row"><span>动手</span><div>用假响应做登录按钮，模拟成功、超时、服务错误、无效 JSON 和退出页面后迟到的响应。</div></div>
+<div class="row"><span>验收</span><div>失败后可重试，旧结果不会覆盖新页面。能讲清协程何时让出主线程、为何协程不会自动开启新线程。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Account/LoginSceneController.cs" href="../Assets/Scripts/Account/LoginSceneController.cs">LoginSceneController.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Account/LoginSceneBootstrap.cs" href="../Assets/Scripts/Account/LoginSceneBootstrap.cs">LoginSceneBootstrap.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Account/AccountClient.cs" href="../Assets/Scripts/Account/AccountClient.cs">AccountClient.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Account/AccountServiceSettings.cs" href="../Assets/Scripts/Account/AccountServiceSettings.cs">AccountServiceSettings.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/Coroutines.html" href="https://docs.unity3d.com/cn/2022.3/Manual/Coroutines.html">协程</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/UnityWebRequest.html" href="https://docs.unity3d.com/cn/2022.3/Manual/UnityWebRequest.html">UnityWebRequest</a> · <a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/asynchronous-programming/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/asynchronous-programming/">异步编程</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t31"><input aria-label="完成第 31 项" type="checkbox" value="31"><details><summary><em>31</em><strong>档案、社交、邀请与消息去重</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>比较 JsonUtility 和社交代码里的 Newtonsoft.Json，区分传输数据、界面状态和持久化数据。跟踪发送者、消息 ID 和过期时间。</div></div>
+<div class="row"><span>动手</span><div>用虚构消息测重复投递、跨页重开、过期和不同发送者相同 ID。拟定重连后重新拉取的合并规则。</div></div>
+<div class="row"><span>验收</span><div>同一邀请不重复展示，不混淆不同发送者。能说明好友私聊与局内聊天的边界。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Account/AccountClient.Social.cs" href="../Assets/Scripts/Account/AccountClient.Social.cs">AccountClient.Social.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/LobbySocialView.cs" href="../Assets/Scripts/UI/Mvc/LobbySocialView.cs">LobbySocialView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/FriendInviteInbox.cs" href="../Assets/Scripts/UI/Mvc/FriendInviteInbox.cs">FriendInviteInbox.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/FriendInviteCard.cs" href="../Assets/Scripts/UI/Mvc/FriendInviteCard.cs">FriendInviteCard.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/PlayerProfileData.cs" href="../Assets/Scripts/CoreData/PlayerProfileData.cs">PlayerProfileData.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Overview" href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Overview">HTTP 概述</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/script-Serialization.html" href="https://docs.unity3d.com/cn/2022.3/Manual/script-Serialization.html">序列化</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t32"><input aria-label="完成第 32 项" type="checkbox" value="32"><details><summary><em>32</em><strong>NGO 对象、生成与权限</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>认识 NetworkManager、NetworkObject、NetworkBehaviour、Host、Client、Server、Owner。读 OnNetworkSpawn 和 OnNetworkDespawn。</div></div>
+<div class="row"><span>动手</span><div>在练习场景放两个玩家与一个共享物体，列出各进程对各对象的 IsOwner、IsServer、IsClient。对照本地 Host。</div></div>
+<div class="row"><span>验收</span><div>解释 Host 的双重身份与单机测试盲点。能分开回答位姿、弹药和生命值的写权限。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingHostSessionHelper.cs" href="../Assets/Scripts/Training/View/TrainingHostSessionHelper.cs">TrainingHostSessionHelper.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/OwnerNetworkTransform.cs" href="../Assets/Scripts/Player/OwnerNetworkTransform.cs">OwnerNetworkTransform.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFullBodyController.cs" href="../Assets/Scripts/Player/PvpFullBodyController.cs">PvpFullBodyController.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpPlayerCombat.cs" href="../Assets/Scripts/Player/PvpPlayerCombat.cs">PvpPlayerCombat.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/networkobject.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/networkobject.md">NGO 网络对象</a> · <a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/components/networktransform.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/components/networktransform.md">NGO 变换同步</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t33"><input aria-label="完成第 33 项" type="checkbox" value="33"><details><summary><em>33</em><strong>RPC、同步状态与网络序列化</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>对照 ServerRpc、ClientRpc、NetworkVariable、NetworkList、INetworkSerializable 与 FixedString。安装包文档也介绍统一 Rpc，项目沿用旧式特性。</div></div>
+<div class="row"><span>动手</span><div>把血量、名单、枪声、换弹请求分为持续状态与瞬时消息。在独立小样做晚加入，核对初值与后续变更。</div></div>
+<div class="row"><span>验收</span><div>晚加入看到当前状态，不重播旧枪声。能说明序列化顺序、读写权限和初始化的重要性。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/LobbyState.cs" href="../Assets/Scripts/Lobby/LobbyState.cs">LobbyState.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/LobbyPlayerData.cs" href="../Assets/Scripts/Lobby/LobbyPlayerData.cs">LobbyPlayerData.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/PlayerProfileData.cs" href="../Assets/Scripts/CoreData/PlayerProfileData.cs">PlayerProfileData.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLoadoutCombat.cs" href="../Assets/Scripts/Player/PvpLoadoutCombat.cs">PvpLoadoutCombat.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/networkvariable.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/networkvariable.md">NGO 状态同步</a> · <a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/advanced-topics/message-system/rpc.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/advanced-topics/message-system/rpc.md">NGO RPC</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t34"><input aria-label="完成第 34 项" type="checkbox" value="34"><details><summary><em>34</em><strong>组队、房间与匹配切换</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>画 HTTP 组队、排队、匹配成功、连接中、开局、失败回退。区分匹配客户端、横幅显示、房主权限和局内状态。</div></div>
+<div class="row"><span>动手</span><div>给同一 matchId 连续两份状态，再给取消、超时和新对局状态。检查重复连接、计时起点和 UI 恢复。</div></div>
+<div class="row"><span>验收</span><div>能区分队伍、房间、对局，定位房主选边、开始按钮与入场失败的处理层。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/PartyLobbyClient.cs" href="../Assets/Scripts/Lobby/PartyLobbyClient.cs">PartyLobbyClient.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/PartyMatchHandoffTracker.cs" href="../Assets/Scripts/Lobby/PartyMatchHandoffTracker.cs">PartyMatchHandoffTracker.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/CustomRoomController.cs" href="../Assets/Scripts/UI/Mvc/CustomRoomController.cs">CustomRoomController.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/LobbyState.CustomRoom.cs" href="../Assets/Scripts/Lobby/LobbyState.CustomRoom.cs">LobbyState.CustomRoom.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/LobbyMatchBannerLogic.cs" href="../Assets/Scripts/UI/Mvc/LobbyMatchBannerLogic.cs">LobbyMatchBannerLogic.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Overview" href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Overview">HTTP 概述</a> · <a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/scenemanagement/scene-management-overview.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/scenemanagement/scene-management-overview.md">NGO 场景管理</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t35"><input aria-label="完成第 35 项" type="checkbox" value="35"><details><summary><em>35</em><strong>服务发现、连接审批与出生</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>依次查房间状态、获取票据、NGO 申请、等待核验、放行、同步场景、出生。跟 response.Pending 的来源与去向。</div></div>
+<div class="row"><span>动手</span><div>用离线时序图演练票据过期、审批时断开、场景加载延迟。标出谁等待谁、错误传向哪个界面。</div></div>
+<div class="row"><span>验收</span><div>能将「房间能看见却进不去」缩小到具体阶段，区分账号身份、连接 ID 和对象 ID。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/LanDiscovery.cs" href="../Assets/Scripts/Lobby/LanDiscovery.cs">LanDiscovery.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/LobbySessionContext.cs" href="../Assets/Scripts/Lobby/LobbySessionContext.cs">LobbySessionContext.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/LobbyConnectionApprovalService.cs" href="../Assets/Scripts/Lobby/LobbyConnectionApprovalService.cs">LobbyConnectionApprovalService.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/DedicatedServerBootstrap.cs" href="../Assets/Scripts/Lobby/DedicatedServerBootstrap.cs">DedicatedServerBootstrap.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/PvpMatchSceneAndSpawnService.cs" href="../Assets/Scripts/Lobby/PvpMatchSceneAndSpawnService.cs">PvpMatchSceneAndSpawnService.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/scenemanagement/scene-management-overview.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/scenemanagement/scene-management-overview.md">NGO 场景管理</a> · <a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/networkobject.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/networkobject.md">NGO 网络对象</a></div></div>
+</div></details></article>
+</section>
+<section class="stage" id="s6"><h3><i>06</i>联机战斗与角色表现</h3><p>用可观测的数据讲清延迟、动作和画面</p>
+<article data-tier="进阶" id="t36"><input aria-label="完成第 36 项" type="checkbox" value="36"><details><summary><em>36</em><strong>射击预测、确认与弹药校正</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>画本地序号入队、ValidateShotRequest、acknowledgedSequence、权威余弹与 ComputeCurrentAmmo 出队。确认序号会覆盖已处理但被拒的请求。</div></div>
+<div class="row"><span>动手</span><div>初始 30 发，预测两枪。模拟第一枪成功、第二枪拒绝，再模拟回包一次覆盖两枪。写出队列、权威值与显示值。</div></div>
+<div class="row"><span>验收</span><div>能手算 30 → 28 → 28 → 29，并解释拒绝为何可能让界面回升、最终弹药不会多扣。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLoadoutPresentationCoordinator.cs" href="../Assets/Scripts/Player/PvpLoadoutPresentationCoordinator.cs">PvpLoadoutPresentationCoordinator.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLoadoutCombat.cs" href="../Assets/Scripts/Player/PvpLoadoutCombat.cs">PvpLoadoutCombat.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs" href="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs">PvpBallisticSimulationLogic.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/advanced-topics/message-system/rpc.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/advanced-topics/message-system/rpc.md">NGO RPC</a> · <a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/networkvariable.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/networkvariable.md">NGO 状态同步</a> · <a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/learn/dealing-with-latency.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/learn/dealing-with-latency.md">NGO 延迟处理</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t37"><input aria-label="完成第 37 项" type="checkbox" value="37"><details><summary><em>37</em><strong>弱网、远端插值与命中去重</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>区分远端姿态平滑、射手即时反馈、按目标 FIFO 去重、预测伤害到期、弹道时间补进与历史回溯。</div></div>
+<div class="row"><span>动手</span><div>先回放同目标两发、交错目标、反馈迟到。再在可控本地环境比较正常和延迟下的录像、服务端生命与反馈次数。</div></div>
+<div class="row"><span>验收</span><div>能指出 ComputeCatchUpSeconds 上限，解释按目标匹配的局限，以及为何这里不能宣称完整服务器回滚。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpRemoteAndInputDriver.cs" href="../Assets/Scripts/Player/PvpRemoteAndInputDriver.cs">PvpRemoteAndInputDriver.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpPredictedDamageLedger.cs" href="../Assets/Scripts/Player/PvpPredictedDamageLedger.cs">PvpPredictedDamageLedger.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpTracerAndPredictionView.cs" href="../Assets/Scripts/Player/PvpTracerAndPredictionView.cs">PvpTracerAndPredictionView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLoadoutPresentationCoordinator.cs" href="../Assets/Scripts/Player/PvpLoadoutPresentationCoordinator.cs">PvpLoadoutPresentationCoordinator.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/learn/dealing-with-latency.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/learn/dealing-with-latency.md">NGO 延迟处理</a> · <a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/components/networktransform.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/components/networktransform.md">NGO 变换同步</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t38"><input aria-label="完成第 38 项" type="checkbox" value="38"><details><summary><em>38</em><strong>计分、对局结束与结算去重</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>定位默认击杀目标和时间，再看自定义房规则。区分局内显示、专服上报、失败重试和后端记录去重。</div></div>
+<div class="row"><span>动手</span><div>用虚构对局画「时间到」「击杀达标」「上报后响应丢失」。为重复提交写预期，只在隔离测试库验证。</div></div>
+<div class="row"><span>验收</span><div>能说明谁宣布结束、谁保存结果、如何避免一场重复累加，能追踪返回大厅的时机。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/LobbyState.cs" href="../Assets/Scripts/Lobby/LobbyState.cs">LobbyState.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/CustomRoomRules.cs" href="../Assets/Scripts/Lobby/CustomRoomRules.cs">CustomRoomRules.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/PvpCareerSettlementService.cs" href="../Assets/Scripts/Lobby/PvpCareerSettlementService.cs">PvpCareerSettlementService.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Account/PvpCareerReporter.cs" href="../Assets/Scripts/Account/PvpCareerReporter.cs">PvpCareerReporter.cs</a> → <a target="_blank" rel="noopener" title="../Server/AccountService/AccountStore.cs" href="../Server/AccountService/AccountStore.cs">AccountStore.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/scenemanagement/scene-management-overview.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/scenemanagement/scene-management-overview.md">NGO 场景管理</a> · <a target="_blank" rel="noopener" title="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Overview" href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Overview">HTTP 概述</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t39"><input aria-label="完成第 39 项" type="checkbox" value="39"><details><summary><em>39</em><strong>Animator、全身动作与手部 IK</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>学动画层、混合树、骨骼空间、Avatar、遮罩、逆向运动学和 OnAnimatorIK。区分姿态输入、瞄准挂点、手腕及手指。</div></div>
+<div class="row"><span>动手</span><div>固定枪械，按躯干、枪、左右手观察。切换站立、蹲伏、开镜、极限俯仰，对比本地与远端握持。</div></div>
+<div class="row"><span>验收</span><div>能定位手离枪是权重、挂点坐标还是求解顺序引起，解释 IK 与原始动画如何叠加。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFullBodyController.cs" href="../Assets/Scripts/Player/PvpFullBodyController.cs">PvpFullBodyController.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFullBodyIkAndAnimView.cs" href="../Assets/Scripts/Player/PvpFullBodyIkAndAnimView.cs">PvpFullBodyIkAndAnimView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFullBodyIkSolver.cs" href="../Assets/Scripts/Player/PvpFullBodyIkSolver.cs">PvpFullBodyIkSolver.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpWeaponHandFingerPoseView.cs" href="../Assets/Scripts/Player/PvpWeaponHandFingerPoseView.cs">PvpWeaponHandFingerPoseView.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/AnimationStateMachines.html" href="https://docs.unity3d.com/cn/2022.3/Manual/AnimationStateMachines.html">动画状态机</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/InverseKinematics.html" href="https://docs.unity3d.com/cn/2022.3/Manual/InverseKinematics.html">反向动力学</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t40"><input aria-label="完成第 40 项" type="checkbox" value="40"><details><summary><em>40</em><strong>蒙皮、换装与手臂网格裁切</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>从顶点、索引、法线、UV、骨骼权重、绑定姿势入手，再看第一人称和远端模型的显示策略。</div></div>
+<div class="row"><span>动手</span><div>画三角形穿过裁切面的交点，列需要插值的属性。检查一套服装在第一人称、远端、死亡与预览模式的可见部件。</div></div>
+<div class="row"><span>验收</span><div>能解释漏面、权重拉伸、阴影残留、切换后重复生成网格各该查哪里。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Customization/RifleGirlAppearance.cs" href="../Assets/Scripts/Customization/RifleGirlAppearance.cs">RifleGirlAppearance.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Customization/FirstPersonArmMeshCutter.cs" href="../Assets/Scripts/Customization/FirstPersonArmMeshCutter.cs">FirstPersonArmMeshCutter.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Customization/FirstPersonArmMeshCache.cs" href="../Assets/Scripts/Customization/FirstPersonArmMeshCache.cs">FirstPersonArmMeshCache.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Customization/WardrobeGeometry.cs" href="../Assets/Scripts/Customization/WardrobeGeometry.cs">WardrobeGeometry.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Customization/FirstPersonBodyVisualSwitcher.cs" href="../Assets/Scripts/Customization/FirstPersonBodyVisualSwitcher.cs">FirstPersonBodyVisualSwitcher.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/AnatomyofaMesh.html" href="https://docs.unity3d.com/cn/2022.3/Manual/AnatomyofaMesh.html">网格数据</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/AnimationStateMachines.html" href="https://docs.unity3d.com/cn/2022.3/Manual/AnimationStateMachines.html">动画状态机</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t41"><input aria-label="完成第 41 项" type="checkbox" value="41"><details><summary><em>41</em><strong>渲染管线、相机堆叠和深度</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>按模型、世界、视图、裁剪、光栅、深度、混合学习。对照 URP Base 和 Overlay 的 Culling Mask、清深度和 FOV。</div></div>
+<div class="row"><span>动手</span><div>用 Frame Debugger 找场景、手臂、透明特效和 HUD。比较单相机与分层相机接近墙体时的画面和批次。</div></div>
+<div class="row"><span>验收</span><div>解释枪可见却仍被墙挡住的原因，指出额外相机的成本和测量办法。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../ProjectSettings/GraphicsSettings.asset" href="../ProjectSettings/GraphicsSettings.asset">GraphicsSettings.asset</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/PvpFirstPersonRenderLayer.cs" href="../Assets/Scripts/CoreData/PvpFirstPersonRenderLayer.cs">PvpFirstPersonRenderLayer.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFirstPersonOverlayCamera.cs" href="../Assets/Scripts/Player/PvpFirstPersonOverlayCamera.cs">PvpFirstPersonOverlayCamera.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFirstPersonCameraRig.cs" href="../Assets/Scripts/Player/PvpFirstPersonCameraRig.cs">PvpFirstPersonCameraRig.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@14.0/manual/camera-stacking.html" href="https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@14.0/manual/camera-stacking.html">URP 相机堆叠</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/FrameDebugger.html" href="https://docs.unity3d.com/cn/2022.3/Manual/FrameDebugger.html">帧调试器</a> · <a target="_blank" rel="noopener" title="https://sites.cs.ucsb.edu/~lingqi/teaching/games101.html" href="https://sites.cs.ucsb.edu/~lingqi/teaching/games101.html">GAMES101 课程</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t42"><input aria-label="完成第 42 项" type="checkbox" value="42"><details><summary><em>42</em><strong>ShaderLab、HLSL 与描边</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>读属性、Pass、顶点和片元阶段。检查法线外扩、TransformObjectToHClip、Cull Front、ZWrite Off、ZTest LEqual。</div></div>
+<div class="row"><span>动手</span><div>在独立练习材质上改变轮廓宽度、物体缩放与相机距离。记录轮廓像素变化，画前后表面的深度关系。</div></div>
+<div class="row"><span>验收</span><div>解释物体空间外扩为何不能保证像素等宽，指出接缝、额外绘制和过度绘制的代价。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Resources/PvpEnemyOutline.shader" href="../Assets/Resources/PvpEnemyOutline.shader">PvpEnemyOutline.shader</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpEnemyOutline.cs" href="../Assets/Scripts/Player/PvpEnemyOutline.cs">PvpEnemyOutline.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@14.0/manual/index.html" href="https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@14.0/manual/index.html">URP 14</a> · <a target="_blank" rel="noopener" title="https://sites.cs.ucsb.edu/~lingqi/teaching/games101.html" href="https://sites.cs.ucsb.edu/~lingqi/teaching/games101.html">GAMES101 课程</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/FrameDebugger.html" href="https://docs.unity3d.com/cn/2022.3/Manual/FrameDebugger.html">帧调试器</a></div></div>
+</div></details></article>
+</section>
+<section class="stage" id="s7"><h3><i>07</i>性能、测试与交付</h3><p>做一份别人能复现的工程报告</p>
+<article data-tier="必修" id="t43"><input aria-label="完成第 43 项" type="checkbox" value="43"><details><summary><em>43</em><strong>CPU、GPU 与帧预算</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>分清 CPU 主线程、渲染线程、GPU、等待与同步。60 帧每秒约有 16.67 毫秒，120 帧约 8.33 毫秒。先找长帧再归因。</div></div>
+<div class="row"><span>动手</span><div>目标设备固定分辨率和画质。预热后记录静止、连射、开面板各 60 秒，查看 Timeline、Hierarchy 和 Frame Debugger。</div></div>
+<div class="row"><span>验收</span><div>区分脚本、物理、UI 重建、绘制与垂直同步等待。给出慢帧调用栈和单变量验证方案。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs" href="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs">TrainingRangeBootstrap.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpFullBodyController.cs" href="../Assets/Scripts/Player/PvpFullBodyController.cs">PvpFullBodyController.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs" href="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs">PvpBallisticSimulationLogic.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ProfilerCPU.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ProfilerCPU.html">CPU Profiler</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/FrameDebugger.html" href="https://docs.unity3d.com/cn/2022.3/Manual/FrameDebugger.html">帧调试器</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t44"><input aria-label="完成第 44 项" type="checkbox" value="44"><details><summary><em>44</em><strong>托管内存、GC 与热路径</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>学堆、引用存活、装箱、闭包、字符串、集合扩容和对象池。查 StringBuilder、TMP SetText、复用数组和回调委托。</div></div>
+<div class="row"><span>动手</span><div>练习副本做两版 HUD，逐帧生成文本和按变化更新。保持画面相同，比较分配调用栈、GC Alloc 与耗时。</div></div>
+<div class="row"><span>验收</span><div>标明采样范围和限制。项目要求热路径零 GC，没采样只写静态风险，局部 0 B 也不外推全游戏。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingHudTextFormatter.cs" href="../Assets/Scripts/Training/Logic/TrainingHudTextFormatter.cs">TrainingHudTextFormatter.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingStatsCardView.cs" href="../Assets/Scripts/Training/View/TrainingStatsCardView.cs">TrainingStatsCardView.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Hud/PvpChatLinePoolAndInputHelper.cs" href="../Assets/Scripts/UI/Hud/PvpChatLinePoolAndInputHelper.cs">PvpChatLinePoolAndInputHelper.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs" href="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs">PvpBallisticSimulationLogic.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/performance-garbage-collection-best-practices.html" href="https://docs.unity3d.com/cn/2022.3/Manual/performance-garbage-collection-best-practices.html">GC 优化</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ProfilerCPU.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ProfilerCPU.html">CPU Profiler</a> · <a target="_blank" rel="noopener" title="CodingRules.md" href="CodingRules.md">项目编码规范</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t45"><input aria-label="完成第 45 项" type="checkbox" value="45"><details><summary><em>45</em><strong>单测、场景验证与回归</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>区分纯规则、Edit Mode、Play Mode、编辑器校验、运行探针和后端集成测试。查清入口，部分验证走菜单或脚本。</div></div>
+<div class="row"><span>动手</span><div>按准备、执行、断言写命中统计表。在独立练习工程把规则放入运行时 asmdef，让测试程序集引用它。再做进出场景与 UI 重绑验证。</div></div>
+<div class="row"><span>验收</span><div>展示一个先失败再通过的用例。解释独立 asmdef 为何不能直接引用默认 Assembly-CSharp 的类。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Editor/TrainingRangeEditorValidation.cs" href="../Assets/Editor/TrainingRangeEditorValidation.cs">TrainingRangeEditorValidation.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Editor/RoomListPlayModeValidation.cs" href="../Assets/Editor/RoomListPlayModeValidation.cs">RoomListPlayModeValidation.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Testing/SettingsRuntimeValidationProbe.cs" href="../Assets/Scripts/Testing/SettingsRuntimeValidationProbe.cs">SettingsRuntimeValidationProbe.cs</a> → <a target="_blank" rel="noopener" title="../Server/AccountService/Tests/PartyRulesTests.cs" href="../Server/AccountService/Tests/PartyRulesTests.cs">PartyRulesTests.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/Packages/com.unity.test-framework@1.1/manual/index.html" href="https://docs.unity3d.com/Packages/com.unity.test-framework@1.1/manual/index.html">Unity Test Framework</a> · <a target="_blank" rel="noopener" title="CodingRules.md" href="CodingRules.md">项目编码规范</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t46"><input aria-label="完成第 46 项" type="checkbox" value="46"><details><summary><em>46</em><strong>Editor 工具和自动检查</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>看 MenuItem、AssetDatabase、SerializedObject、Prefab、场景保存与 Editor 目录。区分检查、自动修复和重建。</div></div>
+<div class="row"><span>动手</span><div>在练习工程写只读菜单，检查武器 ID 重复、弹匣容量和模型缺失。用新建错误样本验证，修复样本再跑。</div></div>
+<div class="row"><span>验收</span><div>报告定位到资源和字段，两次扫描不改文件。说明为何不应随手运行场景 Builder。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Editor/TrainingRangeEditorValidation.cs" href="../Assets/Editor/TrainingRangeEditorValidation.cs">TrainingRangeEditorValidation.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Editor/TrainingRangeSceneBuilder.cs" href="../Assets/Editor/TrainingRangeSceneBuilder.cs">TrainingRangeSceneBuilder.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Editor/PvpWeaponAssetBuilder.cs" href="../Assets/Editor/PvpWeaponAssetBuilder.cs">PvpWeaponAssetBuilder.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Editor/UnifiedLobbyValidation.cs" href="../Assets/Editor/UnifiedLobbyValidation.cs">UnifiedLobbyValidation.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ExtendingTheEditor.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ExtendingTheEditor.html">编辑器脚本</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/script-Serialization.html" href="https://docs.unity3d.com/cn/2022.3/Manual/script-Serialization.html">序列化</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t47"><input aria-label="完成第 47 项" type="checkbox" value="47"><details><summary><em>47</em><strong>程序集、构建与多进程联调</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>理解 Editor 与 Runtime、开发构建、Mono 和 IL2CPP、无头专服、批处理模式。查客户端与专服场景差异。</div></div>
+<div class="row"><span>动手</span><div>具备本地测试配置后，用编辑器加独立客户端或 ParrelSync 分开客户端。配本地专服，分进程留日志，回归两人进场、互击、退出。</div></div>
+<div class="row"><span>验收</span><div>说明专服只带大厅和对战场景的原因，区分编译失败、构建缺模块、连接失败和进场后不同步。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Settings/InputSystem/FPS.Input.asmdef" href="../Assets/Settings/InputSystem/FPS.Input.asmdef">FPS.Input.asmdef</a> → <a target="_blank" rel="noopener" title="../Assets/Editor/GameFlowBuildScenes.cs" href="../Assets/Editor/GameFlowBuildScenes.cs">GameFlowBuildScenes.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Editor/PvpDedicatedServerBuilder.cs" href="../Assets/Editor/PvpDedicatedServerBuilder.cs">PvpDedicatedServerBuilder.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Testing/LobbyMatchmakingSmokeProbe.cs" href="../Assets/Scripts/Testing/LobbyMatchmakingSmokeProbe.cs">LobbyMatchmakingSmokeProbe.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Testing/PvpMigrationSmokeProbe.cs" href="../Assets/Scripts/Testing/PvpMigrationSmokeProbe.cs">PvpMigrationSmokeProbe.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/BuildSettings.html" href="https://docs.unity3d.com/cn/2022.3/Manual/BuildSettings.html">构建 Player</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/scripting-backends.html" href="https://docs.unity3d.com/cn/2022.3/Manual/scripting-backends.html">脚本后端</a> · <a target="_blank" rel="noopener" title="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/scenemanagement/scene-management-overview.md" href="../Library/PackageCache/com.unity.netcode.gameobjects@1.15.1/Documentation~/basics/scenemanagement/scene-management-overview.md">NGO 场景管理</a></div></div>
+</div></details></article>
+<article data-tier="拓展" id="t48"><input aria-label="完成第 48 项" type="checkbox" value="48"><details><summary><em>48</em><strong>ASP.NET Core 与客户端契约</strong><small>拓展</small></summary><div class="body">
+<div class="row"><span>先学</span><div>自建服务是独立 .NET 10 进程。沿一路由读请求、响应、会话、存储与错误分支。确认 JSON 文件持久化与锁范围。</div></div>
+<div class="row"><span>动手</span><div>对齐一组账号请求的两端字段。用虚构数据写本地最小 API 或替身，测缺字段、拒绝和正常响应。</div></div>
+<div class="row"><span>验收</span><div>给出契约表，知道从哪里查 DTO 漂移、并发写与错误传播。区分服务端与 Unity 运行环境。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Server/AccountService/AccountService.csproj" href="../Server/AccountService/AccountService.csproj">AccountService.csproj</a> → <a target="_blank" rel="noopener" title="../Server/AccountService/Program.cs" href="../Server/AccountService/Program.cs">Program.cs</a> → <a target="_blank" rel="noopener" title="../Server/AccountService/Contracts.cs" href="../Server/AccountService/Contracts.cs">Contracts.cs</a> → <a target="_blank" rel="noopener" title="../Server/AccountService/AccountStore.cs" href="../Server/AccountService/AccountStore.cs">AccountStore.cs</a> → <a target="_blank" rel="noopener" title="../Server/AccountService/SocialStore.cs" href="../Server/AccountService/SocialStore.cs">SocialStore.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/aspnet/core/tutorials/min-web-api?view=aspnetcore-10.0" href="https://learn.microsoft.com/zh-cn/aspnet/core/tutorials/min-web-api?view=aspnetcore-10.0">Minimal API</a> · <a target="_blank" rel="noopener" title="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Overview" href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Overview">HTTP 概述</a></div></div>
+</div></details></article>
+<article data-tier="拓展" id="t49"><input aria-label="完成第 49 项" type="checkbox" value="49"><details><summary><em>49</em><strong>匹配调度、专服池与安装包</strong><small>拓展</small></summary><div class="body">
+<div class="row"><span>先学</span><div>区分排队、匹配决策、空闲进程、房间准备、端口、状态回收。把 PowerShell 和 Inno Setup 当作交付工具阅读。</div></div>
+<div class="row"><span>动手</span><div>用假数据模拟两个房间、一个可用进程，检查忙碌、超时和回收。只读部署脚本，画客户端包和服务端边界。</div></div>
+<div class="row"><span>验收</span><div>给出「排到人却没有可用房」的检查顺序，区分本地模拟与真实联调结论。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Server/AccountService/PartyStore.cs" href="../Server/AccountService/PartyStore.cs">PartyStore.cs</a> → <a target="_blank" rel="noopener" title="../Server/AccountService/PartyMatchmaker.cs" href="../Server/AccountService/PartyMatchmaker.cs">PartyMatchmaker.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/DedicatedMatchPreparationService.cs" href="../Assets/Scripts/Lobby/DedicatedMatchPreparationService.cs">DedicatedMatchPreparationService.cs</a> → <a target="_blank" rel="noopener" title="../Server/AccountService/Deployment/Start-PvpServerPool.ps1" href="../Server/AccountService/Deployment/Start-PvpServerPool.ps1">Start-PvpServerPool.ps1</a> → <a target="_blank" rel="noopener" title="../Server/AccountService/Deployment/Package-GameDelivery.ps1" href="../Server/AccountService/Deployment/Package-GameDelivery.ps1">Package-GameDelivery.ps1</a> → <a target="_blank" rel="noopener" title="../Installer/FPS.iss" href="../Installer/FPS.iss">FPS.iss</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/powershell/scripting/learn/ps101/00-introduction" href="https://learn.microsoft.com/zh-cn/powershell/scripting/learn/ps101/00-introduction">PowerShell 入门</a> · <a target="_blank" rel="noopener" title="../Server/AccountService/Deployment/GameDeliveryREADME.zh-CN.md" href="../Server/AccountService/Deployment/GameDeliveryREADME.zh-CN.md">交付说明</a></div></div>
+</div></details></article>
+</section>
+<section class="stage" id="s8"><h3><i>08</i>贯穿全程的基础与岗位专项</h3><p>算法和操作系统从第一周穿插，其余按岗位补齐</p>
+<article data-tier="必修" id="t50"><input aria-label="完成第 50 项" type="checkbox" value="50"><details><summary><em>50</em><strong>算法笔试与数据结构迁移</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>依次练数组字符串、哈希、双指针、滑窗、栈队列、二分、排序、堆、树图、BFS/DFS、动态规划。</div></div>
+<div class="row"><span>动手</span><div>C# 手写去重、固定窗口、Top K、无权网格最短路、背包。每类先朴素解再优化，隔两天闭卷重做。</div></div>
+<div class="row"><span>验收</span><div>限时说清不变量、复杂度和反例。说明训练窗口按时间还是数量，为什么两种结果会不同。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/RoomListFilterLogic.cs" href="../Assets/Scripts/UI/Mvc/RoomListFilterLogic.cs">RoomListFilterLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingShotStatsLogic.cs">TrainingShotStatsLogic.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/LobbyModel.cs" href="../Assets/Scripts/UI/Mvc/LobbyModel.cs">LobbyModel.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://www.hello-algo.com/" href="https://www.hello-algo.com/">Hello 算法</a> · <a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/tour-of-csharp/">C# 入门与类型</a></div></div>
+</div></details></article>
+<article data-tier="必修" id="t51"><input aria-label="完成第 51 项" type="checkbox" value="51"><details><summary><em>51</em><strong>操作系统、线程和并发</strong><small>必修</small></summary><div class="body">
+<div class="row"><span>先学</span><div>学进程与线程、栈堆、调度、同步、锁、死锁、生产者消费者、异步 I/O 与主线程限制。</div></div>
+<div class="row"><span>动手</span><div>画游戏主线程、网络等待和服务进程。模拟后台产生纯数据、主线程消费，列退出时如何停止和清理。</div></div>
+<div class="row"><span>验收</span><div>能说明 await 为何不必然创建线程、持锁做耗时 I/O 的风险，知道哪些操作应回主线程。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Account/AccountClient.cs" href="../Assets/Scripts/Account/AccountClient.cs">AccountClient.cs</a> → <a target="_blank" rel="noopener" title="../Server/AccountService/AccountStore.cs" href="../Server/AccountService/AccountStore.cs">AccountStore.cs</a> → <a target="_blank" rel="noopener" title="../Server/AccountService/PartyMatchmaker.cs" href="../Server/AccountService/PartyMatchmaker.cs">PartyMatchmaker.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://pages.cs.wisc.edu/~remzi/OSTEP/" href="https://pages.cs.wisc.edu/~remzi/OSTEP/">OSTEP</a> · <a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/asynchronous-programming/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/asynchronous-programming/">异步编程</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/Coroutines.html" href="https://docs.unity3d.com/cn/2022.3/Manual/Coroutines.html">协程</a></div></div>
+</div></details></article>
+<article data-tier="进阶" id="t52"><input aria-label="完成第 52 项" type="checkbox" value="52"><details><summary><em>52</em><strong>设计模式、模块边界与代码评审</strong><small>进阶</small></summary><div class="body">
+<div class="row"><span>先学</span><div>找观察者、状态机、组合、工厂、对象池与依赖注入的例子。辨别实际工程与规范目标间的差异。</div></div>
+<div class="row"><span>动手</span><div>评审自己写的功能，圈出热路径、状态所有者、资源清理、配置兼容和测试接缝。只改一个职责，保留前后差异。</div></div>
+<div class="row"><span>验收</span><div>为一次拆分与一次不拆分各给具体理由。指出弹道文件里哪些部分调用 Unity 物理，哪些可独立测试。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/IBallisticTarget.cs" href="../Assets/Scripts/CoreData/IBallisticTarget.cs">IBallisticTarget.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs" href="../Assets/Scripts/Training/View/TrainingRangeBootstrap.cs">TrainingRangeBootstrap.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/LobbyModel.cs" href="../Assets/Scripts/UI/Mvc/LobbyModel.cs">LobbyModel.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/LobbyRuntimeCoordinator.cs" href="../Assets/Scripts/Lobby/LobbyRuntimeCoordinator.cs">LobbyRuntimeCoordinator.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="CodingRules.md" href="CodingRules.md">项目编码规范</a> · <a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/dotnet/csharp/programming-guide/events/" href="https://learn.microsoft.com/zh-cn/dotnet/csharp/programming-guide/events/">C# 事件</a></div></div>
+</div></details></article>
+<article data-tier="拓展" id="t53"><input aria-label="完成第 53 项" type="checkbox" value="53"><details><summary><em>53</em><strong>C++、STL 与跨岗基础</strong><small>拓展</small></summary><div class="body">
+<div class="row"><span>范围</span><div>岗位补充练习，当前项目未以此作为主线。</div></div>
+<div class="row"><span>先学</span><div>按岗位补引用与指针、生命周期、RAII、复制与移动、虚函数、模板、智能指针、vector 和 unordered_map。</div></div>
+<div class="row"><span>动手</span><div>用 C++ 复写靶场环形缓冲和单趟筛选。两种语言跑同样输入，比较资源释放、扩容后引用失效和所有权。</div></div>
+<div class="row"><span>验收</span><div>不看答案写出可运行版本，能比较 C# 值类型、GC 与 List。投明确要求 C++ 的岗位时提前到第一周。</div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://learn.microsoft.com/zh-cn/cpp/cpp/?view=msvc-170" href="https://learn.microsoft.com/zh-cn/cpp/cpp/?view=msvc-170">C++ 学习参考</a> · <a target="_blank" rel="noopener" title="https://www.hello-algo.com/" href="https://www.hello-algo.com/">Hello 算法</a></div></div>
+</div></details></article>
+<article data-tier="拓展" id="t54"><input aria-label="完成第 54 项" type="checkbox" value="54"><details><summary><em>54</em><strong>资源分包、异步加载与更新</strong><small>拓展</small></summary><div class="body">
+<div class="row"><span>范围</span><div>岗位补充练习，当前项目未以此作为主线。</div></div>
+<div class="row"><span>先学</span><div>从 Resources 生命周期补 AssetBundle、依赖、版本清单和 Addressables 句柄概念。把资源更新和脚本热更新分开。</div></div>
+<div class="row"><span>动手</span><div>在独立小工程给两张地图设计共享纹理，画加载、释放、重复引用、下载失败和版本回退。按职位再做加载小样。</div></div>
+<div class="row"><span>验收</span><div>能解释重复打包、依赖未释放和首帧卡顿的定位办法。简历区分做过的实验与仅了解的方案。</div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/AssetBundlesIntro.html" href="https://docs.unity3d.com/cn/2022.3/Manual/AssetBundlesIntro.html">AssetBundle</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/LoadingResourcesatRuntime.html" href="https://docs.unity3d.com/cn/2022.3/Manual/LoadingResourcesatRuntime.html">资源管理</a></div></div>
+</div></details></article>
+<article data-tier="拓展" id="t55"><input aria-label="完成第 55 项" type="checkbox" value="55"><details><summary><em>55</em><strong>寻路、AI 与实体决策</strong><small>拓展</small></summary><div class="body">
+<div class="row"><span>先学</span><div>以固定路径假人为起点。额外学有限状态机、视野、网格 BFS、Dijkstra、A* 和 NavMesh 的适用条件。</div></div>
+<div class="row"><span>动手</span><div>方格地图先实现 BFS，再用有权格子做 Dijkstra 和 A*，比较路径代价与展开节点数。接入巡逻、追踪、丢失三态。</div></div>
+<div class="row"><span>验收</span><div>解释何时 BFS 足够、启发函数为何不能随便高估。明确区分当前端点巡逻与扩展实验。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingBotMotionLogic.cs" href="../Assets/Scripts/Training/Logic/TrainingBotMotionLogic.cs">TrainingBotMotionLogic.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://www.hello-algo.com/" href="https://www.hello-algo.com/">Hello 算法</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html" href="https://docs.unity3d.com/cn/2022.3/Manual/VectorCookbook.html">向量数学</a></div></div>
+</div></details></article>
+<article data-tier="拓展" id="t56"><input aria-label="完成第 56 项" type="checkbox" value="56"><details><summary><em>56</em><strong>图形、移动端或工具专项</strong><small>拓展</small></summary><div class="body">
+<div class="row"><span>先学</span><div>图形方向补变换、光照、阴影与带宽。移动端补真机内存、分辨率与触控。工具方向补批处理、可回滚写入和报告输出。</div></div>
+<div class="row"><span>动手</span><div>只选一条。测不同距离的描边宽度、真机 UI 峰值或批量检查资源并出清单。</div></div>
+<div class="row"><span>验收</span><div>交付带环境、对照与局限的报告。没有设备不宣称真机表现。岗位明确需要时再扩展 Lua、热更新、UE 或 DOTS。</div></div>
+<div class="row"><span>项目</span><div><a target="_blank" rel="noopener" title="../Assets/Resources/PvpEnemyOutline.shader" href="../Assets/Resources/PvpEnemyOutline.shader">PvpEnemyOutline.shader</a> → <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Responsive/ResponsiveCanvasScaler.cs" href="../Assets/Scripts/UI/Responsive/ResponsiveCanvasScaler.cs">ResponsiveCanvasScaler.cs</a> → <a target="_blank" rel="noopener" title="../Assets/Editor/RoomListEditorVerification.cs" href="../Assets/Editor/RoomListEditorVerification.cs">RoomListEditorVerification.cs</a></div></div>
+<div class="row"><span>教程</span><div><a target="_blank" rel="noopener" title="https://sites.cs.ucsb.edu/~lingqi/teaching/games101.html" href="https://sites.cs.ucsb.edu/~lingqi/teaching/games101.html">GAMES101 课程</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/FrameDebugger.html" href="https://docs.unity3d.com/cn/2022.3/Manual/FrameDebugger.html">帧调试器</a> · <a target="_blank" rel="noopener" title="https://docs.unity3d.com/cn/2022.3/Manual/ExtendingTheEditor.html" href="https://docs.unity3d.com/cn/2022.3/Manual/ExtendingTheEditor.html">编辑器脚本</a></div></div>
+</div></details></article>
+</section>
+<h2 id="labs">四个进阶实验</h2>
+<h3>实验 A · 为什么狙击枪标 500 RPM 却不能每秒开八枪</h3>
+<p class="step"><b>1</b>打开 <a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/PvpWeaponDefinition.cs" href="../Assets/Scripts/CoreData/PvpWeaponDefinition.cs">PvpWeaponDefinition.cs</a> 看 ShotInterval，再对照 <a target="_blank" rel="noopener" title="../Assets/Resources/PvpWeapons/Definitions/AssaultRifle.asset" href="../Assets/Resources/PvpWeapons/Definitions/AssaultRifle.asset">AssaultRifle.asset</a> 和 <a target="_blank" rel="noopener" title="../Assets/Resources/PvpWeapons/Definitions/Sniper.asset" href="../Assets/Resources/PvpWeapons/Definitions/Sniper.asset">Sniper.asset</a>。单次最小配置间隔取 60 / max(1, RPM) 与动作周期中较大的值。</p>
+<p class="step"><b>2</b>步枪 800 RPM、动作周期 0，间隔 0.075 秒。狙击枪 500 RPM 得到 0.12 秒，但动作周期约 1.0833 秒，后者限制射速。间隔是配置推导，实测还受帧、输入、切换与服务端状态影响。</p>
+<p class="step"><b>3</b>设步枪弹匣容量 30、保留膛内弹。按 <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLoadoutCombat.cs" href="../Assets/Scripts/Player/PvpLoadoutCombat.cs">PvpLoadoutCombat.cs</a> 的 CompleteReloadServer 手算普通有限备弹模式。剩 5 发加 40 备弹，补 26，得到 31 和 14。空匣加 40 备弹得到 30 和 10。剩 5 加 3 备弹得到 8 和 0。</p>
+<p class="step"><b>4</b>验收时先写测试再改练习配置，比较空仓与非空仓、备弹不足、换弹途中死亡。若实测不一致，先看是不是训练无限备弹或初始资产值不同。</p>
+<h3>实验 B · 一次筛选和一次快速加入</h3>
+<p class="step"><b>1</b>从 <a target="_blank" rel="noopener" title="../Assets/Scripts/UI/Mvc/RoomListFilterLogic.cs" href="../Assets/Scripts/UI/Mvc/RoomListFilterLogic.cs">RoomListFilterLogic.cs</a> 的 FilterRooms 和 TryPickQuickJoinRoom 分别写判断表。先把“显示哪些房间”与“自动加入哪个房间”分成两个问题。</p>
+<p class="step"><b>2</b>按 <a target="_blank" rel="noopener" title="../Assets/Scripts/CoreData/RoomListDataContracts.cs" href="../Assets/Scripts/CoreData/RoomListDataContracts.cs">RoomListDataContracts.cs</a> 的小队上限 5 人造五条带有效 id 的数据，maxMembers 均为 5。A 公开等待 1/5，B 公开等待 3/5，C 加密等待 4/5，D 已满 5/5，E 进行中 4/5。普通快速加入应选 B。再追加一个与 B 同人数的候选，检查严格大于比较为何保留先出现者。</p>
+<p class="step"><b>3</b>保留一个结果列表重复使用。先筛有结果，再搜不存在的关键词，再用空源。断言上轮结果被清掉。把密码房作为唯一可用候选，检查反馈文字能否告诉玩家下一步。</p>
+<p class="step"><b>4</b>自己加“至少空出两席”的可切换筛选，明确它是否影响快速加入，在练习副本接 UI。展示一页规则表、一次需求变更、一个失败测试和修复结果。</p>
+<h3>实验 C · 一次握枪，两种弹药数</h3>
+<p>固定同一弹匣与本地 Owner，无换枪和换弹。服务端余弹表示客户端当前已收到的权威值。<a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpLoadoutPresentationCoordinator.cs" href="../Assets/Scripts/Player/PvpLoadoutPresentationCoordinator.cs">PvpLoadoutPresentationCoordinator.cs</a> 先移除序号不大于 ack 的预测，再从权威余弹扣掉仍在等待的数量，下限为零。</p>
+<div class="scroll"><table>
+<tr><th>时刻</th><th>权威余弹</th><th>ack</th><th>仍未确认</th><th>本地显示</th></tr>
+<tr><td>初始</td><td>30</td><td>0</td><td>空</td><td>30</td></tr>
+<tr><td>预测两枪</td><td>30</td><td>0</td><td>1、2</td><td>28</td></tr>
+<tr><td>收到第一枪通过</td><td>29</td><td>1</td><td>2</td><td>28</td></tr>
+<tr><td>收到第二枪拒绝</td><td>29</td><td>2</td><td>空</td><td>29</td></tr>
+</table></div>
+<p class="step"><b>1</b>在 <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs" href="../Assets/Scripts/Player/PvpBallisticSimulationLogic.cs">PvpBallisticSimulationLogic.cs</a> 找 ValidateShotRequest。比较序号更新与有效判断。已处理不等于已扣弹。再把最后一行改为第二枪通过，最终显示应为 28。</p>
+<p class="step"><b>2</b>在 <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpPredictedDamageLedger.cs" href="../Assets/Scripts/Player/PvpPredictedDamageLedger.cs">PvpPredictedDamageLedger.cs</a> 看反馈按对象和时间窗去重。弹药序号与受击反馈是两套机制。远端弹道补进使用 RTT 估算并限制时长，未见在这条链上回放历史碰撞体。</p>
+<p class="step"><b>3</b>对照 <a target="_blank" rel="noopener" title="../Assets/Scripts/Player/OwnerNetworkTransform.cs" href="../Assets/Scripts/Player/OwnerNetworkTransform.cs">OwnerNetworkTransform.cs</a>、<a target="_blank" rel="noopener" title="../Assets/Scripts/Player/PvpPlayerCombat.cs" href="../Assets/Scripts/Player/PvpPlayerCombat.cs">PvpPlayerCombat.cs</a> 和 <a target="_blank" rel="noopener" title="../Assets/Scripts/Lobby/LobbyState.cs" href="../Assets/Scripts/Lobby/LobbyState.cs">LobbyState.cs</a>，画位移、开火、扣血、比分各自的写入者。训练场同进程 Host 覆盖不了独立客户端的网络延迟。没有联调环境时用纸面或纯 C# 回放，结论标明“模拟”。</p>
+<h3>实验 D · 一份可复现的性能报告</h3>
+<p class="step"><b>1</b>先提一个能被推翻的问题，例如“持续开火时，统计数字没有变化的帧是否还发生文本分配”。查看 <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/View/TrainingStatsCardView.cs" href="../Assets/Scripts/Training/View/TrainingStatsCardView.cs">TrainingStatsCardView.cs</a> 的缓存和 <a target="_blank" rel="noopener" title="../Assets/Scripts/Training/Logic/TrainingHudTextFormatter.cs" href="../Assets/Scripts/Training/Logic/TrainingHudTextFormatter.cs">TrainingHudTextFormatter.cs</a> 的缓冲区，避免把已有优化认作自己的改动。</p>
+<p class="step"><b>2</b>在同一台机器、同一分辨率和画质、同样帧率限制下，优先用 Development Build 连接 Profiler。预热 30 秒，固定对象数量和动作，采样 60 秒，重复三次。编辑器数据单独标注，深度分析仅用于定位。</p>
+<p class="step"><b>3</b>从长帧进入 CPU Timeline，看 GC.Alloc 调用栈，检查脚本、物理、Canvas 和等待。再用 Frame Debugger 查绘制，GPU 时间用支持的 GPU 分析工具确认。一次只改一个变量，重复同一组操作。</p>
+<p class="step"><b>4</b>表格留存设备、构建、场景、样本数、帧时间中位数与 P95、目标方法耗时、分配字节每帧、截图和功能回归结果。P95 可把帧时间升序排列，取第 ceil(0.95 × 帧数) 个。没有改善也如实记录，保留或撤销变更都要说明原因。</p>
+<h2 id="plan">12 周计划与求职</h2>
+<h3>先决定节奏</h3>
+<p>按每周约 12–15 小时安排。每天可分配 25 分钟笔试、25 分钟教程与读码、60 分钟闭卷实现、10 分钟复盘。50、51 贯穿全程。基础薄弱时把第一阶段按验收结果延长，时间少就先完成一个小功能。</p>
+<div class="scroll"><table>
+<tr><th>第一周</th><th>当日练习</th><th>留下什么</th></tr>
+<tr><td>第 1 天</td><td>确认版本、场景与练习副本，尝试第一课</td><td>四场景流程图和第一处断点</td></tr>
+<tr><td>第 2 天</td><td>手写累计统计与 Clear</td><td>3 发 2 中 1 爆头的测试</td></tr>
+<tr><td>第 3 天</td><td>事件、订阅、退订，区分墙和翻靶</td><td>两条事件路径</td></tr>
+<tr><td>第 4 天</td><td>手画长度为 4 的环形数组，再写 128 容量版</td><td>第 5 次和第 129 次覆盖测试</td></tr>
+<tr><td>第 5 天</td><td>读窗口 DPS 和快照，将一个数字接到练习 HUD</td><td>7 组固定输入的结果</td></tr>
+<tr><td>第 6 天</td><td>独立加一项训练统计，例如本轮最高单次有效伤害</td><td>需求、差异、测试和录屏</td></tr>
+<tr><td>第 7 天</td><td>关源码重写核心规则，口述两分钟</td><td>错题与下周要验证的猜想</td></tr>
+<tr><td>周次</td><td>重点和课号</td><td>可检查的成果</td></tr>
+<tr><td>01</td><td>01–07，穿插 19、50</td><td>第一课、独立统计与测试结果</td></tr>
+<tr><td>02</td><td>08–12，生命周期、输入与数学</td><td>能复现启停和菜单输入，完成视野判断</td></tr>
+<tr><td>03</td><td>13–16，移动、相机、武器</td><td>空场景小样，实验 A 和贴墙用例</td></tr>
+<tr><td>04</td><td>17–21、45，弹道、伤害和测试</td><td>首个个人功能、1 分钟录屏、第一版简历。已能演示即可开始投递</td></tr>
+<tr><td>05</td><td>22–25，大厅与设置</td><td>实验 B，含失败分支和分辨率截图</td></tr>
+<tr><td>06</td><td>26–30，表现、资源与请求</td><td>登录异常流程图、进出场景检查记录</td></tr>
+<tr><td>07</td><td>31–33，社交与 NGO</td><td>网络权限表、独立小样的晚加入测试</td></tr>
+<tr><td>08</td><td>34–36，匹配与预测</td><td>完整匹配图、实验 C、一次模拟面试</td></tr>
+<tr><td>09</td><td>37–38、47，弱网与结算</td><td>条件允许时做双端录像，缺环境则交模拟测试并写清未验证点</td></tr>
+<tr><td>10</td><td>39–42，角色与图形</td><td>手部问题复现、一次 Frame Debugger 绘制分析</td></tr>
+<tr><td>11</td><td>43–46、52，性能与工程</td><td>实验 D、只读检查工具或测试报告</td></tr>
+<tr><td>12</td><td>按岗位挑 48–49 或 53–56</td><td>整理作品、再做模拟面试、按反馈补最弱项</td></tr>
+</table></div>
+<h3>只有四周时</h3>
+<p>第一周完成第一课和 01–10 的薄弱部分。第二周做 11–16 和实验 A。第三周在实验 B 与 C 选一条，补齐相关网络或 UI 基础。第四周做一次测试和性能采样，剪视频、投递和复盘。每周至少留两次限时笔试。若招聘窗口更早，先用真实已完成的成果投递。</p>
+<h3>从复现到独立掌握</h3>
+<p class="step"><b>•</b>读懂。能标出入口、退出、数据持有人和故障分支。只读懂先别勾选。</p>
+<p class="step"><b>•</b>复现。关闭源码，用新的小场景或纯逻辑重写。隔 48 小时再测一次，能解释每个关键决定。</p>
+<p class="step"><b>•</b>改动。自行换一个需求，先写正常、边界、失败、退出再进四类预期，做出可运行结果后才勾选。</p>
+<p class="step"><b>•</b>答辩。用 90 秒说明问题、方案、取舍与证据，随后接受追问。能复盘失败才适合把这项写成自己的简历亮点。</p>
+<p class="step"><b>•</b>全项目验收。独立画出登录与档案、大厅与匹配、训练场、正式对局与结算四条流程。随机选择一个功能，跨输入、状态、网络与显示追踪，提出改动并给出回归方案。未实测的流程单独登记。</p>
+<h3>投递材料</h3>
+<p class="step"><b>•</b>一页简历。写清毕业时间、可到岗时间、每周天数与持续月份。主写一个解决过的问题和一个可展示功能。把原有代码、参考实现、个人独立改动和协作内容分清楚。</p>
+<p class="step"><b>•</b>作品包。60–90 秒视频先放结果，再展示故障与修复。附一页流程图、可公开的自写代码、复现步骤、测试表或性能截图。隐去真实账号、内网配置、票据和未获授权分发的素材。</p>
+<p class="step"><b>•</b>简历句式。仅在实际完成后填写“在已有 Unity FPS 的【模块】中独立实现【改动】，针对【失败场景】采用【方案】，用【测试条件与真实结果】验证”。已有网络系统只读过就写分析或复现。</p>
+<p class="step"><b>•</b>每周更新岗位表。记公司、方向、硬条件、时间、简历版本、反馈、追问和下一步。简历没通过先核对岗位匹配与个人贡献。笔试卡住重做同类题。项目追问卡住就回到断点和测试。</p>
+<h2 id="qa">18 道项目答辩题</h2>
+<p>先独立作答，再展开对照。每题追加一句“这件事我如何在自己的项目中验证”。</p>
+<details class="qa"><summary><em>01</em><strong>为什么 2/3 得不到 66.67%？</strong></summary><p>先做整数除法得到 0，转型要在除法前。命中率分母是有效开火数，爆头率分母是有效命中数。</p></details>
+<details class="qa"><summary><em>02</em><strong>F3 为什么没有清掉命中率？</strong></summary><p>F3 重置假人、翻靶与墙标记，F4 才清统计。另查是否有设置或整备界面抑制了快捷键。</p></details>
+<details class="qa"><summary><em>03</em><strong>为什么墙有弹孔却不算命中？</strong></summary><p>显示弹孔与返回有效目标是两个结果。检查 IBallisticTarget 的布尔返回值，再查事件是否发布、是否来自本地攻击者。</p></details>
+<details class="qa"><summary><em>04</em><strong>如何排查一枪算两次？</strong></summary><p>分别看服务端有效开火次数、事件发布次数、订阅次数和界面重绘次数。复现反复启停和进出场景，确认退订对象一致。</p></details>
+<details class="qa"><summary><em>05</em><strong>DPS 能不能直接除以三？</strong></summary><p>该项目按窗口内最早命中到现在的时长计算，并设 0.25 秒下限。直接除三会改变短时显示口径。</p></details>
+<details class="qa"><summary><em>06</em><strong>什么时候不该使用 Dictionary？</strong></summary><p>不需要按键频繁查找、只扫一次找最优时，顺序扫描更直接。比较查找次数、数据规模、分配和迭代顺序。</p></details>
+<details class="qa"><summary><em>07</em><strong>为什么斜走更快？</strong></summary><p>两个正交单位向量相加长度是根号二。对超出单位长度的输入限幅，同时保留摇杆小幅输入。</p></details>
+<details class="qa"><summary><em>08</em><strong>为什么用移动后的接地信息？</strong></summary><p>运动预测依赖前一状态，实际碰撞可能顶头或落地。Move 的结果用于修正垂直速度和着地反馈。</p></details>
+<details class="qa"><summary><em>09</em><strong>为什么准星对准仍然打到墙？</strong></summary><p>相机与枪口有视差。分别查眼睛到瞄点、眼睛到枪口、枪口重叠和后续弹道。视觉相机清深度不决定物理命中。</p></details>
+<details class="qa"><summary><em>10</em><strong>血量和一次枪声如何同步？</strong></summary><p>血量要给后加入者当前值，适合持续同步。单次枪声只通知需要观察的玩家。检查初值以及本地预测是否重复播音。</p></details>
+<details class="qa"><summary><em>11</em><strong>服务器确认一枪就表示命中了吗？</strong></summary><p>已处理、允许开火和最终命中是三件事。确认可清掉被拒请求，只有合法开火才扣弹，命中要继续看弹道与受击条件。</p></details>
+<details class="qa"><summary><em>12</em><strong>角色位置和伤害都是专服写吗？</strong></summary><p>OwnerNetworkTransform 覆写服务器权威判定，常规移动由拥有者同步。伤害由服务端校验，出生和复活还要单独看专服放置逻辑。</p></details>
+<details class="qa"><summary><em>13</em><strong>网络延迟补偿做到了哪一步？</strong></summary><p>能指出本地即时反馈、弹药校正、远端平滑和按 RTT 补进弹道。不能据此推导实现了历史碰撞体回放或全量回滚重演。</p></details>
+<details class="qa"><summary><em>14</em><strong>为什么 Host 正常还要测独立客户端？</strong></summary><p>Host 同进程兼具客户端和服务器身份，可能隐藏权限、时序与延迟问题。独立进程分别核对拥有者和旁观者的表现。</p></details>
+<details class="qa"><summary><em>15</em><strong>列表变空仍显示旧房间怎么查？</strong></summary><p>先看数据源和筛选条件，再看结果缓冲是否先清空、复用行是否隐藏、旧请求是否覆盖新结果。</p></details>
+<details class="qa"><summary><em>16</em><strong>异步登录为什么还会卡？</strong></summary><p>等待网络会让出执行，但返回后 JSON 解析、资源加载和 UI 创建仍可能耗时。按调用栈定位，再决定能否移出主线程。</p></details>
+<details class="qa"><summary><em>17</em><strong>界面低帧一定是绘制调用太多吗？</strong></summary><p>先区分 CPU、GPU 和等待。查脚本、布局重建、文本与透明过度绘制，用一次单变量改动验证。</p></details>
+<details class="qa"><summary><em>18</em><strong>如何证明自己真的做过优化？</strong></summary><p>给出相同设备与操作、前后样本、方法栈和回归测试。把未改善的尝试和局限也说清楚。</p></details>
+<div class="foot"><a href="#guide">回到学习清单</a><a href="#first">重做第一课</a></div>
+</main></div>
+<script>
+const one = q => document.querySelector(q), all = q => [...document.querySelectorAll(q)];
+const cards=all('article'),checks=all('article input'), key='fpsIntern.tasks.v1';
+function storageIssue(){one('#save').textContent='浏览器限制本地存储，本次勾选仅在当前页面有效。'}
+let saved=[];
+try {saved=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(saved))saved=[]} catch(e){storageIssue()}
+one('#filters').innerHTML='<input type="search" aria-label="搜索专题" placeholder="搜索课号、技术、脚本"><select aria-label="学习优先级"><option value="">全部专题</option><option>必修</option><option>进阶</option><option>拓展</option></select><label><input type="checkbox" id="todo"> 未完成</label><button id="open">展开结果</button><button id="clear">清空筛选</button><b aria-live="polite" id="found"></b>';
+function refresh(){
+ let done=0,core=0,found=0;
+ const query=one('input[type=search]').value.trim().toLowerCase(), tier=one('select').value;
+ cards.forEach((c,i)=>{
+  const isDone=checks[i].checked,match=c.dataset.tier===tier||!tier;
+  c.classList.toggle('done',isDone);
+  if(isDone){done++;if(c.dataset.tier==='必修')core++}
+  c.hidden=(!match||!c.textContent.toLowerCase().includes(query)||(one('#todo').checked&&isDone));
+  if(!c.hidden)found++;
+ });
+ all('section').forEach(s=>s.hidden=!s.querySelector('article:not([hidden])'));
+ one('#empty').hidden=found>0;
+ one('#counter').textContent=done+' / 56';
+ one('#core').textContent='必修 '+core+' / 32';
+ one('progress').value=done;
+ one('#found').textContent=found+' 项';
+ one('#open').textContent=found&&cards.filter(c=>!c.hidden).every(c=>c.querySelector('details').open)?'收起结果':'展开结果';
+}
+checks.forEach(el=>{el.checked=saved.includes(el.value);el.onchange=()=>{refresh();try{localStorage.setItem(key,JSON.stringify(checks.filter(c=>c.checked).map(c=>c.value)))}catch(e){storageIssue()}}});
+one('#filters').oninput=refresh;
+one('#open').onclick=()=>{const open=one('#open').textContent==='展开结果';cards.forEach(c=>{if(!c.hidden)c.querySelector('details').open=open});refresh()};
+one('#clear').onclick=()=>{one('input[type=search]').value='';one('select').value='';one('#todo').checked=false;refresh()};
+all('article details').forEach(d=>d.ontoggle=refresh);
+refresh();
+function nav(){let a=all('nav a').filter(a=>one(a.hash).getBoundingClientRect().top<90).pop()||one('nav a');all('nav a').forEach(b=>b.classList.toggle('here',a===b))}
+addEventListener('scroll',nav,{passive:true});nav();
+one('#labs').insertAdjacentHTML('afterend','<div class="lab"><h3>射速实验台</h3><p>先选一份配置，再改射速或动作周期。下方只算配置允许的理论上限。</p><button id="rifle">步枪</button> <button id="sniper">狙击枪</button> <button id="pistol">手枪</button><br><label>每分钟发数 <input type="number" id="rpm" min="1" value="800"></label><label>动作周期（秒）<input type="number" id="cycle" min="0" step="any" value="0"></label><output id="shot" aria-live="polite"></output></div>');
+function shot(){let r=one('#rpm').valueAsNumber,c=one('#cycle').valueAsNumber,t=Math.max(60/Math.max(1,r),c);one('#shot').textContent=!(r>=1&&c>=0)?'请输入正射速与非负周期。':'间隔 '+t.toFixed(4)+' 秒　·　每秒约 '+(1/t).toFixed(2)+' 发　·　'+(c>60/r?'受动作周期限制':'受标称射速限制')}
+for(const [id,r,c] of [['rifle',800,0],['sniper',500,1.0833334],['pistol',1000,0]])one('#'+id).onclick=()=>{one('#rpm').value=r;one('#cycle').value=c;shot()};
+one('.lab').oninput=shot;shot();
+let state;
+addEventListener('beforeprint',()=>{state=all('details,article,section').map(e=>[e,e.hidden,e.open]);state.forEach(([e])=>{e.hidden=false;if(e.tagName==='DETAILS')e.open=true})});
+addEventListener('afterprint',()=>{if(state)state.forEach(([e,h,o])=>{e.hidden=h;if(e.tagName==='DETAILS')e.open=o})});
+</script>
+</body></html>

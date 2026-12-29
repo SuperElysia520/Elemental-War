@@ -1,4 +1,5 @@
 using System;
+using FPS.Resource;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -78,12 +79,60 @@ namespace FPS.UI
 
         private void OnEnable()
         {
+            Rules = ClientContentEvents.GetRules();
+            LoadImages();
             _buttonBinder.SetSubscribed(this, true);
             SelectedTab = WeaponArsenalTab.Primary;
             EditingSlot = 0;
         }
 
-        private void OnDisable() => _buttonBinder.SetSubscribed(this, false);
+        internal FPS.Contracts.ILobbyPresentation Rules { get; private set; }
+        private PanelAssets _assets;
+        private bool _hasDraft;
+
+        private async void LoadImages()
+        {
+            var assets = _assets = new PanelAssets();
+            try
+            {
+                await LoadGroup("Weapon", weaponThumbs);
+                await LoadGroup("Sight", sightThumbs);
+                await LoadGroup("Muzzle", muzzleThumbs);
+                await LoadGroup("Underbarrel", underbarrelThumbs);
+                if (assets.Closed) return;
+
+                async System.Threading.Tasks.Task LoadGroup(string group, Texture2D[] items)
+                {
+                    for (int i = 0; i < items.Length; i++)
+                    {
+                        var texture = await assets.LoadAsync<Texture2D>(PanelCatalog.Arsenal(group, i));
+                        if (assets.Closed) return;
+                        items[i] = texture;
+                    }
+                }
+                if (_hasDraft) Paint();
+            }
+            catch (ObjectDisposedException) when (assets.Closed) { return; }
+            catch (Exception error)
+            {
+                Debug.LogException(error, this);
+                if (!assets.Closed && feedback != null) feedback.text = ClientContentEvents.Labels.ImageFailure;
+            }
+        }
+
+        private void OnDisable()
+        {
+            _buttonBinder.SetSubscribed(this, false);
+            _hasDraft = false;
+            Array.Clear(weaponThumbs, 0, weaponThumbs.Length);
+            Array.Clear(sightThumbs, 0, sightThumbs.Length);
+            Array.Clear(muzzleThumbs, 0, muzzleThumbs.Length);
+            Array.Clear(underbarrelThumbs, 0, underbarrelThumbs.Length);
+            foreach (var card in weaponCards) card.icon.texture = null;
+            foreach (var card in attachmentCards) card.icon.texture = null;
+            summaryPrimaryIcon.texture = summarySidearmIcon.texture = null;
+            _assets.Dispose();
+        }
 
         protected override void OnDestroy()
         {
@@ -103,14 +152,15 @@ namespace FPS.UI
         /// <summary>渲染当前配装草稿、档案对比状态与三维站台预览，由 LobbyController 在页面刷新时调用。</summary>
         public void RenderDraft(CustomizationModel draft, PlayerProfileData profile, GameObject station, string message, bool allow, bool blocked)
         {
+            _hasDraft = true;
             _current = draft.Loadout;
             _saved = profile != null ? profile.loadout.Sanitized() : PvpLoadoutData.Default;
             _appearance = draft.Appearance;
             _editable = allow && !blocked;
             SetInputEnabled(!blocked);
             if (feedback != null) feedback.text = message;
-            if (saveButton != null) saveButton.interactable = _editable && draft.IsDirty;
-            if (undoButton != null) undoButton.interactable = _editable && draft.IsDirty;
+            if (saveButton != null) saveButton.interactable = _editable && (Rules?.ShowDraftActions(_editable, draft.IsDirty) ?? draft.IsDirty);
+            if (undoButton != null) undoButton.interactable = _editable && (Rules?.ShowDraftActions(_editable, draft.IsDirty) ?? draft.IsDirty);
             if (preview != null) preview.Bind(station);
             Paint();
         }

@@ -13,7 +13,8 @@ public static class InMatchOverlayRegistry
     private static IInMatchOverlayState _activeOverlay;
     private static int _escapeConsumedFrame = -1;
 
-    public static bool IsOverlayOpen => _activeOverlay != null && _activeOverlay.IsOverlayOpen;
+    public static bool IsInviteOpen { get; internal set; }
+    public static bool IsOverlayOpen => IsInviteOpen || (_activeOverlay != null && _activeOverlay.IsOverlayOpen);
     public static bool HasEscapeController => _activeOverlay != null && _activeOverlay.HasEscapeControl;
     public static bool IsChatInputOpen { get; private set; }
     public static bool IsEscapeConsumedThisFrame => _escapeConsumedFrame == Time.frameCount;
@@ -22,6 +23,7 @@ public static class InMatchOverlayRegistry
     private static void ResetStaticState()
     {
         _activeOverlay = null;
+        IsInviteOpen = false;
         IsChatInputOpen = false;
         _escapeConsumedFrame = -1;
     }

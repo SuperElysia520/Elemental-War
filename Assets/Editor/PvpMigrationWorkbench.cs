@@ -51,6 +51,7 @@ public static class PvpMigrationWorkbench
             switch (request.operation)
             {
                 case "status": break;
+                case "custom-room-preview": Invoke("CustomRoomPreview", "Capture"); break;
                 case "build-initial-name-client": Invoke("InitialNameReleaseBuild", "BuildClient"); break;
                 case "build-direct-lobby-client": Invoke("InitialNameReleaseBuild", "BuildDirectLobbyClient"); break;
                 case "build-initial-name-server": Invoke("InitialNameReleaseBuild", "BuildServer"); break;
@@ -61,11 +62,9 @@ public static class PvpMigrationWorkbench
                 case "audit-lobby-layout": Invoke("LobbyLayoutAudit", "Run"); break;
                 case "attach-wardrobe": Invoke("WardrobeBuilder", "AttachPage"); break;
                 case "build-wardrobe": Invoke("WardrobeBuilder", "Build"); break;
-                case "audit-lobby-mvc": Invoke("LobbyMvcAudit", "Baseline"); break;
                 case "audit-lobby-mvc-assets": Invoke("LobbyMvcValidation", "Audit"); break;
                 case "validate-lobby-mvc": Invoke("LobbyMvcValidation", "Run"); break;
                 case "cancel-lobby-mvc-validation": Invoke("LobbyMvcValidation", "Cancel"); break;
-                case "fix-lobby-mvc-typography": Invoke("LobbyMvcTypography", "Apply"); break;
                 case "save-project": AssetDatabase.SaveAssets(); break;
                 case "refresh": AssetDatabase.Refresh(); break;
                 case "build-assets":
@@ -95,7 +94,6 @@ public static class PvpMigrationWorkbench
                 case "build-lobby-server": Invoke("PvpMigrationBuildValidation", "BuildLobbyServer"); break;
                 case "setup-login-scene": Invoke("LoginSceneSetup", "Apply"); break;
                 case "bind-login-loading": Invoke("LoginSceneSetup", "BindLoadingProgress"); break;
-                case "bind-login-profile-loading": Invoke("LoginSceneSetup", "IntegrateProfileLoading"); break;
                 case "open-backend-setup": Invoke("HostedBackendSetupWindow", "Open"); break;
                 case "audit-login-inputs": Invoke("LoginInputValidationAudit", "Run"); break;
                 case "validate-login-runtime": Invoke("LoginFlowValidation", "Run"); break;

@@ -10,7 +10,7 @@ internal static class TacticalHudFormatting
     public static readonly Vector2[] MuzzleAnchors = { new Vector2(0.09f, 0.65f), new Vector2(0.24f, 0.68f), new Vector2(0.06f, 0.60f) };
     public static readonly Vector2[] UnderbarrelAnchors = { new Vector2(0.32f, 0.58f), new Vector2(0.35f, 0.55f), new Vector2(0.34f, 0.53f) };
 
-    private static readonly string[] SuppressedSightLabels = BuildSuppressedSightLabels();
+
 
     public static Vector2 SafeAnchor(Vector2[] anchors, byte weaponId) =>
         weaponId < anchors.Length ? anchors[weaponId] : anchors[0];
@@ -24,11 +24,11 @@ internal static class TacticalHudFormatting
         dotImage.color = color;
     }
 
-    public static string SightAttachmentLabel(byte sightId, byte muzzleId)
+    public static string SightAttachmentLabel(byte sightId, byte muzzleId, string[] suppressed)
     {
         if (muzzleId == 1)
-            return sightId < SuppressedSightLabels.Length ? SuppressedSightLabels[sightId] : "机瞄 · 消音";
-        return sightId < WeaponLoadoutRules.SightShortNames.Length ? WeaponLoadoutRules.SightShortNames[sightId] : "机瞄";
+            return sightId < suppressed.Length ? suppressed[sightId] : ClientContentEvents.Labels.QuietSight;
+        return sightId < WeaponLoadoutRules.SightShortNames.Length ? WeaponLoadoutRules.SightShortNames[sightId] : ClientContentEvents.Labels.IronSight;
     }
 
     public static string ReserveText(int reserve, StringBuilder builder) =>
@@ -50,12 +50,12 @@ internal static class TacticalHudFormatting
         return false;
     }
 
-    private static string[] BuildSuppressedSightLabels()
+    public static string[] BuildSuppressedSightLabels(string suffix)
     {
         string[] source = WeaponLoadoutRules.SightShortNames;
         var labels = new string[source.Length];
         for (int i = 0; i < source.Length; i++)
-            labels[i] = string.Concat(source[i], " · 消音");
+            labels[i] = string.Concat(source[i], suffix);
         return labels;
     }
 }

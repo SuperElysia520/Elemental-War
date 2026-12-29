@@ -95,7 +95,7 @@ namespace FPS.Settings
             if (chrome.TelemetryText != null)
             {
                 MatchTelemetrySnapshot snap = InMatchSquadAndTelemetryBinder.SampleTelemetry(smoothedFps);
-                chrome.TelemetryText.text = MatchTelemetryFormatter.FormatTelemetryText(builder, in snap);
+                chrome.TelemetryText.text = MatchTelemetryFormatter.FormatTelemetryText(builder, in snap, ClientContentEvents.Labels);
             }
         }
 

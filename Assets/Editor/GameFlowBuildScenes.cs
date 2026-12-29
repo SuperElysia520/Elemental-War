@@ -16,7 +16,11 @@ public static class GameFlowBuildScenes
             GameFlowScenes.PvpMatch,
         };
         var result = new List<string>();
-        if (!server) required.Insert(0, GameFlowScenes.Login);
+        if (!server)
+        {
+            required.Insert(0, GameFlowScenes.Login);
+            required.Add(GameFlowScenes.TrainingRange);
+        }
         foreach (string name in required)
         {
             var matching = enabled.Where(scene => Path.GetFileNameWithoutExtension(scene.path) == name).ToArray();

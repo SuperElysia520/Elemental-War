@@ -28,7 +28,7 @@ namespace FPS.Settings
         {
             if (!_logic.TryBeginDisplayApply(currentUnscaledTime)) return;
             _lastCountdownSec = -1;
-            _modal.ShowModal(new InMatchModalContent("保留新的显示设置？", string.Empty, "保留并应用", false));
+            _modal.ShowModal(new InMatchModalContent(ClientContentEvents.Labels.KeepDisplay, string.Empty, ClientContentEvents.Labels.ApplyDisplay, false));
             TickDisplayCountdown(currentUnscaledTime);
         }
 
@@ -42,13 +42,13 @@ namespace FPS.Settings
         public void OpenLeaveMatchModal()
         {
             _logic.OpenModalState(InMatchModalKind.LeaveMatch);
-            _modal.ShowModal(new InMatchModalContent("离开当前对局？", "确认后将断开本局PVP连接并返回大厅房间，已修改的设置会自动保留。", "离开对局", true));
+            _modal.ShowModal(new InMatchModalContent(ClientContentEvents.Labels.LeaveRound, "确认后将断开本局PVP连接并返回大厅房间，已修改的设置会自动保留。", "离开对局", true));
         }
 
         public void OpenQuitDesktopModal()
         {
             _logic.OpenModalState(InMatchModalKind.QuitToDesktop);
-            _modal.ShowModal(new InMatchModalContent("退出至桌面？", "确认后将直接关闭客户端并退出当前比赛。", "退出游戏", true));
+            _modal.ShowModal(new InMatchModalContent(ClientContentEvents.Labels.ExitDesktop, "确认后将直接关闭客户端并退出当前比赛。", "退出游戏", true));
         }
 
         public void StepKeyCapture(GameObject captureBlocker, float currentUnscaledTime)
@@ -71,7 +71,7 @@ namespace FPS.Settings
             if (!conflict.HasConflict) { _modal.ShowToast(msg, currentUnscaledTime); return; }
             string prompt = _builder.Clear().Append(conflict.BoundKeyDisplay).Append(" 已绑定“")
                 .Append(conflict.ExistingActionLabel).Append("”，是否与“").Append(conflict.TargetActionLabel).Append("”交换？").ToString();
-            _modal.ShowModal(new InMatchModalContent("按键已被占用", prompt, "交换按键", false));
+            _modal.ShowModal(new InMatchModalContent(ClientContentEvents.Labels.ConflictTitle, prompt, ClientContentEvents.Labels.SwapKeys, false));
         }
 
         public void ConfirmActiveModal(int selectedTab, float currentUnscaledTime, Action onLeaveMatch)
@@ -83,7 +83,7 @@ namespace FPS.Settings
             else if (op == InMatchModalKind.ResetCurrentTab && _logic.ResetTabToDefaults(selectedTab, out _))
                 _modal.ShowToast("已恢复本页默认设置", currentUnscaledTime);
             else if (op == InMatchModalKind.SwapKeyBinding && _logic.ConfirmPendingKeySwap(out _))
-                _modal.ShowToast("已完成冲突键位交换并立即生效", currentUnscaledTime);
+                _modal.ShowToast(ClientContentEvents.Labels.Swapped, currentUnscaledTime);
             else if (op == InMatchModalKind.LeaveMatch) { onLeaveMatch?.Invoke(); return; }
             else if (op == InMatchModalKind.QuitToDesktop) { Application.Quit(); return; }
             _owner.RefreshControls();

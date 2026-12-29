@@ -20,7 +20,6 @@ public static class LoginStartupValidation
         public int completedRuns;
         public List<string> checks = new List<string>();
         public List<string> errors = new List<string>();
-        public List<string> baselineErrors = new List<string>();
     }
     private static Report report;
     private static bool Running => SessionState.GetBool(Prefix + "running", false);
@@ -146,19 +145,6 @@ public static class LoginStartupValidation
             return;
         }
         if (Stage == "stopping" || (type != LogType.Error && type != LogType.Exception && type != LogType.Assert)) return;
-        bool isBaseline = trace.Contains("Unity.VisualScripting.Codebase.IncludeInSettings")
-            || trace.Contains("Unity.VisualScripting.XmlDocumentation.BackgroundWork")
-            || message.Contains("Failed to late initialize plugin module 'VisualScripting.Core.BoltCoreConfiguration'");
-        if (isBaseline)
-        {
-            const string detail = "Existing Visual Scripting initialization issue";
-            if (!Read().baselineErrors.Contains(detail))
-            {
-                Read().baselineErrors.Add(detail);
-                Store();
-            }
-            return;
-        }
         Error(type + ": " + message.Split('\n')[0]);
     }
     private static void Check(bool passed, string message) { Require(passed, message); Read().checks.Add(message); Store(); }

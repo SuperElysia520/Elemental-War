@@ -54,22 +54,9 @@ public static partial class SettingsPanelBuilder
                 { if(!changed)Undo.RecordObject(page,"Connect settings entry");b.action=LobbyAction.Settings;changed=true; }
             if(changed)EditorUtility.SetDirty(page);
         }
-        foreach(string path in new[]{"Assets/Resource/UI/Prefab/Mvc/MainMenuPanel.prefab","Assets/Resource/UI/Prefab/Mvc/HomePanel.prefab","Assets/Resource/UI/Prefab/Mvc/PartyPanel.prefab"})
-            ConnectPrefabEntry(path);
         EditorUtility.SetDirty(root);EditorSceneManager.MarkSceneDirty(scene);EditorSceneManager.SaveScene(scene);
         AssetDatabase.SaveAssets();Validate();
-        Debug.Log("[Settings] Created "+PrefabPath+" and connected the three lobby settings entries.");
-    }
-    private static void ConnectPrefabEntry(string path)
-    {
-        var prefab=PrefabUtility.LoadPrefabContents(path);
-        try
-        {
-            var page=prefab.GetComponent<LobbyPageView>();bool changed=false;
-            foreach(var b in page.buttons)if(b.button!=null&&(b.button.name=="Setting"||b.button.name=="Setting-Btn")){b.action=LobbyAction.Settings;changed=true;}
-            if(changed)PrefabUtility.SaveAsPrefabAsset(prefab,path);
-        }
-        finally{PrefabUtility.UnloadPrefabContents(prefab);}
+        Debug.Log("[Settings] Created "+PrefabPath+" and connected the lobby settings entry.");
     }
     private static void PrepareAssets()
     {

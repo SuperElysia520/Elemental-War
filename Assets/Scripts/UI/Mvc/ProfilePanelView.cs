@@ -81,10 +81,15 @@ namespace FPS.UI
             if (overviewUid != null)
             {
                 string id = profile != null ? AccountUid.Format(profile.uid, profile.accountId) : "";
-                overviewUid.text = string.IsNullOrEmpty(id) ? "" : "UID " + id;
+                overviewUid.text = ClientContentEvents.GetRules()?.ProfileId(id) ?? (string.IsNullOrEmpty(id) ? "" : "UID " + id);
             }
             if (overviewAvatar != null) overviewAvatar.Show(profile != null ? profile.avatarId : (byte)255, catalog);
             byte gender = profile?.personal?.gender ?? 0;
+            if (catalog != null)
+            {
+                maleIcon = catalog.Gender(true);
+                femaleIcon = catalog.Gender(false);
+            }
             if (genderIcon != null) { genderIcon.sprite = gender == 1 ? maleIcon : gender == 2 ? femaleIcon : null; genderIcon.enabled = genderIcon.sprite != null; }
             if (!personalPending)
             {
@@ -155,9 +160,12 @@ namespace FPS.UI
             if (matchesText != null) matchesText.text = career.matches.ToString();
             if (winsText != null) winsText.text = career.wins.ToString();
             if (killsText != null) killsText.text = career.kills.ToString();
-            if (kdText != null) kdText.text = (career.kills / (float)Mathf.Max(1, career.deaths)).ToString("0.00");
+            var presentation = ClientContentEvents.GetRules();
+            float kd = career.kills / (float)Mathf.Max(1, career.deaths);
+            float rate = career.kills > 0 ? career.headshotKills * 100f / career.kills : 0f;
+            if (kdText != null) kdText.text = presentation?.CareerRate(kd, false) ?? kd.ToString("0.00");
             if (deathsText != null) deathsText.text = career.deaths.ToString();
-            if (headshotRateText != null) headshotRateText.text = (career.kills > 0 ? career.headshotKills * 100f / career.kills : 0f).ToString("0.0") + "%";
+            if (headshotRateText != null) headshotRateText.text = presentation?.CareerRate(rate, true) ?? rate.ToString("0.0") + "%";
         }
     }
 }

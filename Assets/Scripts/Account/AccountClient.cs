@@ -225,10 +225,13 @@ public sealed partial class AccountClient : MonoBehaviour
     public void RequestMatchedGameTicket(Action<string, string> completed)
         => RequestGameTicketAt("/api/party/ticket", completed);
 
-    private void RequestGameTicketAt(string route, Action<string, string> completed)
+    public void RequestRoomTicket(RoomTicketRequest request, Action<string, string> completed)
+        => RequestGameTicketAt("/api/custom-room/ticket", completed, JsonUtility.ToJson(request));
+
+    private void RequestGameTicketAt(string route, Action<string, string> completed, string payload = null)
     {
         if (!BeginAuthenticated((success, error) => { if (!success) completed?.Invoke(null, error); })) return;
-        StartCoroutine(ClientRequest("POST", route, null, AccessToken, (body, status, error) =>
+        StartCoroutine(ClientRequest("POST", route, payload, AccessToken, (body, status, error) =>
         {
             string ticket = null;
             if (error == "")
@@ -286,17 +289,11 @@ public sealed partial class AccountClient : MonoBehaviour
             (body, status, failure) => completed(failure));
     }
 
-    public static IEnumerator ValidateServerSession(string token, Action<PlayerProfileData, string> completed)
-        => ServerRequest("/api/auth/validate", null, token, completed);
-
     public static IEnumerator RedeemServerTicket(string ticket, Action<PlayerProfileData, string> completed)
-        => ServerRequest("/api/game-ticket/redeem", JsonUtility.ToJson(new TicketRequest { ticket = ticket }), "", completed);
-
-    private static IEnumerator ServerRequest(string route, string body, string token, Action<PlayerProfileData, string> completed)
     {
         if (!AccountServiceSettings.TryGetEndpoint(true, out var endpoint, out var timeout, out var configurationError))
         { completed?.Invoke(null, configurationError); yield break; }
-        yield return Send(endpoint, timeout, "POST", route, body, token, (response, status, error) =>
+        yield return Send(endpoint, timeout, "POST", "/api/game-ticket/redeem", JsonUtility.ToJson(new TicketRequest { ticket = ticket }), "", (response, status, error) =>
         {
             PlayerProfileData profile = null;
             if (error == "" && (!TryParse(response, out profile) || string.IsNullOrEmpty(profile.accountId)))

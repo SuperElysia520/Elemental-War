@@ -23,7 +23,6 @@ namespace FPS.Settings
     {
         public const string FPS_CAP_ID = "fpsCap";
         public const string RESOLUTION_ID = "resolution";
-        private const string CAPTURING_PROMPT = "请按键…";
         private const float TOGGLE_KNOB_MARGIN = 4f;
         public static readonly int[] FpsCapOptions = { 60, 120, 144, 240, -1 };
 
@@ -70,7 +69,7 @@ namespace FPS.Settings
             if (valueText == null) return;
             if (def.kind == SettingKind.Key)
             {
-                valueText.text = isCapturing ? CAPTURING_PROMPT : def.Format(draft);
+                valueText.text = isCapturing ? ClientContentEvents.Labels.CapturePrompt : def.Format(draft);
                 return;
             }
             if (def.kind == SettingKind.Slider)
@@ -87,7 +86,7 @@ namespace FPS.Settings
                 return;
             }
             bool isOn = (bool)def.Get(draft);
-            valueText.text = isOn ? "开启" : "关闭";
+            valueText.text = isOn ? ClientContentEvents.Labels.ToggleOn : ClientContentEvents.Labels.ToggleOff;
             valueText.color = InMatchSettingsTabCatalog.InkNavy;
         }
 

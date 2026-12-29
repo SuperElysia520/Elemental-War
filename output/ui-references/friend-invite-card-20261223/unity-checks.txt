@@ -1,0 +1,30 @@
+Unity Play Mode / local account transport fixture
+PASS  Closed overlay stays hidden
+PASS  Friends screen opens first pending card
+PASS  Underlying friends controls blocked
+PASS  Server clock countdown
+PASS  Room number rendered
+Game View 1920 x 1080
+PASS  Close raycast (1287.00, 724.00)
+PASS  Close reveals next invitation without sending a command
+PASS  Decline raycast (748.00, 400.00)
+PASS  decline-invite with correct sender and invitation ID: party
+PASS  Decline restores input
+PASS  Dismissed card stays closed after sync
+PASS  Private chat uses inline invitations only
+PASS  Dismissed invite can still be answered in private chat
+PASS  decline-invite with correct sender and invitation ID: room
+PASS  New pending card after leaving private chat
+PASS  LobbyController.Back dismisses card before friends screen
+PASS  Second Back closes friends
+PASS  New arrival on open friends screen
+PASS  Expired invitation disappears
+PASS  Accept raycast (1102.00, 400.00)
+PASS  accept-invite with correct sender and invitation ID: joinParty
+PASS  Party acceptance does not call custom room join
+PASS  Accept raycast (1102.00, 400.00)
+PASS  Service rejection keeps card open with retry
+PASS  Accept raycast (1102.00, 400.00)
+PASS  accept-invite with correct sender and invitation ID: accept
+PASS  Acceptance sends room code and inviter to lobby
+Completed

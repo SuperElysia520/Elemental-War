@@ -23,6 +23,7 @@ public sealed class PvpWeaponRig : MonoBehaviour
     public PvpWeaponModel ActiveModel => _rack.ActiveModel;
     public Transform Muzzle => ActiveModel != null ? ActiveModel.EffectiveMuzzle : null;
     public bool IsInspecting => _motion.IsInspecting;
+    public float SprintProgress => _motion.SprintProgress;
     public bool IsWallBlocked => _motion.IsWallFireBlocked;
     public float WallTuckProgress => _motion.WallTuckProgress;
     public Transform RightGrip => ActiveModel != null ? ActiveModel.rightGrip : null;
@@ -96,14 +97,12 @@ public sealed class PvpWeaponRig : MonoBehaviour
     public void StartInspect() { if (!_reloading && ActiveModel != null) _motion.StartInspect(); }
     /// <summary>立即中断检视翻转动作，由开火、换弹或切换武器时调用。</summary>
     public void CancelInspect() => _motion.CancelInspect();
-
     /// <summary>刷新远端第三人称下挂激光指示器射线可见性与导轨直射落点，由全身控制器调用。</summary>
     public void TickLaser(bool laserEnabled, Transform ownerRoot)
     {
         if (ActiveModel != null)
             ActiveModel.UpdateLaserBeam(_rack.Visible && !_reloading && laserEnabled && _motion.Ads < 0.85f, 45f, ownerRoot);
     }
-
     /// <summary>登记本地第一人称激光刷新请求，待双手 IK 与主相机位姿结算后在 LateUpdate 归零至准心。</summary>
     public void ScheduleLocalLaser(bool isLaserEnabled, Camera viewCamera, Transform ownerRoot)
     {
@@ -112,11 +111,12 @@ public sealed class PvpWeaponRig : MonoBehaviour
         _laserOwnerRoot = ownerRoot;
         _isLocalLaserPending = true;
     }
-
     /// <summary>切换武器模型整体显隐状态（如死亡隐藏、复活恢复），由战斗与全身控制组件调用。</summary>
     public void SetVisible(bool isVisible) => _rack.SetVisible(isVisible);
     /// <summary>设置是否为本地观察者以切换 2D/3D 枪声空间混合，由出生与开火逻辑调用。</summary>
     public void SetLocalOwner(bool isLocalOwner) => _effects.SetLocalOwner(gameObject, isLocalOwner);
+    /// <summary>切换主副武器模型层级至本地第一人称 Overlay 专属层或世界层，由全身控制器在出生、死亡和复活时调用。</summary>
+    public void SetFirstPersonOverlay(bool isFirstPersonOverlay) => _rack.SetFirstPersonOverlay(isFirstPersonOverlay);
 
     private void FixedUpdate() { if (ActiveModel != null && ActiveDefinition != null) _motion.TickFixedDecay(ActiveDefinition, Time.fixedDeltaTime); }
 

@@ -50,7 +50,7 @@ public static class PvpTacticalHudValidation
         if (Running || EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling)
             throw new InvalidOperationException("请先停止运行并等待脚本编译完成。");
 
-        if (Resources.Load<PvpTacticalWeaponHudView>("UI/PvpTacticalWeaponHud") == null)
+        if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resource/UI/PvpTacticalWeaponHud.prefab").GetComponent<PvpTacticalWeaponHudView>() == null)
             PvpTacticalHudBuilder.Build();
 
         Directory.CreateDirectory(OutputDir);
@@ -138,8 +138,7 @@ public static class PvpTacticalHudValidation
             "Activate PvpTacticalWeaponHud on spawned local player");
 
         var hud = gameHud.TacticalWeaponHud;
-        Transform legacyWeaponPanel = gameHud.transform.Find("WeaponPanel");
-        Check(legacyWeaponPanel != null && !legacyWeaponPanel.gameObject.activeSelf, "Legacy placeholder WeaponPanel is automatically hidden");
+        Check(gameHud.transform.Find("WeaponPanel") == null, "Only the tactical weapon HUD is installed");
         Check(hud.activeSlotText.text == "[1]" && hud.activeWeaponName.text == "突击步枪", "Primary active hero card binds slot [1] and Assault Rifle name");
         Check(hud.activeAttachmentText.text.Contains("红点 1") && hud.activeAttachmentText.text.Contains("消音"), "Active card displays optic and suppressor tags");
         Check(hud.inactiveSlotText.text == "[2]" && hud.inactiveWeaponName.text == "制式手枪" && hud.inactiveAmmoText.text == "12",
@@ -152,8 +151,8 @@ public static class PvpTacticalHudValidation
         yield return WaitFrames(4);
         combat.RequestReload();
         yield return Wait(() => combat.IsReloading && hud.reloadArcRoot.activeSelf, "Reload arc activates around crosshair during reload");
-        yield return WaitFrames(15);
-        Check(hud.reloadArcRoot.activeSelf && hud.reloadArcFill.fillAmount > 0.08f && hud.activeAmmoText.text == "换弹中",
+        yield return Wait(() => rig.ReloadProgress > 0.12f || !combat.IsReloading, "Reload animation advances");
+        Check(combat.IsReloading && hud.reloadArcRoot.activeSelf && hud.reloadArcFill.fillAmount > 0.08f && hud.activeAmmoText.text == "换弹中",
             "Crosshair reload progress arc fills smoothly and hero card displays reload status");
         yield return Capture("unity-ingame-hud-reload");
 
@@ -182,20 +181,6 @@ public static class PvpTacticalHudValidation
 
     private static void SetupHostAndHud(out LobbyState lobby, out PvpGameHudUI gameHud)
     {
-        // Silence any legacy scene NavMeshAgents and static Tab scoreboard panel when opening GamePVP standalone.
-        foreach (var nav in Object.FindObjectsOfType<UnityEngine.AI.NavMeshAgent>(true))
-            nav.enabled = false;
-        foreach (var monster in Object.FindObjectsOfType<MonoBehaviour>(true))
-            if (monster != null && monster.GetType().Name.Contains("Monster")) monster.enabled = false;
-        foreach (var text in Object.FindObjectsOfType<UnityEngine.UI.Text>(true))
-        {
-            if (text != null && text.text == "己方队伍" && text.transform.parent != null && text.transform.parent.parent != null)
-            {
-                Transform board = text.transform.parent.parent;
-                if (board.name != "GamePanel") board.gameObject.SetActive(false);
-            }
-        }
-
         networkRoot = new GameObject("TacticalHudValidationNetRoot");
         var transport = networkRoot.AddComponent<UnityTransport>();
         transport.SetConnectionData("127.0.0.1", 17823);
@@ -331,8 +316,6 @@ public static class PvpTacticalHudValidation
     {
         if (!Running || Stage == "stopping") return;
         if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
-        string combined = message + "\n" + trace;
-        if (combined.Contains("VisualScripting") || combined.Contains("SetDestination")) return;
         Read().errors.Add(message);
         Store();
     }

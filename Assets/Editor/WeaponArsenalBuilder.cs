@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 public static class WeaponArsenalBuilder
 {
     private const string UiFolder = "Assets/Resource/UI/Arsenal";
-    private const string OutputPrefab = "Assets/Resources/Customization/WeaponArsenal.prefab";
+    private const string OutputPrefab = "Assets/Resource/UI/WeaponArsenal.prefab";
     private static TMP_FontAsset font;
     private static Sprite solidSprite;
 
@@ -61,10 +61,10 @@ public static class WeaponArsenalBuilder
 
             var view = canvas.AddComponent<WeaponArsenalView>();
             view.page = LobbyPage.Arsenal;
-            view.weaponThumbs = weaponThumbs;
-            view.sightThumbs = sightThumbs;
-            view.muzzleThumbs = muzzleThumbs;
-            view.underbarrelThumbs = underThumbs;
+            view.weaponThumbs = new Texture2D[weaponThumbs.Length];
+            view.sightThumbs = new Texture2D[sightThumbs.Length];
+            view.muzzleThumbs = new Texture2D[muzzleThumbs.Length];
+            view.underbarrelThumbs = new Texture2D[underThumbs.Length];
 
             Design(view, railIcons);
             canvas.SetActive(false);
@@ -509,7 +509,6 @@ public static class WeaponArsenalBuilder
         };
         var pvp = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Players/PVP/RifleGirl_PVP_Net.prefab").GetComponent<PvpFullBodyController>();
         v.preview.eyeHeight = pvp.EyeHeight;
-        v.preview.fieldOfView = pvp.FieldOfView;
 
         // Top Header
         Panel(stage, "Header", 0, 0, 1920, 76, new Color32(24, 69, 153, 255));
@@ -818,7 +817,7 @@ public static class WeaponArsenalBuilder
             root.pages = kept.ToArray();
         }
 
-        Transform parent = root.customizationView != null ? root.customizationView.transform.parent : root.transform;
+        Transform parent = root.homeView.transform.parent;
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(OutputPrefab);
         var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
         var arsenalView = instance.GetComponent<WeaponArsenalView>();

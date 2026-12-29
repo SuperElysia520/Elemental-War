@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine.InputSystem;
 
 namespace FPS.Settings
@@ -179,12 +178,8 @@ namespace FPS.Settings
                 _allExtendedActions[i].Dispose();
         }
 
-        /// <summary>转发至纯规则层判定路径是否为系统保留键，供改键界面调用，无副作用。</summary>
-        public static bool Reserved(string path) => SettingsBindingRules.IsReserved(path);
         /// <summary>转发至纯规则层校验键鼠及滚轮绑定路径合法性，供设置面板改键监听调用，无副作用。</summary>
         public static bool ValidBinding(string path) => SettingsBindingRules.IsValidBinding(path);
-        /// <summary>转发至纯规则层挑选未占用的后备键位，供冲突回退调用，无副作用。</summary>
-        public static string AvailableFallback(HashSet<string> used) => SettingsBindingRules.FindAvailableFallback(used);
         /// <summary>转发至纯规则层格式化键帽显示名，供设置面板与编辑器构建器调用，无副作用。</summary>
         public static string DisplayName(string path) => SettingsBindingRules.FormatDisplayName(path);
     }

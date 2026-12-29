@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 public static class SettingsChatKeyRowCloner
 {
     private const string LOBBY_SETTINGS_PREFAB = "Assets/Resource/UI/Setting/SettingsPanel.prefab";
-    private const string IN_MATCH_SETTINGS_PREFAB = "Assets/Resources/UI/PvpInMatchSettingsPanel.prefab";
+    private const string IN_MATCH_SETTINGS_PREFAB = "Assets/Resource/UI/PvpInMatchSettingsPanel.prefab";
     private const string SOURCE_ROW_ID = "kb_scoreboard";
     private const string CHAT_ROW_ID = "kb_chat";
     private const string CHAT_CN_LABEL = "打开聊天";

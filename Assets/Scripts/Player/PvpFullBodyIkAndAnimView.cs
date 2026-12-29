@@ -1,116 +1,5 @@
 using UnityEngine;
 
-/// <summary>全身骨骼脊柱侧倾、受击震颤、瞄具眼点对齐与双手握把 IK 求解器。</summary>
-internal sealed class PvpFullBodyIkSolver
-{
-    public void Solve(Animator animator, in PvpBodyIkContext ctx, Vector3 remoteHitFlinchAngles, Vector3 remoteHitMountOffset, bool hitActive)
-    {
-        ClearFootIk(animator);
-        if (ctx.IsDead || ctx.Rig == null || ctx.Rig.RightGrip == null)
-        {
-            ClearUpperBodyIk(animator);
-            return;
-        }
-        ApplySpineLeanAndJolt(animator, ctx.Root, ctx.EffectiveLean, ctx.LeanBodyAngle, ctx.IsLocalOwner, remoteHitFlinchAngles);
-        AlignWeaponMount(in ctx, remoteHitMountOffset);
-        ctx.Rig.ConstrainAimPresentation(ctx.EyePosition, ctx.AimRotation, 0.035f);
-        ApplyHandAndElbowGoals(animator, in ctx);
-        animator.SetLookAtWeight(!ctx.IsLocalOwner && hitActive ? 0.12f : 0.5f, 0.35f, 0.7f, 0f, 0.6f);
-        animator.SetLookAtPosition(ctx.EyePosition + ctx.AimRotation * Vector3.forward * 10f);
-    }
-
-    private static void AlignWeaponMount(in PvpBodyIkContext ctx, Vector3 remoteHitMountOffset)
-    {
-        float pitchUpFactor = Mathf.InverseLerp(-18f, -65f, ctx.ActivePitch);
-        Vector3 effectiveHip = ctx.HipPosition + new Vector3(0.06f, -0.11f, 0.11f) * (pitchUpFactor * (1f - ctx.Ads));
-        if (!ctx.IsLocalOwner) effectiveHip += remoteHitMountOffset;
-        ctx.Mount.SetPositionAndRotation(ctx.EyePosition + ctx.AimRotation * effectiveHip, ctx.AimRotation);
-        if (ctx.Rig.Sight == null || ctx.Ads <= 0f) return;
-        Vector3 desiredSight = ctx.EyePosition + ctx.AimRotation * new Vector3(0f, 0f, Mathf.Max(ctx.AimEyeRelief, ctx.Rig.SightEyeRelief));
-        PvpWeaponModel model = ctx.Rig.ActiveModel;
-        Vector3 pivot = model.proceduralPivot;
-        Vector3 sightInModel = model.transform.InverseTransformPoint(ctx.Rig.Sight.position);
-        Quaternion neutralLeanRot = Quaternion.Euler(model.neutralEuler + model.aimEuler * ctx.Ads) * Quaternion.Euler(0f, 0f, ctx.Rig.CurrentLeanRoll);
-        Vector3 neutralSight = ctx.Mount.TransformPoint(model.neutralPosition + ctx.Rig.CurrentLeanPosition + pivot + neutralLeanRot * (sightInModel - pivot));
-        ctx.Mount.position += (desiredSight - neutralSight) * ctx.Ads;
-    }
-
-    private static void ApplyHandAndElbowGoals(Animator animator, in PvpBodyIkContext ctx)
-    {
-        animator.SetIKHintPositionWeight(AvatarIKHint.RightElbow, 0.85f);
-        animator.SetIKHintPosition(AvatarIKHint.RightElbow, ctx.EyePosition + ctx.AimRotation * new Vector3(0.36f, -0.46f, -0.02f));
-        animator.SetIKPositionWeight(AvatarIKGoal.RightHand, 1f);
-        animator.SetIKRotationWeight(AvatarIKGoal.RightHand, 1f);
-        animator.SetIKPosition(AvatarIKGoal.RightHand, ctx.Rig.RightGrip.position);
-        animator.SetIKRotation(AvatarIKGoal.RightHand, ctx.Rig.RightGrip.rotation * Quaternion.Euler(ctx.RightHandEuler));
-        if (ctx.Rig.LeftGrip == null)
-        {
-            animator.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, 0f);
-            animator.SetIKPositionWeight(AvatarIKGoal.LeftHand, 0f);
-            animator.SetIKRotationWeight(AvatarIKGoal.LeftHand, 0f);
-            return;
-        }
-        animator.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, 0.85f);
-        animator.SetIKHintPosition(AvatarIKHint.LeftElbow, ctx.EyePosition + ctx.AimRotation * new Vector3(-0.22f, -0.56f, 0.06f));
-        animator.SetIKPositionWeight(AvatarIKGoal.LeftHand, 1f);
-        animator.SetIKRotationWeight(AvatarIKGoal.LeftHand, 1f);
-        animator.SetIKPosition(AvatarIKGoal.LeftHand, ctx.Rig.LeftGrip.position);
-        animator.SetIKRotation(AvatarIKGoal.LeftHand, ctx.Rig.LeftGrip.rotation * Quaternion.Euler(ctx.LeftHandEuler));
-    }
-
-    private static void ApplySpineLeanAndJolt(Animator animator, Transform root, float lean, float leanBodyAngle, bool isLocalOwner, Vector3 joltAngles)
-    {
-        if (Mathf.Abs(lean) > 0.001f)
-        {
-            ApplyBoneTilt(animator, root, HumanBodyBones.Spine, -lean * leanBodyAngle * 0.45f);
-            ApplyBoneTilt(animator, root, HumanBodyBones.Chest, -lean * leanBodyAngle * 0.55f);
-        }
-        if (!isLocalOwner && joltAngles.sqrMagnitude > 0.01f)
-        {
-            ApplyBoneLocalJolt(animator, root, HumanBodyBones.Spine, joltAngles * 0.45f);
-            ApplyBoneLocalJolt(animator, root, HumanBodyBones.Chest, joltAngles * 0.55f);
-        }
-    }
-
-    private static void ApplyBoneTilt(Animator animator, Transform root, HumanBodyBones boneId, float angleDegrees)
-    {
-        Transform bone = animator.GetBoneTransform(boneId);
-        if (bone == null || bone.parent == null) return;
-        Vector3 localFwd = bone.parent.InverseTransformDirection(root.forward);
-        if (localFwd.sqrMagnitude >= 0.0001f)
-            animator.SetBoneLocalRotation(boneId, Quaternion.AngleAxis(angleDegrees, localFwd.normalized) * bone.localRotation);
-    }
-
-    private static void ApplyBoneLocalJolt(Animator animator, Transform root, HumanBodyBones boneId, Vector3 worldAngles)
-    {
-        Transform bone = animator.GetBoneTransform(boneId);
-        if (bone == null || bone.parent == null) return;
-        Quaternion jolt = Quaternion.AngleAxis(worldAngles.x, bone.parent.InverseTransformDirection(root.right).normalized) *
-                          Quaternion.AngleAxis(worldAngles.y, bone.parent.InverseTransformDirection(root.up).normalized) *
-                          Quaternion.AngleAxis(worldAngles.z, bone.parent.InverseTransformDirection(root.forward).normalized);
-        animator.SetBoneLocalRotation(boneId, jolt * bone.localRotation);
-    }
-
-    private static void ClearFootIk(Animator animator)
-    {
-        animator.SetIKPositionWeight(AvatarIKGoal.LeftFoot, 0f);
-        animator.SetIKRotationWeight(AvatarIKGoal.LeftFoot, 0f);
-        animator.SetIKPositionWeight(AvatarIKGoal.RightFoot, 0f);
-        animator.SetIKRotationWeight(AvatarIKGoal.RightFoot, 0f);
-    }
-
-    private static void ClearUpperBodyIk(Animator animator)
-    {
-        animator.SetIKPositionWeight(AvatarIKGoal.RightHand, 0f);
-        animator.SetIKRotationWeight(AvatarIKGoal.RightHand, 0f);
-        animator.SetIKPositionWeight(AvatarIKGoal.LeftHand, 0f);
-        animator.SetIKRotationWeight(AvatarIKGoal.LeftHand, 0f);
-        animator.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, 0f);
-        animator.SetIKHintPositionWeight(AvatarIKHint.RightElbow, 0f);
-        animator.SetLookAtWeight(0f);
-    }
-}
-
 /// <summary>全身角色动画状态层与上半身动作/IK 协调视图，由 PvpFullBodyController 独占持有。</summary>
 public sealed class PvpFullBodyIkAndAnimView
 {
@@ -139,13 +28,14 @@ public sealed class PvpFullBodyIkAndAnimView
     public int HandsIkLayer => _handsIkLayer;
     public bool IsFireAnimationActive => Time.time < _fireAnimationUntil;
 
-    /// <summary>Awake 一次性绑定 Animator、解析 IK 图层索引并缓存动作片段时长。</summary>
+    /// <summary>Awake 一次性绑定 Animator、缓存躯干与手指骨骼初始姿态并解析动作片段时长。</summary>
     public void Initialize(Animator animator)
     {
         _animator = animator;
         _animator.applyRootMotion = false;
         _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         _handsIkLayer = Mathf.Max(0, _animator.GetLayerIndex("HandsIK"));
+        _ikSolver.Initialize(animator);
         if (_animator.runtimeAnimatorController == null) return;
         AnimationClip[] clips = _animator.runtimeAnimatorController.animationClips;
         for (int i = 0; i < clips.Length; i++)
@@ -254,9 +144,13 @@ public sealed class PvpFullBodyIkAndAnimView
         if (_animator != null && _animator.layerCount >= 2) { _animator.SetLayerWeight(1, 0f); _animator.Play(EmptyState, 1, 0f); }
     }
 
-    /// <summary>在 HandsIK 图层执行武器挂点瞄具对齐与双手 IK 求解，由宿主 OnAnimatorIK 调用。</summary>
+    /// <summary>在 HandsIK 图层执行脊椎俯仰侧倾、武器挂点对齐与双手握把 IK 求解，由宿主 OnAnimatorIK 调用。</summary>
     public void SolveIk(in PvpBodyIkContext ctx) =>
-        _ikSolver.Solve(_animator, in ctx, _remoteHitFlinchAngles, _remoteHitMountOffset, Time.time < _hitReactionUntil);
+        _ikSolver.Solve(_animator, in ctx, new PvpRemoteIkFlinch(_remoteHitFlinchAngles, _remoteHitMountOffset, Time.time < _hitReactionUntil));
+
+    /// <summary>在 LateUpdate 阶段刷新左右手十指贴合护木与握把的弯曲姿态，由宿主 LateUpdate 调用。</summary>
+    public void ApplyLateFingerPose(byte weaponId, bool isReloading, bool hasActiveWeapon) =>
+        _ikSolver.ApplyLateFingerGrip(weaponId, isReloading, hasActiveWeapon);
 
     private void DecayRemoteFlinchAndLayerWeight(float deltaTime, bool actionActive, bool isLocalOwner)
     {

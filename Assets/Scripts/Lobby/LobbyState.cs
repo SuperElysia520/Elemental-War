@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Netcode;
 
-/// <summary>房间与对局权威状态同步核心：管理分队、40杀目标、10分钟倒计时、加时一击制胜及局内聊天转发。</summary>
-public class LobbyState : NetworkBehaviour
+/// <summary>房间与对局权威状态同步核心：管理分队、可配置击杀目标与时限、加时一击制胜及局内聊天转发。</summary>
+public partial class LobbyState : NetworkBehaviour
 {
     public const int PvpTeamCapacity = 5;
     public const int PvpCharacterCount = 1;
@@ -47,10 +47,38 @@ public class LobbyState : NetworkBehaviour
     /// <summary>在网络对象反生成时退订全部同步回调与聊天事件，由 NGO 运行时调用。</summary>
     public override void OnNetworkDespawn() { SetNetworkCallbacks(false); PvpMatchEventBus.LocalChatSendRequested -= HandleLocalChatSendRequested; _chatRelay.ClearServerState(); }
 
-    private void Update() { if (IsServer && IsSpawned) TickServerMatchClock(); }
+    private void Update()
+    {
+        if (!IsServer || !IsSpawned) return;
+        if (IsStarted.Value) TickServerMatchClock();
+        else if (RoomCode.Value != 0 && UnityEngine.Time.unscaledTime >= _nextPing && PlayerCount > 0)
+        {
+            _nextPing = UnityEngine.Time.unscaledTime + 2f;
+            var ids = new ulong[PlayerCount];
+            var rtt = new ushort[PlayerCount];
+            for (int i = 0; i < PlayerCount; i++)
+            {
+                ids[i] = PvpPlayers[i].ClientId;
+                rtt[i] = (ushort)Math.Min(9999UL, NetworkManager.NetworkConfig.NetworkTransport.GetCurrentRtt(ids[i]));
+            }
+            RoomPingClientRpc(ids, rtt);
+        }
+    }
 
     private void SetNetworkCallbacks(bool on)
     {
+        if (on)
+        {
+            Rules.OnValueChanged += RulesChanged;
+            RoomCode.OnValueChanged += HandleIntChanged;
+            HasResult.OnValueChanged += HandleBoolChanged;
+        }
+        else
+        {
+            Rules.OnValueChanged -= RulesChanged;
+            RoomCode.OnValueChanged -= HandleIntChanged;
+            HasResult.OnValueChanged -= HandleBoolChanged;
+        }
         LobbyRosterQueries.BindStateEvents(this, on, HandleListChanged, HandleStartedChanged, HandleBoolChanged, HandleStrChanged);
         if (on) { GameModeValue.OnValueChanged += HandleByteChanged; WinnerTeamValue.OnValueChanged += HandleByteChanged; RoomOwnerClientId.OnValueChanged += HandleUlongChanged; RedKills.OnValueChanged += HandleIntChanged; BlueKills.OnValueChanged += HandleIntChanged; PvpReturnToLobbyAtServerTime.OnValueChanged += HandleDblChanged; PvpMatchEndAtServerTime.OnValueChanged += HandleDblChanged; return; }
         GameModeValue.OnValueChanged -= HandleByteChanged; WinnerTeamValue.OnValueChanged -= HandleByteChanged; RoomOwnerClientId.OnValueChanged -= HandleUlongChanged; RedKills.OnValueChanged -= HandleIntChanged; BlueKills.OnValueChanged -= HandleIntChanged; PvpReturnToLobbyAtServerTime.OnValueChanged -= HandleDblChanged; PvpMatchEndAtServerTime.OnValueChanged -= HandleDblChanged;
@@ -75,7 +103,7 @@ public class LobbyState : NetworkBehaviour
     }
 
     /// <summary>服务端在对局场景加载完成后启动权威 10 分钟倒计时，由场景加载完成服务调用。</summary>
-    public void StartPvpMatchTimerServer() { if (IsServer && NetworkManager != null) { IsPvpSuddenDeath.Value = false; PvpMatchEndAtServerTime.Value = NetworkManager.ServerTime.Time + PvpMatchDurationSeconds; } }
+    public void StartPvpMatchTimerServer() { if (IsServer && NetworkManager != null) { IsPvpSuddenDeath.Value = false; PvpMatchEndAtServerTime.Value = NetworkManager.ServerTime.Time + Rules.Value.minutes * 60; } }
     /// <summary>服务端设定赛后全员返回大厅的服务器截止时间戳，由结算服务调用。</summary>
     public void BeginPvpSettlement(double returnAtServerTime) { if (IsServer && GameMode == LobbyGameMode.PVP && IsPvpMatchOver && PvpReturnToLobbyAtServerTime.Value == 0d) PvpReturnToLobbyAtServerTime.Value = returnAtServerTime; }
     /// <summary>服务端标记返回大厅异常状态（-1），由返场检查失败时调用。</summary>
@@ -85,6 +113,8 @@ public class LobbyState : NetworkBehaviour
     public void ResetPvpMatchForLobby()
     {
         if (!IsServer || GameMode != LobbyGameMode.PVP) return;
+        if (IsPvpMatchOver && !IsMatchmaking) HasResult.Value = true;
+        _swaps.Clear();
         RedKills.Value = 0; BlueKills.Value = 0; WinnerTeamValue.Value = (byte)LobbyTeam.None;
         PvpReturnToLobbyAtServerTime.Value = 0d; PvpMatchEndAtServerTime.Value = 0d;
         IsPvpSuddenDeath.Value = false; PvpIsPreparingMatch.Value = false; IsStarted.Value = false;
@@ -95,19 +125,19 @@ public class LobbyState : NetworkBehaviour
     public int GetPvpMatchSecondsRemaining()
     {
         if (IsPvpMatchOver || IsPvpSuddenDeath.Value) return 0;
-        if (PvpMatchEndAtServerTime.Value <= 0d || NetworkManager == null) return PvpMatchDurationSeconds;
+        if (PvpMatchEndAtServerTime.Value <= 0d || NetworkManager == null) return Rules.Value.minutes * 60;
         return Math.Max(0, (int)Math.Ceiling(PvpMatchEndAtServerTime.Value - NetworkManager.ServerTime.Time));
     }
 
     /// <summary>查询结算返回大厅剩余秒数，供结算面板调用，无副作用。</summary>
     public int GetPvpReturnSecondsRemaining() => (!HasPvpSettlementCountdown || NetworkManager == null) ? 0 : Math.Max(0, (int)Math.Ceiling(PvpReturnToLobbyAtServerTime.Value - NetworkManager.ServerTime.Time));
 
-    /// <summary>服务端登记一次有效击杀；满 40 杀或处于加时一击制胜态时立即判定该队获胜。</summary>
+    /// <summary>服务端登记一次有效击杀；达到击杀目标或处于加时一击制胜态时立即判定该队获胜。</summary>
     public void RegisterPvpKill(LobbyTeam scoringTeam)
     {
         if (!IsServer || GameMode != LobbyGameMode.PVP || IsPvpMatchOver) return;
-        if (scoringTeam == LobbyTeam.Red) { RedKills.Value++; if (IsPvpSuddenDeath.Value || RedKills.Value >= PvpKillTarget) WinnerTeamValue.Value = (byte)LobbyTeam.Red; }
-        else if (scoringTeam == LobbyTeam.Blue) { BlueKills.Value++; if (IsPvpSuddenDeath.Value || BlueKills.Value >= PvpKillTarget) WinnerTeamValue.Value = (byte)LobbyTeam.Blue; }
+        if (scoringTeam == LobbyTeam.Red) { RedKills.Value++; if (IsPvpSuddenDeath.Value || RedKills.Value >= Rules.Value.target) WinnerTeamValue.Value = (byte)LobbyTeam.Red; }
+        else if (scoringTeam == LobbyTeam.Blue) { BlueKills.Value++; if (IsPvpSuddenDeath.Value || BlueKills.Value >= Rules.Value.target) WinnerTeamValue.Value = (byte)LobbyTeam.Blue; }
     }
 
     private void TickServerMatchClock()
@@ -123,13 +153,12 @@ public class LobbyState : NetworkBehaviour
     public void AddPvpPlayer(ulong clientId, string playerName, PlayerProfileData profile = null)
     {
         if (!IsServer || LobbyRosterQueries.FindPlayerIndex(PvpPlayers, clientId) >= 0) return;
-        var p = new LobbyPlayerData(clientId, LobbyRosterQueries.SanitizeFixedString(playerName, "玩家"), LobbyTeam.None);
-        if (profile != null) { p.Appearance = profile.appearance.Sanitized(); p.Loadout = profile.loadout.Sanitized(); }
-        PvpPlayers.Add(p);
+        string nickname = LobbyRosterQueries.SanitizeFixedString(playerName, "玩家");
+        PvpPlayers.Add(new LobbyPlayerData(clientId, nickname, LobbyTeam.None, profile));
     }
 
     /// <summary>服务端移除退房玩家条目，由断线回调调用。</summary>
-    public void RemovePvpPlayer(ulong clientId) { if (!IsServer) return; int i = LobbyRosterQueries.FindPlayerIndex(PvpPlayers, clientId); if (i >= 0) PvpPlayers.RemoveAt(i); }
+    public void RemovePvpPlayer(ulong clientId) { if (!IsServer) return; int i = LobbyRosterQueries.FindPlayerIndex(PvpPlayers, clientId); if (i >= 0) { _swaps.Clear(); PvpPlayers.RemoveAt(i); } }
     /// <summary>服务端切换开局状态并初始化对局倒计时，由开局服务调用。</summary>
     public void SetStarted(bool started) { if (!IsServer) return; IsStarted.Value = started; if (started) StartPvpMatchTimerServer(); }
     /// <summary>服务端转移或设置房主 ClientId，由房间管理服务调用。</summary>
@@ -139,7 +168,7 @@ public class LobbyState : NetworkBehaviour
     /// <summary>服务端写入匹配分配阵营，由匹配入房流程调用。</summary>
     public void SetMatchedTeam(ulong clientId, LobbyTeam team) { if (!IsServer || !IsMatchmaking || IsStarted.Value) return; int i = LobbyRosterQueries.FindPlayerIndex(PvpPlayers, clientId); if (i >= 0) { var p = PvpPlayers[i]; p.Team = team; PvpPlayers[i] = p; } }
     /// <summary>服务端更新成员已验证的外观与配装快照，由档案核验服务调用。</summary>
-    public bool UpdatePvpPlayerProfile(ulong clientId, PlayerProfileData profile) { if (!IsServer || GameMode != LobbyGameMode.PVP || IsStarted.Value || profile == null) return false; int i = LobbyRosterQueries.FindPlayerIndex(PvpPlayers, clientId); if (i < 0) return false; var p = PvpPlayers[i]; p.Appearance = profile.appearance.Sanitized(); p.Loadout = profile.loadout.Sanitized(); PvpPlayers[i] = p; return true; }
+    public bool UpdatePvpPlayerProfile(ulong clientId, PlayerProfileData profile) { if (!IsServer || GameMode != LobbyGameMode.PVP || IsStarted.Value || profile == null) return false; int i = LobbyRosterQueries.FindPlayerIndex(PvpPlayers, clientId); if (i < 0) return false; var p = PvpPlayers[i]; p.AvatarId = profile.avatarId; p.Appearance = profile.appearance.Sanitized(); p.Loadout = profile.loadout.Sanitized(); PvpPlayers[i] = p; return true; }
 
     /// <summary>客户端请求更换队伍，由服务器验证未开局及5人上限。</summary>
     [ServerRpc(RequireOwnership = false)]
@@ -148,7 +177,7 @@ public class LobbyState : NetworkBehaviour
         LobbyTeam t = (LobbyTeam)requestedTeamValue;
         if (GameMode != LobbyGameMode.PVP || IsMatchmaking || IsStarted.Value || PvpIsPreparingMatch.Value || (t != LobbyTeam.Red && t != LobbyTeam.Blue)) return;
         int i = LobbyRosterQueries.FindPlayerIndex(PvpPlayers, rpcParams.Receive.SenderClientId);
-        if (i >= 0 && PvpPlayers[i].Team != t && GetTeamCount(t) < PvpTeamCapacity) { var p = PvpPlayers[i]; p.Team = t; PvpPlayers[i] = p; }
+        if (i >= 0 && PvpPlayers[i].Team != t && GetTeamCount(t) < PvpTeamCapacity) { _swaps.Clear(); var p = PvpPlayers[i]; p.Team = t; PvpPlayers[i] = p; }
     }
 
     /// <summary>客户端请求选择角色索引，由服务器验证合法范围。</summary>

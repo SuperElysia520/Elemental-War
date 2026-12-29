@@ -113,12 +113,12 @@ public sealed class PvpMatchChatLogic
     }
 
     /// <summary>检测对局开局、加时一击制胜与赛果切换，返回需要追加的系统播报文案（无新阶段时返回空串）。</summary>
-    public string PollMatchMilestoneSystemNotice(bool isMatchStarted, bool isSuddenDeath, bool isMatchOver, LobbyTeam winner)
+    public string PollMatchMilestoneSystemNotice(bool isMatchStarted, bool isSuddenDeath, bool isMatchOver, LobbyTeam winner, int minutes = 10, int target = 40)
     {
         if (isMatchStarted && !_announcedMatchStart)
         {
             _announcedMatchStart = true;
-            return FormatSystemText("对局已开始：限时 10:00，率先达成 40 次击杀的队伍获胜。");
+            return FormatSystemText($"对局已开始：限时 {minutes:00}:00，率先达成 {target} 次击杀的队伍获胜。");
         }
         if (isSuddenDeath && !_announcedSuddenDeath && !isMatchOver)
         {

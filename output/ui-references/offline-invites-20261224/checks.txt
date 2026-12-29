@@ -1,0 +1,14 @@
+Unity Play Mode - custom room invite popup
+PASS Available counter excludes offline friend 可邀请 (1)
+PASS Online friend has invitation button
+PASS Mikey remains in All Friends with hidden invitation button
+PASS Offline row shows unavailable
+PASS No offline sender lookup or social-page eligibility
+PASS Available tab shows only one row
+PASS Invite button targets Rain only
+PASS Offline friend excluded from filtered search
+PASS Going offline clears row and count
+PASS Reconnecting restores the invitation button
+PASS Party still excluded
+PASS Match still excluded
+Completed

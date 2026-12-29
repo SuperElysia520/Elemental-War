@@ -53,7 +53,6 @@ public static class UnifiedLobbyEditorTasks
         if (root != null)
         {
             lines.AppendLine("homeCharacter=" + PathOf(root.homeCharacter));
-            lines.AppendLine("mainCharacter=" + PathOf(root.mainCharacter));
             lines.AppendLine("mainEnvironment=" + string.Join(", ", root.mainEnvironment.Select(PathOf)));
             lines.AppendLine("lobbyEnvironment=" + string.Join(", ", root.lobbyEnvironment.Select(PathOf)));
             foreach (var page in root.pages) lines.AppendLine("page=" + page.page + " path=" + PathOf(page.gameObject) + " prefab=" + AssetDatabase.GetAssetPath(PrefabUtility.GetCorrespondingObjectFromSource(page)));

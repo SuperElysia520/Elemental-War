@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using Cinemachine;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 /// <summary>单次开火相机柏林噪声震屏条目。</summary>
 internal struct PvpCameraShakeEntry
@@ -122,24 +121,23 @@ internal sealed class PvpCameraRecoilState
     }
 }
 
-/// <summary>第一人称与死亡第三人称相机挂架：管理主相机接管归还、FOV 过渡、准心显隐与防穿墙环绕视角。</summary>
+/// <summary>第一人称与死亡第三人称相机挂架：管理主相机接管归还、FOV 过渡与防穿墙环绕视角。</summary>
 public sealed class PvpFirstPersonCameraRig
 {
-    private static readonly List<GameObject> SceneRootBuffer = new List<GameObject>(16);
     private readonly PvpCameraRecoilState _recoil = new PvpCameraRecoilState();
+    private readonly PvpFirstPersonOverlayCamera _overlayCamera = new PvpFirstPersonOverlayCamera();
     private Camera _viewCamera;
     private CinemachineBrain _cameraBrain;
-    private GameObject _crosshair, _crosshairPoint;
     private Vector3 _originalCamPos, _deathStartCamPos;
     private Quaternion _originalCamRot;
     private float _originalNearClip, _originalFov, _fovVelocity, _deathElapsed;
-    private bool _originalBrainEnabled, _originalCrosshairActive, _originalCrosshairPointActive, _ownsLocalView;
+    private bool _originalBrainEnabled, _ownsLocalView;
 
     public Camera ViewCamera => _viewCamera;
     public Vector2 ViewRecoil => _recoil.ViewRecoil;
 
-    /// <summary>本地玩家出生时接管主相机、关闭 CinemachineBrain 并绑定场景准心节点。</summary>
-    public void AcquireLocalCamera(Scene ownerScene, float baseFov)
+    /// <summary>本地玩家出生时接管主相机、关闭 CinemachineBrain。</summary>
+    public void AcquireLocalCamera(float baseFov)
     {
         _ownsLocalView = true;
         _viewCamera = Camera.main;
@@ -154,18 +152,16 @@ public sealed class PvpFirstPersonCameraRig
             if (_cameraBrain != null) _cameraBrain.enabled = false;
             _viewCamera.nearClipPlane = 0.035f;
             _viewCamera.fieldOfView = baseFov;
+            _overlayCamera.Attach(_viewCamera, baseFov);
         }
-        _crosshair = FindInScene(ownerScene, "CrossHair");
-        _originalCrosshairActive = _crosshair != null && _crosshair.activeSelf;
-        _crosshairPoint = FindInScene(ownerScene, "CrossHairPoint");
-        _originalCrosshairPointActive = _crosshairPoint != null && _crosshairPoint.activeSelf;
     }
 
-    /// <summary>销毁或断网时安全归还相机裁剪面、视场角与准心激活状态（仅当当前仍持有相机所有权时恢复）。</summary>
+    /// <summary>销毁或断网时安全归还相机裁剪面、视场角与 Overlay 栈（仅当当前仍持有相机所有权时恢复主相机）。</summary>
     public void ReleaseLocalCamera(bool isCurrentOwner)
     {
         if (!_ownsLocalView) return;
         _ownsLocalView = false;
+        _overlayCamera.Detach(isCurrentOwner);
         if (!isCurrentOwner) return;
         if (_viewCamera != null)
         {
@@ -174,9 +170,10 @@ public sealed class PvpFirstPersonCameraRig
             _viewCamera.transform.SetPositionAndRotation(_originalCamPos, _originalCamRot);
         }
         if (_cameraBrain != null) _cameraBrain.enabled = _originalBrainEnabled;
-        if (_crosshair != null) _crosshair.SetActive(_originalCrosshairActive);
-        if (_crosshairPoint != null) _crosshairPoint.SetActive(_originalCrosshairPointActive);
     }
+
+    /// <summary>切换本地第一人称 URP Overlay 叠层相机的启用状态，由宿主在死亡第三人称与复活第一人称切换时调用。</summary>
+    public void SetFirstPersonOverlayActive(bool isActive) => _overlayCamera.SetActive(isActive);
 
     /// <summary>视角重置时清空全部后坐力、震屏与 FOV 速度，由宿主 ResetView 调用。</summary>
     public void ResetState() { _recoil.Reset(); _fovVelocity = 0f; }
@@ -189,19 +186,8 @@ public sealed class PvpFirstPersonCameraRig
         _recoil.ClearHitFlinch();
     }
 
-    /// <summary>死亡期间推进第三人称镜头过渡计时并隐藏准心，由宿主 Update 调用。</summary>
-    public void TickDeadFrame(float deltaTime)
-    {
-        _deathElapsed += deltaTime;
-        SetCrosshairVisible(false);
-    }
-
-    /// <summary>按瞄准进度或死亡态刷新场景准心显隐，由宿主 Update 调用。</summary>
-    public void SetCrosshairVisible(bool allowHipCrosshair)
-    {
-        if (_crosshair != null) _crosshair.SetActive(allowHipCrosshair && _originalCrosshairActive);
-        if (_crosshairPoint != null) _crosshairPoint.SetActive(allowHipCrosshair && _originalCrosshairPointActive);
-    }
+    /// <summary>死亡期间推进第三人称镜头过渡计时。</summary>
+    public void TickDeadFrame(float deltaTime) => _deathElapsed += deltaTime;
 
     /// <summary>固定物理帧衰减着地相机下沉，由宿主 FixedUpdate 调用。</summary>
     public void TickFixed(float fixedDeltaTime) => _recoil.TickFixed(fixedDeltaTime);
@@ -231,6 +217,7 @@ public sealed class PvpFirstPersonCameraRig
         PvpSightDefinition sight = rig.ActiveDefinition != null ? rig.ActiveDefinition.GetSight(rig.ActiveSightId) : null;
         float targetFov = Mathf.Lerp(baseFov, sight != null ? sight.fieldOfView : 55f, ads);
         _viewCamera.fieldOfView = Mathf.SmoothDamp(_viewCamera.fieldOfView, targetFov, ref _fovVelocity, 0.12f);
+        _overlayCamera.SyncFieldOfView(_viewCamera.fieldOfView);
     }
 
     /// <summary>LateUpdate 驱动死亡第三人称防穿墙拉远视角，由宿主在死亡态 LateUpdate 调用。</summary>
@@ -263,29 +250,5 @@ public sealed class PvpFirstPersonCameraRig
             if (hitBuffer[i].distance < safeDist) safeDist = Mathf.Max(0.45f, hitBuffer[i].distance - 0.1f);
         }
         return safeDist;
-    }
-
-    private static GameObject FindInScene(Scene scene, string targetName)
-    {
-        if (!scene.IsValid() || !scene.isLoaded) return null;
-        SceneRootBuffer.Clear();
-        scene.GetRootGameObjects(SceneRootBuffer);
-        for (int i = 0; i < SceneRootBuffer.Count; i++)
-        {
-            Transform found = FindChildRecursive(SceneRootBuffer[i].transform, targetName);
-            if (found != null) return found.gameObject;
-        }
-        return null;
-    }
-
-    private static Transform FindChildRecursive(Transform current, string targetName)
-    {
-        if (current.name == targetName) return current;
-        for (int i = 0; i < current.childCount; i++)
-        {
-            Transform match = FindChildRecursive(current.GetChild(i), targetName);
-            if (match != null) return match;
-        }
-        return null;
     }
 }

@@ -1,204 +1,209 @@
 using System;
-using System.Collections.Generic;
-using System.Text;
+using UnityEngine.Serialization;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
+using UnityEngine.UI;
+using static FPS.UI.RoomPanelStyle;
+using Symbol = FPS.UI.UnifiedLobbyIcon.Symbol;
 
 namespace FPS.UI
 {
-    [Serializable]
-    public sealed class CustomTeamSlot
-    {
-        public UnityEngine.UI.Button button;
-        public UnityEngine.UI.Image background;
-        public UnityEngine.UI.Text label;
-        public LobbyTeam team;
-    }
-
-    internal sealed class CustomRoomRowSlot
-    {
-        public readonly GameObject Root;
-        public readonly TMP_Text TmpLabel;
-        public readonly UnityEngine.UI.Text LegacyLabel;
-        public readonly UnityEngine.UI.Button SelectButton;
-        public readonly UnityEngine.UI.Button JoinButton;
-        public readonly UnityAction SelectListener;
-        public readonly UnityAction JoinListener;
-        public LanDiscovery.RoomEntry BoundRoom;
-        private bool _registered;
-
-        public CustomRoomRowSlot(GameObject root, Action<LanDiscovery.RoomEntry> onSelect, Action<LanDiscovery.RoomEntry> onJoin)
-        {
-            Root = root;
-            TmpLabel = root.GetComponentInChildren<TMP_Text>(true);
-            LegacyLabel = TmpLabel == null ? root.GetComponentInChildren<UnityEngine.UI.Text>(true) : null;
-            root.TryGetComponent(out SelectButton);
-            if (root.TryGetComponent(out RoomEntryUI card)) JoinButton = card.joinButton;
-            SelectListener = () => { if (BoundRoom != null) onSelect?.Invoke(BoundRoom); };
-            JoinListener = () => { if (BoundRoom != null) onJoin?.Invoke(BoundRoom); };
-        }
-
-        public void SetListenersRegistered(bool register)
-        {
-            if (_registered == register) return;
-            _registered = register;
-            if (register)
-            {
-                if (SelectButton != null) SelectButton.onClick.AddListener(SelectListener);
-                if (JoinButton != null) JoinButton.onClick.AddListener(JoinListener);
-                return;
-            }
-            if (SelectButton != null) SelectButton.onClick.RemoveListener(SelectListener);
-            if (JoinButton != null) JoinButton.onClick.RemoveListener(JoinListener);
-        }
-    }
-
-    /// <summary>自定义专用服 PVP 房间浏览与红蓝十人选队面板视图。</summary>
     public sealed class CustomRoomView : LobbyPageView
     {
-        public GameObject browsePanel, roomPanel, teamPanel;
-        public TMP_InputField roomName, localName;
-        public Transform content;
-        public GameObject rowPrefab;
-        public UnityEngine.UI.Button joinButton, createButton, startButton;
-        public UnityEngine.UI.Text empty, roomTitle, memberList, roomStatus, redHeader, blueHeader, hint;
-        public TMP_Text browseTitle;
-        public CustomTeamSlot[] teamSlots = new CustomTeamSlot[0];
+        [SerializeField] private RoomPanelBindings _panels;
+        [SerializeField] private Image[] _teamImages;
+        [SerializeField] private Image _startImage;
+        [SerializeField] private UnifiedLobbyIcon[] _teamIcons;
+        private readonly System.Text.StringBuilder _text = new System.Text.StringBuilder(64);
+        internal RoomPanelBindings Panels => _panels;
+        internal event Action<RoomTool> ToolSelected;
+        internal event Action<ulong> SeatSelected;
+        internal TMP_InputField Filter => _filter;
 
-        private readonly List<CustomRoomRowSlot> _rowPool = new List<CustomRoomRowSlot>(12);
-        private readonly StringBuilder _builder = new StringBuilder(64);
-        private bool _isEnabled;
-
-        public event Action<LanDiscovery.RoomEntry> RoomSelected;
-        public event Action<LanDiscovery.RoomEntry> JoinRequested;
+        /// <summary>大厅校验和预览工具读取预制体的席位数量，不修改界面。</summary>
+        public int SeatCount => _teamSlots.Length;
+        /// <summary>预览工具读取开赛按钮是否可用。</summary>
+        public bool CanStart => _startButton.interactable;
+        /// <summary>大厅控制器和编辑器校验用此属性判断是否有打开的弹窗。</summary>
+        public bool HasPopup => _panels.Active != null;
+        [SerializeField, FormerlySerializedAs("browsePanel")] private GameObject _browsePanel;
+        [SerializeField, FormerlySerializedAs("roomPanel")] private GameObject _roomPanel;
+        [SerializeField, FormerlySerializedAs("title")] private TMP_Text _title;
+        [SerializeField, FormerlySerializedAs("code")] private TMP_Text _code;
+        [SerializeField, FormerlySerializedAs("info")] private TMP_Text _info;
+        [SerializeField, FormerlySerializedAs("notice")] private TMP_Text _notice;
+        [SerializeField, FormerlySerializedAs("hint")] private TMP_Text _hint;
+        [SerializeField, FormerlySerializedAs("waiting")] private TMP_Text _waiting;
+        [SerializeField, FormerlySerializedAs("browseStatus")] private TMP_Text _browseStatus;
+        [SerializeField, FormerlySerializedAs("teamCounts")] private TMP_Text[] _teamCounts;
+        [SerializeField, FormerlySerializedAs("joinLabels")] private TMP_Text[] _joinLabels;
+        [SerializeField, FormerlySerializedAs("invite")] private Button _invite;
+        [SerializeField, FormerlySerializedAs("settings")] private Button _settings;
+        [SerializeField, FormerlySerializedAs("leave")] private Button _leave;
+        [SerializeField, FormerlySerializedAs("copy")] private Button _copy;
+        [SerializeField, FormerlySerializedAs("shuffle")] private Button _shuffle;
+        [SerializeField, FormerlySerializedAs("startButton")] private Button _startButton;
+        [SerializeField, FormerlySerializedAs("unassigned")] private Button _unassigned;
+        [SerializeField, FormerlySerializedAs("chat")] private Button _chat;
+        [SerializeField, FormerlySerializedAs("search")] private Button _search;
+        [SerializeField, FormerlySerializedAs("joinButtons")] private Button[] _joinButtons;
+        [SerializeField, FormerlySerializedAs("startLabel")] private TMP_Text _startLabel;
+        [SerializeField, FormerlySerializedAs("startSub")] private TMP_Text _startSub;
+        [SerializeField, FormerlySerializedAs("startIcon")] private UnifiedLobbyIcon _startIcon;
+        [SerializeField, FormerlySerializedAs("hintIcon")] private UnifiedLobbyIcon _hintIcon;
+        [SerializeField, FormerlySerializedAs("filter")] private TMP_InputField _filter;
+        [SerializeField, FormerlySerializedAs("teamSlots")] private CustomTeamSlot[] _teamSlots;
+        protected override void Awake()
+        {
+            base.Awake();
+            _panels.CheckReferences(name);
+            if (!_startImage || !_startIcon) Debug.LogError($"{name} 缺少 StartImage 或 StartIcon", this);
+            for (int i = 0; i < _joinButtons.Length; i++)
+                if (!_teamImages[i] || !_teamIcons[i]) Debug.LogError($"{name} 缺少 TeamImages 或 TeamIcons [{i}]", this);
+        }
 
         private void OnEnable()
         {
-            _isEnabled = true;
-            for (int i = 0; i < _rowPool.Count; i++)
-                _rowPool[i].SetListenersRegistered(_rowPool[i].Root.activeSelf);
+            _search.onClick.AddListener(RequestSearch);
+            _filter.onValueChanged.AddListener(HandleFilter);
+            _copy.onClick.AddListener(RequestCopy);
+            _invite.onClick.AddListener(RequestInvite);
+            _shuffle.onClick.AddListener(RequestShuffle);
+            _settings.onClick.AddListener(RequestSettings);
+            _unassigned.onClick.AddListener(RequestWaiting);
+            _chat.onClick.AddListener(_panels.ShowChat);
+            foreach (var slot in _teamSlots) slot.Bind(SelectSeat);
         }
 
         private void OnDisable()
         {
-            _isEnabled = false;
-            for (int i = 0; i < _rowPool.Count; i++)
-            {
-                _rowPool[i].SetListenersRegistered(false);
-                _rowPool[i].BoundRoom = null;
-            }
+            _search.onClick.RemoveListener(RequestSearch);
+            _filter.onValueChanged.RemoveListener(HandleFilter);
+            _copy.onClick.RemoveListener(RequestCopy);
+            _invite.onClick.RemoveListener(RequestInvite);
+            _shuffle.onClick.RemoveListener(RequestShuffle);
+            _settings.onClick.RemoveListener(RequestSettings);
+            _unassigned.onClick.RemoveListener(RequestWaiting);
+            _chat.onClick.RemoveListener(_panels.ShowChat);
+            foreach (var slot in _teamSlots) slot.Unbind();
+            var active = _panels.Active;
+            if (active != null) active.gameObject.SetActive(false);
         }
 
-        private void NotifyRoomSelected(LanDiscovery.RoomEntry room) => RoomSelected?.Invoke(room);
-        private void NotifyJoinRequested(LanDiscovery.RoomEntry room) => JoinRequested?.Invoke(room);
-
-        /// <summary>渲染已发现的专用服自定义房间列表并复用行节点，由自定义房间控制器调用。</summary>
-        public void RenderRooms(IReadOnlyList<LanDiscovery.RoomEntry> rooms, LanDiscovery.RoomEntry selected, bool busy)
+        private void HandleFilter(string value) => RequestSearch();
+        private void RequestSearch() => ToolSelected?.Invoke(RoomTool.Search);
+        private void RequestCopy() => ToolSelected?.Invoke(RoomTool.Copy);
+        private void RequestInvite() => ToolSelected?.Invoke(RoomTool.Invite);
+        private void RequestShuffle() => ToolSelected?.Invoke(RoomTool.Shuffle);
+        private void RequestSettings() => ToolSelected?.Invoke(RoomTool.Settings);
+        private void RequestWaiting() => ToolSelected?.Invoke(RoomTool.Waiting);
+        private void SelectSeat(ulong? id)
         {
-            int activeCount = 0;
-            if (rooms != null)
-            {
-                for (int i = 0; i < rooms.Count; i++)
-                {
-                    LanDiscovery.RoomEntry room = rooms[i];
-                    if (room.gameMode != LobbyGameMode.PVP || !room.isDedicatedPvp || !room.hasRoom) continue;
-                    CustomRoomRowSlot slot = AcquireRowSlot(activeCount++);
-                    BindRowSlot(slot, room, selected, busy);
-                }
-            }
-            for (int i = activeCount; i < _rowPool.Count; i++)
-            {
-                _rowPool[i].SetListenersRegistered(false);
-                _rowPool[i].BoundRoom = null;
-                if (_rowPool[i].Root.activeSelf) _rowPool[i].Root.SetActive(false);
-            }
-            if (empty != null) { empty.gameObject.SetActive(activeCount == 0); empty.text = "（暂无已创建的房间）"; }
-            if (joinButton != null)
-                joinButton.interactable = !busy && selected != null && !selected.isStarted && selected.currentPlayers < selected.maxPlayers;
+            if (id.HasValue) SeatSelected?.Invoke(id.Value);
+            else RequestInvite();
         }
 
-        private CustomRoomRowSlot AcquireRowSlot(int index)
+        internal void ShowBrowser(string message)
         {
-            while (_rowPool.Count <= index)
-            {
-                GameObject created = Instantiate(rowPrefab, content);
-                _rowPool.Add(new CustomRoomRowSlot(created, NotifyRoomSelected, NotifyJoinRequested));
-            }
-            CustomRoomRowSlot slot = _rowPool[index];
-            if (!slot.Root.activeSelf) slot.Root.SetActive(true);
-            slot.SetListenersRegistered(_isEnabled);
-            return slot;
+            _roomPanel.SetActive(false);
+            _browsePanel.SetActive(true);
+            _title.text = ClientContentEvents.GetRules()?.RoomHeading() ?? ROOM_TITLE;
+            _browseStatus.text = message;
         }
 
-        private void BindRowSlot(CustomRoomRowSlot slot, LanDiscovery.RoomEntry room, LanDiscovery.RoomEntry selected, bool busy)
+        /// <summary>大厅收到房间状态或编辑器刷新预览时更新阵营、玩家和开赛提示。</summary>
+        public void RenderRoom(RoomDisplay room)
         {
-            slot.BoundRoom = room;
-            _builder.Clear().Append(room.roomName).Append("  [");
-            if (room.isStarted) _builder.Append("对局中]");
-            else _builder.Append(room.currentPlayers).Append('/').Append(room.maxPlayers).Append("人]");
-            string labelText = _builder.ToString();
-
-            if (slot.TmpLabel != null)
-            {
-                slot.TmpLabel.text = labelText;
-                slot.TmpLabel.color = SameRoom(room, selected) ? Color.green : Color.white;
-            }
-            else if (slot.LegacyLabel != null)
-            {
-                slot.LegacyLabel.text = labelText;
-            }
-
-            if (slot.SelectButton != null) slot.SelectButton.interactable = !busy;
-            if (slot.JoinButton != null)
-                slot.JoinButton.interactable = !busy && !room.isStarted && room.currentPlayers < room.maxPlayers;
+            _browsePanel.SetActive(false);
+            _roomPanel.SetActive(true);
+            _title.text = room.Title;
+            _code.SetText(CODE_FORMAT, room.Code);
+            _info.SetText(_text.Clear().Append(room.Rules.MapName).Append(SEPARATOR).Append(room.Rules.minutes)
+                .Append(DURATION).Append(room.Rules.target).Append(GOAL));
+            _invite.gameObject.SetActive(true);
+            _settings.gameObject.SetActive(room.IsOwner);
+            _leave.gameObject.SetActive(!room.IsOwner);
+            _shuffle.gameObject.SetActive(room.IsOwner);
+            _shuffle.interactable = !room.IsLocked && room.Players.Count >= 2;
+            _invite.interactable = room.CanInvite;
+            _settings.interactable = !room.IsLocked;
+            _notice.text = room.Message;
+            _notice.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(room.Message));
+            ShowTeams(room);
         }
 
-        /// <summary>切换浏览/房间内视图并渲染红蓝两队十个席位状态，由自定义房间控制器调用。</summary>
-        public void RenderRoom(bool inRoom, string title, string message, IList<LobbyPlayerData> red, IList<LobbyPlayerData> blue,
-            ulong localId, ulong ownerId, bool canStart, bool locked)
+        private void ShowTeams(RoomDisplay room)
         {
-            browsePanel.SetActive(!inRoom); roomPanel.SetActive(inRoom); teamPanel.SetActive(inRoom);
-            if (memberList != null) { memberList.gameObject.SetActive(false); memberList.text = string.Empty; }
-            if (roomTitle != null) roomTitle.text = title;
-            if (roomStatus != null) roomStatus.text = message;
-            if (hint != null) hint.text = message;
-            if (startButton != null) startButton.interactable = canStart;
-            if (redHeader != null) redHeader.text = _builder.Clear().Append("红队 ").Append(red != null ? red.Count : 0).Append("/5").ToString();
-            if (blueHeader != null) blueHeader.text = _builder.Clear().Append("蓝队 ").Append(blue != null ? blue.Count : 0).Append("/5").ToString();
-            RenderTeamSlots(inRoom, red, blue, localId, ownerId, locked);
-        }
-
-        private void RenderTeamSlots(bool inRoom, IList<LobbyPlayerData> red, IList<LobbyPlayerData> blue, ulong localId, ulong ownerId, bool locked)
-        {
-            int redIndex = 0, blueIndex = 0;
-            for (int i = 0; i < teamSlots.Length; i++)
+            int red = 0, blue = 0;
+            LobbyTeam current = LobbyTeam.None;
+            foreach (var slot in _teamSlots) slot.Clear();
+            foreach (var player in room.Players)
             {
-                CustomTeamSlot slot = teamSlots[i];
-                IList<LobbyPlayerData> players = slot.team == LobbyTeam.Red ? red : blue;
-                int index = slot.team == LobbyTeam.Red ? redIndex++ : blueIndex++;
-                bool occupied = players != null && index < players.Count;
-                slot.label.text = FormatSlotLabel(index, occupied, occupied ? players[index] : default, localId, ownerId);
-                slot.button.interactable = !locked && !occupied && inRoom;
-                float alpha = occupied ? 0.82f : 0.58f;
-                slot.background.color = slot.team == LobbyTeam.Red
-                    ? new Color(0.55f, 0.12f, 0.12f, alpha)
-                    : new Color(0.10f, 0.25f, 0.58f, alpha);
+                if (player.Team == LobbyTeam.None) continue;
+                if (player.ClientId == room.Local) current = player.Team;
+                int index = player.Team == LobbyTeam.Red ? red++ : LobbyState.PvpTeamCapacity + blue++;
+                _teamSlots[index].Show(player, room);
             }
+            foreach (var slot in _teamSlots) slot.Refresh(room, _invite.interactable);
+            int pending = room.Players.Count - red - blue;
+            if (pending > 0) _waiting.SetText(PENDING_COUNT, pending);
+            _unassigned.gameObject.SetActive(pending > 0);
+            _unassigned.interactable = !room.IsLocked;
+            ShowTeamButton(0, red, current, room.IsLocked);
+            ShowTeamButton(1, blue, current, room.IsLocked);
+            ShowStart(room, current, red, blue);
         }
 
-        private string FormatSlotLabel(int index, bool occupied, LobbyPlayerData player, ulong localId, ulong ownerId)
+        private void ShowTeamButton(int i, int count, LobbyTeam current, bool isLocked)
         {
-            _builder.Clear().Append(index + 1).Append(". ");
-            if (!occupied) return _builder.Append("空位（点击加入）").ToString();
-            _builder.Append(player.PlayerName);
-            if (player.ClientId == localId) _builder.Append("（我）");
-            if (player.ClientId == ownerId) _builder.Append("（房主）");
-            return _builder.ToString();
+            bool isMine = current == (i == 0 ? LobbyTeam.Red : LobbyTeam.Blue);
+            Color accent = i == 0 ? Red : Blue;
+            bool isFull = count == LobbyState.PvpTeamCapacity;
+            _teamCounts[i].SetText(TEAM_COUNT, count);
+            var button = _joinButtons[i];
+            button.interactable = !isLocked && !isMine && !isFull;
+            button.targetGraphic.color = isMine ? Color.Lerp(accent, Color.white, ACTIVE_TINT) : isFull ? Pale : accent;
+            _joinLabels[i].text = ClientContentEvents.GetRules()?.TeamAction(isMine, isFull, current == LobbyTeam.None, i == 0)
+                ?? (isMine ? isFull ? MY_TEAM_FULL : MY_TEAM :
+                isFull ? FULL : current == LobbyTeam.None ? (i == 0 ? JOIN_RED : JOIN_BLUE) : (i == 0 ? SWITCH_RED : SWITCH_BLUE));
+            float left = Mathf.Max(MIN_MARGIN, (JOIN_WIDTH - _joinLabels[i].preferredWidth - ICON_GAP) * .5f);
+            _joinLabels[i].rectTransform.anchoredPosition = new Vector2(left + ICON_GAP, 0);
+            _joinLabels[i].rectTransform.sizeDelta = new Vector2(JOIN_WIDTH - left - ICON_GAP - JOIN_MARGIN, JOIN_HEIGHT);
+            _joinLabels[i].color = isMine ? accent : isFull ? Muted : Color.white;
+            var icon = _teamIcons[i];
+            var image = _teamImages[i];
+            image.rectTransform.anchoredPosition = new Vector2(left, JOIN_ICON_Y);
+            image.enabled = !isFull && current == LobbyTeam.None;
+            icon.enabled = !image.enabled;
+            icon.symbol = isMine ? Symbol.Check : isFull ? Symbol.Lock : Symbol.Swap;
+            icon.color = _joinLabels[i].color;
+            icon.SetVerticesDirty();
         }
 
-        /// <summary>按服务器地址端点与游戏端口判断两条房间记录是否指向同一房间，供选中态维持调用。</summary>
-        public static bool SameRoom(LanDiscovery.RoomEntry left, LanDiscovery.RoomEntry right) =>
-            left != null && right != null && Equals(left.hostEndPoint, right.hostEndPoint) && left.gamePort == right.gamePort;
+        private void ShowStart(RoomDisplay room, LobbyTeam current, int red, int blue)
+        {
+            bool isHost = room.IsOwner;
+            int pending = room.Players.Count - red - blue;
+            bool canStart = red > 0 && blue > 0 && pending == 0 && !room.IsLocked;
+            _startButton.interactable = isHost && canStart;
+            _startButton.targetGraphic.color = isHost ? canStart ? Gold : Disabled : Paper;
+            _startLabel.text = isHost ? room.HasResult ? REMATCH : START : current == LobbyTeam.None ? PICK_TEAM : WAIT_HOST;
+            _startLabel.color = isHost && !canStart ? Muted : Ink;
+            _startLabel.rectTransform.anchoredPosition = new Vector2(START_X, isHost ? HOST_Y : GUEST_Y);
+            _startLabel.fontSize = isHost ? HOST_TEXT : GUEST_TEXT;
+            _startSub.text = isHost ? "" : FREE_SWITCH;
+            _startImage.enabled = isHost && canStart;
+            _startIcon.enabled = !_startImage.enabled;
+            _startIcon.symbol = isHost ? Symbol.Lock : Symbol.Wings;
+            _startIcon.color = _startLabel.color;
+            _startIcon.SetVerticesDirty();
+            if (!room.IsLocked && red > 0 && blue > 0 && pending > 0) _hint.SetText(PENDING_HINT, pending);
+            else _hint.text = room.IsLocked ? SYNCING : red == 0 ? MISSING_RED : blue == 0 ? MISSING_BLUE : READY;
+            _hint.transform.parent.gameObject.SetActive(isHost);
+            _hintIcon.symbol = canStart ? Symbol.Check : Symbol.Warning;
+            _hintIcon.color = canStart ? Green : Warning;
+            _hintIcon.SetVerticesDirty();
+        }
+
     }
 }

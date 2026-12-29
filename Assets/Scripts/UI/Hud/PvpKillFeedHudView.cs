@@ -122,7 +122,7 @@ public sealed class PvpKillFeedHudView : MonoBehaviour
         if (row.WeaponTagText != null)
         {
             _tagBuilder.Clear().Append(WeaponLoadoutRules.WeaponName(evt.WeaponId));
-            if (evt.IsHeadshot) _tagBuilder.Append(" · 爆头");
+            if (evt.IsHeadshot) _tagBuilder.Append(ClientContentEvents.Labels.HeadshotTag);
             row.WeaponTagText.text = _tagBuilder.ToString();
             row.WeaponTagText.color = evt.IsHeadshot ? PvpDarkGlassTheme.AccentGold : PvpDarkGlassTheme.TextPrimary;
         }

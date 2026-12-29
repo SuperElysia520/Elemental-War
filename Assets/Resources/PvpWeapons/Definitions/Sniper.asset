@@ -214,7 +214,7 @@ MonoBehaviour:
   cameraShakeAmount: 1.5
   cameraShakeRoughness: 0.72
   cameraShakeDuration: 0.3
-  fireClip: {fileID: 8300000, guid: c5d5a6ea1c8c89343a5a43945f7bf1bf, type: 3}
+  fireClip: {fileID: 0}
   reloadClip: {fileID: 0}
   emptyReloadClip: {fileID: 0}
   equipClip: {fileID: 0}
@@ -225,19 +225,19 @@ MonoBehaviour:
   audioMaxDistance: 300
   fireCues:
   - time: 0.1
-    clip: {fileID: 8300000, guid: 4802bedd34f55e7408bc933e82e2c297, type: 3}
+    clip: {fileID: 0}
   - time: 0.5
-    clip: {fileID: 8300000, guid: f4005663007abb44da78ddbee13666b5, type: 3}
+    clip: {fileID: 0}
   reloadCues:
   - time: 0.1
-    clip: {fileID: 8300000, guid: b0d8c8961182aa34abc6f4221b489a65, type: 3}
+    clip: {fileID: 0}
   - time: 1.1
-    clip: {fileID: 8300000, guid: d88085430c41eed4c8cb50f6acc95547, type: 3}
+    clip: {fileID: 0}
   emptyReloadCues:
   - time: 0.1
-    clip: {fileID: 8300000, guid: b0d8c8961182aa34abc6f4221b489a65, type: 3}
+    clip: {fileID: 0}
   - time: 1.1
-    clip: {fileID: 8300000, guid: d88085430c41eed4c8cb50f6acc95547, type: 3}
+    clip: {fileID: 0}
   equipCues:
   - time: 0.018652853
-    clip: {fileID: 8300000, guid: d643ae83db2aef746b8f8c0eff133b6b, type: 3}
+    clip: {fileID: 0}

@@ -68,7 +68,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: e2b0c1474cdbd6a42b8545515589abcd, type: 3}
+  m_Sprite: {fileID: 0}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -213,7 +213,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 70e46055e0e13c94799935ce5940fdc7, type: 3}
+  m_Sprite: {fileID: 0}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -414,7 +414,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: a8a941083bfc6bd439ebbbe58569c416, type: 3}
+  m_Sprite: {fileID: 0}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -490,7 +490,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 1832faac047d3484c8be7ac317b5f75c, type: 3}
+  m_Sprite: {fileID: 0}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -750,6 +750,7 @@ GameObject:
   - component: {fileID: 3096773691573986830}
   - component: {fileID: 5757054038222339425}
   - component: {fileID: 4460994040256954470}
+  - component: {fileID: 8317014412050014080}
   m_Layer: 9
   m_Name: InitialNamePanel
   m_TagString: Untagged
@@ -841,3 +842,24 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   nameInput: {fileID: 4854161610276828438}
   confirmButton: {fileID: 6574084321821208072}
+--- !u!114 &8317014412050014080
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5930544156877389623}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 43a7d2f131e34466a57050f6d080db62, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _bindings:
+  - target: {fileID: 8942874217196857354}
+    path: Assets/Resource/UI/InitialName/InputBc.png
+  - target: {fileID: 2182072156094213624}
+    path: Assets/Resource/UI/InitialName/ButtonBc.png
+  - target: {fileID: 6918263656106220418}
+    path: Assets/Resource/UI/InitialName/NameBc.png
+  - target: {fileID: 6777406607769924163}
+    path: Assets/Resource/UI/Login/bc.png

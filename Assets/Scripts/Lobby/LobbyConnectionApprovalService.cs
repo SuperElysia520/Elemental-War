@@ -84,7 +84,7 @@ internal sealed class LobbyConnectionApprovalService
         else if (!string.IsNullOrEmpty(reservation) || (state.CurrentLobby != null && state.CurrentLobby.IsMatchmaking))
             LobbyProtocolHelper.RejectConnection(response, "此服务器已分配给匹配对局，请选择其他空闲房间。");
         else
-            LobbyConnectionApprovalRules.ApprovePublicDedicatedRequest(owner, state, refreshServerStatus, clientId, payload, response);
+            LobbyConnectionApprovalRules.ApprovePublicDedicatedRequest(owner, state, refreshServerStatus, clientId, payload, response, profile.roomAccess);
 
         if (response.Approved)
         {
@@ -102,9 +102,15 @@ internal sealed class LobbyConnectionApprovalService
 /// <summary>服务端公开房、组队匹配名单与本地房主连接准入校验规则集。</summary>
 internal static class LobbyConnectionApprovalRules
 {
+    private const string ROOM_CHANGED = "房间已变更，请刷新列表。";
+    private const string INVITER_LEFT = "邀请人已离开房间，邀请已失效。";
+    private const string INVITE_REQUIRED = "该房间仅限受邀好友加入。";
+    private const string WRONG_PASSWORD = "房间密码错误。";
+
+    /// <summary>专用服在账号验票后审批自定义房间请求，成功时预留席位，失败时写入拒绝原因。</summary>
     public static void ApprovePublicDedicatedRequest(
         LobbyManager owner, LobbySessionStateStore state, Action refreshServerStatus,
-        ulong clientId, LobbyConnectionPayload payload, NetworkManager.ConnectionApprovalResponse response)
+        ulong clientId, LobbyConnectionPayload payload, NetworkManager.ConnectionApprovalResponse response, RoomAccessData access)
     {
         if (state.IsDedicatedRoomResetting || SceneManager.GetActiveScene().name != GameFlowScenes.MultiplayerLobby)
         { LobbyProtocolHelper.RejectConnection(response, "服务器正在切换场景，请稍后重试"); return; }
@@ -116,12 +122,42 @@ internal static class LobbyConnectionApprovalRules
         }
         if ((LobbyGameMode)payload.gameMode != LobbyGameMode.PVP)
         { LobbyProtocolHelper.RejectConnection(response, "该服务器仅提供 PVP 房间"); return; }
+        if (access == null)
+        { LobbyProtocolHelper.RejectConnection(response, "缺少自定义房间凭证，请重新加入。"); return; }
+        if ((LobbyConnectionOperation)payload.operation == LobbyConnectionOperation.CreateDedicatedPvp)
+        {
+            if (!payload.rules.Valid || (payload.rules.privacy == RoomPrivacy.Password && string.IsNullOrEmpty(access.passwordKey)))
+            { LobbyProtocolHelper.RejectConnection(response, "请检查房间设置和密码。"); return; }
+        }
+        else if (state.CurrentLobby != null && !CanEnterRoom(state, access, out string reason))
+        { LobbyProtocolHelper.RejectConnection(response, reason); return; }
         if (!ValidateDedicatedOperation(owner, state, refreshServerStatus, clientId, (LobbyConnectionOperation)payload.operation, response))
             return;
 
         response.Approved = true;
         response.CreatePlayerObject = false;
         state.PendingConnections[clientId] = payload;
+    }
+
+    private static bool CanEnterRoom(LobbySessionStateStore state, RoomAccessData access, out string reason)
+    {
+        var room = state.CurrentLobby;
+        reason = null;
+        if (access.code != room.RoomCode.Value)
+            reason = ROOM_CHANGED;
+        else if (!string.IsNullOrEmpty(access.inviter))
+        {
+            // 账号服已验证接受记录，专用服只认可此刻仍在本房间名单内的邀请人（含待选阵营）。
+            foreach (var player in room.PvpPlayers)
+                if (state.ClientProfiles.TryGetValue(player.ClientId, out var profile) && profile.accountId == access.inviter)
+                    return true;
+            reason = INVITER_LEFT;
+        }
+        else if (room.Rules.Value.privacy == RoomPrivacy.InviteOnly)
+            reason = INVITE_REQUIRED;
+        else if (room.Rules.Value.privacy == RoomPrivacy.Password && access.passwordKey != room.PasswordKey)
+            reason = WRONG_PASSWORD;
+        return reason == null;
     }
 
     public static void ApproveMatchedRequest(

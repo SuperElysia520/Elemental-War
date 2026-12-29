@@ -60,12 +60,15 @@ public sealed class PvpDarkMainHudView : MonoBehaviour
     public PvpKillFeedHudView KillFeedView => _killFeedView;
     public PvpRespawnAndSettlementView RespawnAndSettlementView => _respawnAndSettlementView;
 
+    private FPS.Contracts.DisplayLabels _labels;
+
     private void Awake()
     {
+        _labels = ClientContentEvents.Labels;
         if (_blueKillsText == null || _redKillsText == null || _matchTimerText == null || _selfHealthValueText == null)
             Debug.LogError("[PvpHud] PvpDarkMainHudView 缺少核心文本或进度条序列化字段: " + name, this);
         if (_killTargetText != null)
-            _killTargetText.text = _builder.Clear().Append("目标 ").Append(LobbyState.PvpKillTarget).Append(" 杀").ToString();
+            _killTargetText.text = _builder.Clear().Append(_labels.Target).Append(LobbyState.PvpKillTarget).Append(_labels.Kills).ToString();
     }
 
     /// <summary>传递对局玩家注册表给局内聊天子视图，由 PvpGameHudUI 组合根调用。</summary>
@@ -93,10 +96,16 @@ public sealed class PvpDarkMainHudView : MonoBehaviour
             _respawnAndSettlementView.Refresh(localPlayer, lobby);
     }
 
+    private int _shownTarget;
     private void RefreshScoreAndClock(LobbyState lobby)
     {
         bool validPvp = lobby != null && lobby.GameMode == LobbyGameMode.PVP;
-        int target = LobbyState.PvpKillTarget;
+        int target = validPvp ? lobby.Rules.Value.target : LobbyState.PvpKillTarget;
+        if (_shownTarget != target && _killTargetText != null)
+        {
+            _shownTarget = target;
+            _killTargetText.text = _builder.Clear().Append(_labels.Target).Append(target).Append(_labels.Kills).ToString();
+        }
         int blue = validPvp ? Mathf.Clamp(lobby.BlueKills.Value, 0, target) : 0;
         int red = validPvp ? Mathf.Clamp(lobby.RedKills.Value, 0, target) : 0;
 

@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.AI;
 
 /// <summary>全身骨骼 OnAnimatorIK 求解参数包（Data 快照），避免长参数列表。</summary>
 public readonly struct PvpBodyIkContext
@@ -131,8 +130,7 @@ internal sealed class PvpFullBodyRuntimeCoordinator
     internal Vector2 Move, Look;
     internal float Yaw, Pitch, Ads, CrouchMoveBlend, CrouchMoveVel, DefaultStepOffset;
     internal bool ControlsEnabled = true, IsDead, WantsFire, Sprinting, Aiming, LaserOff;
-    internal bool ValidationAiming, ValidationCrouching;
-    internal float ValidationLean;
+    internal bool ValidationAiming;
 
     public void InitializeComponents(GameObject host, float crouchHeightRatio, float crouchSmoothTime)
     {
@@ -145,7 +143,6 @@ internal sealed class PvpFullBodyRuntimeCoordinator
         DefaultStepOffset = Controller.stepOffset;
         Input.InitializeCrouch(Controller, Controller.height * crouchHeightRatio, crouchSmoothTime);
         AnimView.Initialize(Animator);
-        if (host.TryGetComponent(out NavMeshAgent agent)) agent.enabled = false;
         Mount = new GameObject("FullBodyWeaponMount").transform;
         Mount.SetParent(host.transform, false);
     }
@@ -161,11 +158,13 @@ internal sealed class PvpFullBodyRuntimeCoordinator
         owner.TryGetComponent(out PvpCharacterProfile profile);
         Rig.Configure(profile != null ? profile.Loadout.Value : PvpLoadoutData.Default, Mount);
         Rig.SetLocalOwner(localOwner);
+        Rig.SetFirstPersonOverlay(localOwner && !IsDead);
         if (localOwner)
         {
             Input.SetupLocalInput();
             Yaw = owner.transform.eulerAngles.y;
-            CameraRig.AcquireLocalCamera(owner.gameObject.scene, owner.FieldOfView);
+            CameraRig.AcquireLocalCamera(owner.FieldOfView);
+            CameraRig.SetFirstPersonOverlayActive(!IsDead);
             PvpMovementAudioConfig audioCfg = owner.MovementAudioConfig;
             Audio.Setup(owner.gameObject, Controller, in audioCfg);
             Cursor.lockState = CursorLockMode.Locked;
@@ -173,7 +172,7 @@ internal sealed class PvpFullBodyRuntimeCoordinator
         }
         else { Move = netMove; Aiming = owner.IsAiming; Sprinting = owner.IsSprinting; }
         if (profile != null) profile.ApplyAppearance();
-        if (!localOwner) EnsureAppearance(owner)?.SetLocalFirstPerson(false);
+        if (profile == null || !localOwner) EnsureAppearance(owner)?.SetLocalFirstPerson(localOwner && !IsDead);
     }
 
     public void SetControlEnabled(bool isEnabled)
@@ -189,13 +188,21 @@ internal sealed class PvpFullBodyRuntimeCoordinator
     {
         if (dead == IsDead) return;
         IsDead = dead;
-        if (!dead) { AnimView.SetDeadState(false, false); if (localOwner) EnsureAppearance(owner)?.SetLocalFirstPerson(true); return; }
+        if (!dead) { AnimView.SetDeadState(false, false); ApplyLocalFirstPersonPresentation(owner, localOwner, true); return; }
         CameraRig.BeginDeathCamera(owner.EyePosition);
         Locomotion.Reset(Locomotion.IsGrounded, true); RemoteMotion.ClearLean();
         Move = Look = Vector2.zero; Aiming = Sprinting = false; Ads = 0f;
         Input.ResetInputs(false); Audio.Reset(Controller);
-        if (localOwner) EnsureAppearance(owner)?.SetLocalFirstPerson(false);
+        ApplyLocalFirstPersonPresentation(owner, localOwner, false);
         AnimView.SetDeadState(true, fallForward);
+    }
+
+    private void ApplyLocalFirstPersonPresentation(PvpFullBodyController owner, bool isLocalOwner, bool isFirstPerson)
+    {
+        if (!isLocalOwner) return;
+        CameraRig.SetFirstPersonOverlayActive(isFirstPerson);
+        Rig?.SetFirstPersonOverlay(isFirstPerson);
+        EnsureAppearance(owner)?.SetLocalFirstPerson(isFirstPerson);
     }
 
     public void ResetView(Transform root, Quaternion rotation)
@@ -213,7 +220,7 @@ internal sealed class PvpFullBodyRuntimeCoordinator
         bool active = ControlsEnabled && !InMatchOverlayRegistry.IsOverlayOpen &&
                       !InMatchOverlayRegistry.IsChatInputOpen && Cursor.lockState == CursorLockMode.Locked;
         float fovScale = CameraRig.ViewCamera != null ? Mathf.Clamp(CameraRig.ViewCamera.fieldOfView / Mathf.Max(1f, owner.FieldOfView), 0.15f, 1f) : 1f;
-        Input.SampleStanceAndLook(active, Combat.IsReloading || Combat.IsSwitching, sensitivity, fovScale, Ads, deltaTime, ValidationAiming, ValidationCrouching, ValidationLean, ControlsEnabled, ref Yaw, ref Pitch, out Move, out Look, out Aiming, out WantsFire, out Sprinting, out int leanDir);
+        Input.SampleStanceAndLook(active, Combat.IsReloading || Combat.IsSwitching, sensitivity, fovScale, Ads, deltaTime, !ControlsEnabled && ValidationAiming, ref Yaw, ref Pitch, out Move, out Look, out Aiming, out WantsFire, out Sprinting, out int leanDir);
         owner.transform.rotation = Quaternion.Euler(0f, Yaw, 0f);
         StepOwnerKinematics(owner, in cfg, active, leanDir, deltaTime);
 
@@ -252,7 +259,6 @@ internal sealed class PvpFullBodyRuntimeCoordinator
         bool isLaserActive = owner.IsLaserEnabled && !IsDead;
         if (localOwner) Rig.ScheduleLocalLaser(isLaserActive, CameraRig.ViewCamera, owner.transform);
         else Rig.TickLaser(isLaserActive, owner.transform);
-        CameraRig.SetCrosshairVisible(Ads < 0.7f);
     }
 
     private void StepOwnerKinematics(PvpFullBodyController owner, in PvpLocomotionConfig cfg, bool active, int desiredLeanDir, float deltaTime)
@@ -261,8 +267,7 @@ internal sealed class PvpFullBodyRuntimeCoordinator
         Vector3 groundNormal = Vector3.up;
         float slopeAngle = 0f;
         bool hasGround = ctrlGrounded && Probe.ProbeGround(owner.transform, Controller.height, out groundNormal, out slopeAngle);
-        float leanInput = !ControlsEnabled && Mathf.Abs(ValidationLean) > 0.01f ? ValidationLean : desiredLeanDir;
-        float targetLean = Mathf.Abs(leanInput) > 0.01f ? leanInput * Probe.ComputeLeanClearance(owner.transform, owner.BaseEyePosition, owner.LeanPositionOffset, leanInput > 0f ? 1 : -1) : 0f;
+        float targetLean = desiredLeanDir * Probe.ComputeLeanClearance(owner.transform, owner.BaseEyePosition, owner.LeanPositionOffset, desiredLeanDir);
         PvpWeaponDefinition def = Rig.ActiveDefinition;
         PvpLocomotionStepInput stepIn = new PvpLocomotionStepInput(Move, owner.transform.forward, owner.transform.right, groundNormal, slopeAngle, Controller.slopeLimit, targetLean, def != null ? def.aimMovementMultiplier : 1f, def != null ? def.fireMovementMultiplier : 1f, deltaTime, ctrlGrounded, hasGround, Input.IsCrouching, Aiming, WantsFire, Sprinting, active && Controller.enabled && Input.JumpPressedThisFrame);
         Vector3 displacement = Locomotion.StepKinematics(in cfg, in stepIn, out bool onSlope, out bool jumped);

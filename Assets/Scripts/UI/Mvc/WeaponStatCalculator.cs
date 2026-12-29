@@ -83,7 +83,7 @@ namespace FPS.UI
     /// <summary>军械库武器六维评分、配件增益胶囊与弹道文案纯逻辑计算器（Logic 层，零 MonoBehaviour 依赖）。</summary>
     internal static class WeaponStatCalculator
     {
-        public static WeaponPanelStatSnapshot EvaluateWeaponStats(byte weaponId, byte muzzleId, byte underbarrelId)
+        public static WeaponPanelStatSnapshot EvaluateWeaponStats(byte weaponId, byte muzzleId, byte underbarrelId, FPS.Contracts.ILobbyPresentation rules = null)
         {
             PvpWeaponDefinition definition = PvpWeaponCatalog.Get(weaponId);
             float damage = definition != null ? definition.damage : 25f;
@@ -92,17 +92,17 @@ namespace FPS.UI
             float adsSeconds = WeaponLoadoutRules.EffectiveAimDuration(definition, muzzleId);
 
             int controlBonus = (muzzleId == 1 ? 8 : 0) + (underbarrelId == 1 ? 4 : 0);
-            int controlScore = Mathf.Clamp(ResolveBaseControlScore(weaponId) + controlBonus, 10, 99);
+            int controlScore = rules?.DisplayControl(weaponId, muzzleId, underbarrelId) ?? Mathf.Clamp(ResolveBaseControlScore(weaponId) + controlBonus, 10, 99);
             int mobilityPenalty = muzzleId == 1 ? 3 : 0;
-            int mobilityScore = Mathf.Clamp(ResolveBaseMobilityScore(weaponId) - mobilityPenalty, 10, 99);
+            int mobilityScore = rules?.DisplayMobility(weaponId, muzzleId) ?? Mathf.Clamp(ResolveBaseMobilityScore(weaponId) - mobilityPenalty, 10, 99);
             int magazineSize = definition != null ? definition.magazineCapacity : 30;
             float adsNormalized = Mathf.Clamp01(1f - (adsSeconds - 0.14f) / 0.25f);
 
             return new WeaponPanelStatSnapshot(
                 Mathf.RoundToInt(damage).ToString(), damage / 120f,
                 Mathf.RoundToInt(roundsPerMinute).ToString(), roundsPerMinute / 1050f,
-                Mathf.RoundToInt(range) + "m", range / 750f,
-                adsSeconds.ToString("0.00") + "s", adsNormalized,
+                rules?.StatValue(2, Mathf.RoundToInt(range).ToString(), "m") ?? Mathf.RoundToInt(range) + "m", range / 750f,
+                rules?.StatValue(3, adsSeconds.ToString("0.00"), "s") ?? adsSeconds.ToString("0.00") + "s", adsNormalized,
                 controlScore.ToString(), controlScore / 100f,
                 mobilityScore.ToString(), mobilityScore / 100f,
                 ResolveWeaponTabFireMode(weaponId),

@@ -10,34 +10,6 @@ using UnityEngine.SceneManagement;
 /// <summary>Add invisible login components to the open, authored scene; never creates panels or changes their layout.</summary>
 public static class LoginSceneSetup
 {
-    [MenuItem("Tools/FPS/Login/Integrate Profile Loading")]
-    public static void IntegrateProfileLoading()
-    {
-        if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling)
-            throw new InvalidOperationException("Stop Play Mode and wait for compilation before binding Login loading.");
-        Scene original = SceneManager.GetActiveScene();
-        if (SceneManager.sceneCount != 1 || (original.path != "Assets/Scenes/Login.unity" && original.path != "Assets/Scenes/GameLobby.unity"))
-            throw new InvalidOperationException("Open only Login or GameLobby before binding.");
-        string backupDirectory = Path.GetFullPath("tmp/LoginFlow/IntegratedLoading20261110/" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-        Directory.CreateDirectory(backupDirectory);
-        foreach (string path in new[] { "Assets/Scenes/Login.unity", "Assets/Scenes/GameLobby.unity" })
-        {
-            Scene scene = original.path == path ? original : EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
-            try
-            {
-                if (!EditorSceneManager.SaveScene(scene, Path.Combine(backupDirectory, scene.name + ".unity"), true))
-                    throw new IOException("Scene backup failed: " + path);
-                if (scene.name == "Login") BindProfileLoading(scene);
-                else RemoveLobbyLoading(scene);
-                EditorSceneManager.MarkSceneDirty(scene);
-                if (!EditorSceneManager.SaveScene(scene)) throw new IOException("Scene save failed: " + path);
-            }
-            finally { if (scene != original) EditorSceneManager.CloseScene(scene, true); }
-        }
-        SceneManager.SetActiveScene(original);
-        Debug.Log("[LoginSceneSetup] Bound existing Status/progress controls; removed the lobby loading instance. Backups: " + backupDirectory);
-    }
-
     private static void BindProfileLoading(Scene scene)
     {
         var ui = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<LoginUI>(true)).Single();
@@ -63,16 +35,6 @@ public static class LoginSceneSetup
         if (ui.loadingProgressTmpText != null) PrefabUtility.RecordPrefabInstancePropertyModifications(ui.loadingProgressTmpText);
         if (ui.loadingProgressText != null) PrefabUtility.RecordPrefabInstancePropertyModifications(ui.loadingProgressText);
         Undo.FlushUndoRecordObjects();
-    }
-
-    private static void RemoveLobbyLoading(Scene scene)
-    {
-        var overlays = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Transform>(true))
-            .Where(item => PrefabUtility.IsAnyPrefabInstanceRoot(item.gameObject) &&
-                PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(item.gameObject) == "Assets/UI/Prefab/Mvc/LoadingOverlay.prefab")
-            .Select(item => item.gameObject).ToArray();
-        if (overlays.Length > 1) throw new InvalidOperationException("Multiple lobby loading instances found; inspect before removal.");
-        foreach (var overlay in overlays) Undo.DestroyObjectImmediate(overlay);
     }
 
     [MenuItem("Tools/FPS/Login/Bind Loading Progress")]

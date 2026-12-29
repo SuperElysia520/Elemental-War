@@ -114,7 +114,7 @@ public sealed class PvpMigrationSmokeProbe : MonoBehaviour
 
         if (SceneManager.GetActiveScene().name == GameFlowScenes.Login)
         {
-            yield return SceneManager.LoadSceneAsync(GameFlowScenes.MainMenu);
+            yield return SceneManager.LoadSceneAsync(GameFlowScenes.MultiplayerLobby);
             yield return WaitFor(() => LoginSceneBootstrap.FindLoader(SceneManager.GetActiveScene()) != null &&
                 LoginSceneBootstrap.FindLoader(SceneManager.GetActiveScene()).IsReady, 35, "main-menu-profile");
         }

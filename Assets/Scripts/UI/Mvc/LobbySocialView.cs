@@ -9,40 +9,35 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using static FPS.UI.LobbySocialStyle;
+using Contact = FPS.UI.SocialContact;
+using Line = FPS.UI.SocialLine;
+using Player = FPS.UI.SocialPlayer;
 
 namespace FPS.UI
 {
     public sealed class LobbySocialView : MonoBehaviour
     {
         private enum FriendsTab { Friends, Requests, Search, Blocked }
-        private sealed class Player
-        {
-            public string Id, Uid, Name, Signature;
-            public byte Avatar;
-        }
-        private sealed class Contact
-        {
-            public Player Player;
-            public string Relation, Presence, Preview;
-            public int Unread;
-            public long Activity;
-        }
-        private sealed class Invite
-        {
-            public string MapName, State;
-            public int Members;
-        }
-        private sealed class Line
-        {
-            public string Id, Sender, Name, Text;
-            public byte Avatar;
-            public long Time;
-            public Invite Invite;
-        }
+        private const string ROOM_INVITE = "room-invite";
+        private static readonly string _roomInvited = $"房间邀请已发送，{RoomInvitations.VALID_SECONDS} 秒内有效。";
+        private static readonly string _partyInvited = $"组队邀请已发送，{RoomInvitations.VALID_SECONDS} 秒内有效。";
+        private const string UNAVAILABLE = "当前无法邀请该好友。";
+        private const string ACCEPT = "accept-invite", DECLINE = "decline-invite";
+        private const string LEAVE_FIRST = "请先离开当前房间或对局，再在私聊中接受邀请。";
+        private const string JOINED_PARTY = "已加入队伍。";
+        private const float INVITE_SYNC_SECONDS = 2f, CHAT_SYNC_SECONDS = 1f;
+        private const int SOCIAL_SORT_ORDER = 80;
+        internal RoomInvitations RoomInvites { get; set; }
+        internal FriendInviteInbox Inbox { get; set; }
+        private LobbyManager Lobby { get; set; }
+        internal RectTransform Stage => stage;
+        internal event Action<int, string> RoomAccepted;
         private sealed class Snapshot
         {
             public Contact[] Contacts = Array.Empty<Contact>();
             public Line[] Messages = Array.Empty<Line>();
+            public Line[] PendingInvites = Array.Empty<Line>();
+            public long ServerTimeMs;
             public string PartyId;
             public int Requests, Unread, Invites;
         }
@@ -68,23 +63,38 @@ namespace FPS.UI
         private static readonly Color Gray = new Color32(186, 215, 231, 255);
         public bool IsOpen => screen != null && screen.gameObject.activeSelf;
 
-        internal void Initialize(AccountClient accountClient, PartyLobbyClient partyClient, UnifiedLobbyView home,
-            PlayerAvatarCatalog avatars, Font heading)
+        internal void Initialize(AccountClient accountClient, PartyLobbyClient partyClient, LobbySocialStyle socialStyle)
         {
             account = accountClient;
             party = partyClient;
-            style = new LobbySocialStyle(home.playerName.font, heading, avatars);
+            style = socialStyle;
+            BuildScreen();
+        }
+
+        internal void BindLobby(LobbyManager lobby, UnifiedLobbyView home)
+        {
+            Lobby = lobby;
             foreach (var binding in home.buttons)
             {
                 if (binding.action == LobbyAction.Friends) badgeFriends = HomeBadge(binding.button.transform);
                 if (binding.action == LobbyAction.Chat) badgeChat = HomeBadge(binding.button.transform);
             }
-            screen = Rect(transform, "LobbySocial", 0, 0, 0, 0);
+            UpdateBadges();
+            RefreshFriends();
+        }
+
+        internal void UnbindLobby()
+        {
+            Close();
+            badgeFriends = badgeChat = null;
+            Lobby = null;
+            RoomInvites.SetRoom(0, null, false);
+        }
+
+        private void BuildScreen()
+        {
+            screen = CreateCanvas(transform, "LobbySocial", SOCIAL_SORT_ORDER);
             screen.gameObject.SetActive(false);
-            var canvas = screen.gameObject.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 80;
-            screen.gameObject.AddComponent<GraphicRaycaster>();
             var background = Shape(Rect(screen, "Background", 0, 0, 0, 0), Blue, 0);
             Fill(background.rectTransform);
             background.gradient = background.verticalGradient = true;
@@ -93,13 +103,26 @@ namespace FPS.UI
             stage = Rect(screen, "Stage", 0, 0, 1920, 1080);
             stage.anchorMin = stage.anchorMax = stage.pivot = new Vector2(.5f, .5f);
             stage.anchoredPosition = Vector2.zero;
+            screen.gameObject.AddComponent<Responsive.ResponsiveStageFitter>()
+                .BindStage(stage, Responsive.ResponsiveCanvasScaler.DEFAULT_REFERENCE_RESOLUTION, Responsive.ResponsiveStageFitter.StageFitMode.Contain);
+        }
+
+        private void OnEnable()
+        {
             account.ProfileChanged += ProfileChanged;
+            party.Changed += PartyChanged;
             ProfileChanged(account.Profile);
         }
 
-        private void OnDestroy()
+        private void OnDisable()
         {
-            if (account != null) account.ProfileChanged -= ProfileChanged;
+            account.ProfileChanged -= ProfileChanged;
+            party.Changed -= PartyChanged;
+        }
+
+        private void PartyChanged()
+        {
+            if (party.Party != null && Inbox.Current != null) Inbox.Hide();
         }
 
         private void ProfileChanged(PlayerProfileData profile)
@@ -109,6 +132,8 @@ namespace FPS.UI
             StopAllCoroutines();
             requesting = pending = loaded = searched = false;
             state = new Snapshot();
+            Inbox.Hide(resetSession: true);
+            RoomInvites.SetContacts(null, 0);
             results = Array.Empty<Contact>();
             selectedFriend = selectedChat = draftNonce = draftTarget = draftText = renderedTarget = null;
             searchTerm = "";
@@ -118,6 +143,8 @@ namespace FPS.UI
             Close();
             UpdateBadges();
         }
+
+        internal void RefreshFriends() => nextSync = 0;
 
         internal void Open(bool openChat)
         {
@@ -150,16 +177,11 @@ namespace FPS.UI
         private void Update()
         {
             if (screen == null || !account.IsAuthenticated) return;
-            if (IsOpen)
-            {
-                float scale = Mathf.Min(Screen.width / 1920f, Screen.height / 1080f);
-                stage.localScale = Vector3.one * scale;
-            }
             if (!requesting && !pending && Time.unscaledTime >= nextSync) StartCoroutine(Sync());
         }
 
         private string Channel => IsOpen && chat ? team ? "@team" : selectedChat : null;
-        private float SyncInterval => IsOpen ? (chat ? 1f : 5f) : 18f;
+        private float SyncInterval => IsOpen && chat ? CHAT_SYNC_SECONDS : INVITE_SYNC_SECONDS;
 
         private IEnumerator Sync()
         {
@@ -171,31 +193,43 @@ namespace FPS.UI
                 if (!string.IsNullOrEmpty(error))
                 {
                     syncError = error;
+                    RoomInvites.ReportError(error);
                     if (IsOpen && !pending) Report(error);
                     return;
                 }
                 if (!TryRead(body, out Snapshot next))
                 {
                     syncError = "社交数据暂时无法读取，请稍后重试。";
+                    RoomInvites.ReportError(syncError);
                     if (IsOpen && !pending) Report(syncError);
                     return;
                 }
-                bool firstLoad = !loaded;
-                if (IsOpen && !pending && (firstLoad || feedback.text == syncError)) Report("");
-                syncError = null;
-                loaded = true;
-                state = next;
-                renderedTarget = target;
-                UpdateBadges();
-                if (!IsOpen) return;
-                if (chat && !team && !state.Contacts.Any(c => c.Relation == "friend" && c.Player.Id == selectedChat))
-                {
-                    selectedChat = Conversations().FirstOrDefault()?.Player.Id;
-                    if (selectedChat != null) nextSync = 0;
-                }
-                Render();
+                ApplySnapshot(next, target);
             });
             requesting = false;
+        }
+
+        private void ApplySnapshot(Snapshot next, string target)
+        {
+            if (IsOpen && !pending && (!loaded || feedback.text == syncError)) Report("");
+            syncError = null;
+            loaded = true;
+            state = next;
+            RoomInvites.SetContacts(next.Contacts, Time.unscaledTimeAsDouble);
+            renderedTarget = target;
+            UpdateBadges();
+            if (party.Party != null || !string.IsNullOrEmpty(next.PartyId))
+            {
+                if (Inbox.Current != null) Inbox.Hide();
+            }
+            else Inbox.Apply(next.PendingInvites, next.ServerTimeMs, Time.realtimeSinceStartupAsDouble);
+            if (!IsOpen) return;
+            if (chat && !team && !state.Contacts.Any(c => c.Relation == "friend" && c.Player.Id == selectedChat))
+            {
+                selectedChat = Conversations().FirstOrDefault()?.Player.Id;
+                if (selectedChat != null) nextSync = 0;
+            }
+            Render();
         }
 
         private static Dictionary<string, object> Args(string command, string target = null, string text = null, string nonce = null)
@@ -217,7 +251,7 @@ namespace FPS.UI
 
         private void Run(string command, string target = null, string text = null, string nonce = null, Action<string> done = null)
         {
-            if (!IsOpen || pending) return;
+            if (pending) return;
             pending = true;
             Report("正在处理…");
             RefreshComposer();
@@ -230,21 +264,21 @@ namespace FPS.UI
             bool refreshed = false;
             yield return account.SocialRequest(args, (body, error) =>
             {
-                if (!string.IsNullOrEmpty(error)) { Report(error); return; }
+                if (!string.IsNullOrEmpty(error))
+                {
+                    if (Inbox.IsResponding) Inbox.Fail(error);
+                    Report(error);
+                    return;
+                }
                 Report("");
                 done?.Invoke(body);
                 string command = (string)args["command"];
-                if (command == "invite" || command == "accept-invite") party.RefreshParty();
-                if ((command == "send" || command == "team-send") && IsOpen &&
-                    Channel == (command == "team-send" ? "@team" : (string)args["target"]) &&
-                    TryRead(body, out SendReply sent) && sent.Snapshot != null)
-                {
-                    state = sent.Snapshot;
-                    renderedTarget = Channel;
-                    loaded = refreshed = true;
-                    UpdateBadges();
-                    Render();
-                }
+                if (command == "invite" || command == ACCEPT) party.RefreshParty();
+                if (!IsOpen || (command != "send" && command != "team-send")) return;
+                string target = command == "team-send" ? "@team" : (string)args["target"];
+                if (Channel != target || !TryRead(body, out SendReply sent) || sent.Snapshot == null) return;
+                ApplySnapshot(sent.Snapshot, target);
+                refreshed = true;
             });
             pending = false;
             nextSync = refreshed ? Time.unscaledTime + SyncInterval : 0;
@@ -261,7 +295,7 @@ namespace FPS.UI
             send = null;
             confirmCommand = null;
             var header = Box(stage, "Header", 0, 0, 1920, 96, Header, 0);
-            style.Button(header, "‹  返回大厅", 34, 18, 265, 60, Close, size: 28);
+            style.Button(header, InRoom ? "‹  返回房间" : "‹  返回大厅", 34, 18, 265, 60, Close, size: 28);
             Box(header, "Divider", 324, 22, 2, 52, Rim, 0);
             style.Heading(header, chat ? "聊天" : "好友", 370, 8, 300, 76, 50);
             Icon(header, chat ? UnifiedLobbyIcon.Symbol.Chat : UnifiedLobbyIcon.Symbol.Team, 1810, 23, 52);
@@ -395,6 +429,7 @@ namespace FPS.UI
 
         private Contact[] VisibleContacts()
         {
+            var rules = ClientContentEvents.GetRules();
             IEnumerable<Contact> contacts;
             if (chat) contacts = Conversations();
             else if (tab == FriendsTab.Search)
@@ -403,11 +438,15 @@ namespace FPS.UI
             {
                 contacts = state.Contacts.Where(c => tab == FriendsTab.Friends ? c.Relation == "friend" :
                     tab == FriendsTab.Blocked ? c.Relation == "blocked" : c.Relation == "incoming" || c.Relation == "outgoing");
-                contacts = contacts.OrderBy(c => c.Presence == "offline").ThenBy(c => c.Relation == "outgoing").ThenBy(c => c.Player.Name, StringComparer.Ordinal);
+                contacts = contacts.OrderBy(c => rules?.FriendOrder(c.Presence, c.Relation) ??
+                    ((c.Presence == "offline" ? 2 : 0) + (c.Relation == "outgoing" ? 1 : 0)))
+                    .ThenBy(c => c.Player.Name, StringComparer.Ordinal);
             }
             string filter = searchTerm.Trim();
             if ((chat || tab == FriendsTab.Friends) && filter.Length > 0)
-                contacts = contacts.Where(c => c.Player.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0 || c.Player.Uid.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
+                contacts = contacts.Where(c => rules?.MatchesContact(c.Player.Name, c.Player.Uid, filter) ??
+                    (c.Player.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     c.Player.Uid.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0));
             return contacts.ToArray();
         }
 
@@ -461,9 +500,10 @@ namespace FPS.UI
             if (selected) Box(row, "Selection", 4, 12, 6, 74, SettingsPalette.Gold, 3);
             style.Avatar(row, player.Avatar, 22, 12, 74);
             style.Label(row, player.Name, 114, 10, chat ? 158 : 365, 42, 27);
-            string hint = chat && !string.IsNullOrEmpty(contact.Preview) ? contact.Preview :
+            string hint = ClientContentEvents.GetRules()?.FriendSummary(contact.Relation, contact.Presence, chat ? contact.Preview : null)
+                ?? (chat && !string.IsNullOrEmpty(contact.Preview) ? contact.Preview :
                 contact.Relation == "incoming" ? "请求添加你为好友" : contact.Relation == "outgoing" ? "等待对方回应" :
-                contact.Relation == "blocked" ? "已屏蔽" : Presence(contact);
+                contact.Relation == "blocked" ? "已屏蔽" : Presence(contact));
             Box(row, "Presence", 114, 65, 13, 13, PresenceColor(contact), 7);
             style.Label(row, hint, 138, 50, chat ? 194 : 395, 40, 19, SettingsPalette.Secondary);
             if (chat)
@@ -525,7 +565,7 @@ namespace FPS.UI
             switch (contact.Relation)
             {
                 case "friend":
-                    style.Button(detail, "邀请组队", 32, 483, 522, 78, () => SendInvite(id), true, CanInvite(contact), 32);
+                    style.Button(detail, InRoom ? "邀请进房" : "邀请组队", 32, 483, 522, 78, () => SendInvite(id), true, CanInvite(contact), 32);
                     style.Button(detail, "发送消息", 32, 579, 522, 74, () => OpenPrivate(id), size: 28);
                     style.Button(detail, "移除好友", 32, 696, 247, 54, () => Confirm("remove"));
                     style.Button(detail, "加入黑名单", 303, 696, 251, 54, () => Confirm("block"));
@@ -575,7 +615,7 @@ namespace FPS.UI
                 Box(threadHeader, "Presence", 105, 59, 14, 14, PresenceColor(contact), 7);
                 style.Label(threadHeader, Presence(contact), 130, 47, 490, 40, 22, SettingsPalette.Secondary);
                 style.Button(threadHeader, "查看资料", 679, 15, 179, 54, () => OpenFriend(contact.Player.Id));
-                style.Button(threadHeader, "邀请组队", 879, 15, 200, 54, () => SendInvite(contact.Player.Id), true, CanInvite(contact));
+                style.Button(threadHeader, InRoom ? "邀请进房" : "邀请组队", 879, 15, 200, 54, () => SendInvite(contact.Player.Id), true, CanInvite(contact));
             }
             else style.Heading(threadHeader, "选择好友开始私聊", 14, 10, 710, 56, 32);
         }
@@ -637,21 +677,47 @@ namespace FPS.UI
 
         private float InviteCard(Line line, float y, bool own)
         {
-            Invite invite = line.Invite;
+            InviteDetails invite = line.Invite;
             var card = Box(transcript.content, "Team Invitation", own ? 390 : 80, y, 605, 217, Row, 17, true);
             Icon(card, UnifiedLobbyIcon.Symbol.Team, 23, 16, 34);
-            style.Heading(card, "组队邀请", 72, 8, 497, 50, 29);
+            style.Heading(card, invite.RoomCode != 0 ? "自定义房间邀请" : "组队邀请", 72, 8, 497, 50, 29);
             Box(card, "Divider", 22, 61, 561, 1, Rim, 0);
-            style.Label(card, "团队对抗 · " + invite.MapName + "    " + invite.Members + " / 5", 25, 72, 548, 47);
+            style.Label(card, invite.RoomCode != 0 ? "团队对抗  ·  房间号  " + invite.RoomCode : "团队对抗 · " + invite.MapName + "    " + invite.Members + " / 5", 25, 72, 548, 47);
             if (!own && invite.State == "pending")
             {
-                style.Button(card, "接受邀请", 22, 141, 271, 52,
-                    () => Run("accept-invite", line.Sender, nonce: line.Id, done: _ => Report("已加入队伍。")), true);
-                style.Button(card, "暂不加入", 311, 141, 271, 52, () => Run("decline-invite", line.Sender, nonce: line.Id));
+                style.Button(card, "接受邀请", 22, 141, 271, 52, Accept, true);
+                style.Button(card, "暂不加入", 311, 141, 271, 52, Decline);
             }
             else style.Label(card, invite.State == "accepted" ? "已接受" : invite.State == "declined" ? "已拒绝" :
                 invite.State == "pending" ? "等待对方回应" : "邀请已失效", 25, 140, 545, 48, 22, SettingsPalette.Secondary);
             return 217;
+
+            void Accept() => ReplyToInvite(line, true);
+            void Decline() => ReplyToInvite(line, false);
+        }
+
+        internal void ReplyToInvite(Line line, bool accept)
+        {
+            if (pending) return;
+            int code = line.Invite.RoomCode;
+            bool isPopup = Inbox.Current != null;
+            if (accept && (Lobby == null || InRoom || Lobby.IsConnecting || party.Party != null))
+            {
+                if (isPopup) Inbox.Fail(LEAVE_FIRST);
+                Report(LEAVE_FIRST);
+                return;
+            }
+            if (isPopup) Inbox.BeginReply();
+            Run(accept ? ACCEPT : DECLINE, line.Sender, nonce: line.Id, done: Replied);
+
+            void Replied(string body)
+            {
+                if (accept && code == 0) Inbox.Hide();
+                else if (Inbox.IsResponding) Inbox.Complete(Time.realtimeSinceStartupAsDouble);
+                if (!accept) return;
+                if (code == 0) Report(JOINED_PARTY);
+                else RoomAccepted?.Invoke(code, line.Sender);
+            }
         }
 
         private void Search()
@@ -669,8 +735,41 @@ namespace FPS.UI
 
         private void OpenPrivate(string id) { selectedChat = id; searchTerm = ""; Open(true); }
         private void OpenFriend(string id) { selectedFriend = id; tab = FriendsTab.Friends; searchTerm = ""; Open(false); }
-        private bool CanInvite(Contact contact) => contact.Presence == "online";
-        private void SendInvite(string id) => Run("invite", id, nonce: Guid.NewGuid().ToString("N"), done: _ => Report("组队邀请已发送。"));
+        private bool InRoom => Lobby.IsInLobby;
+        private bool CanInvite(Contact contact) => InRoom
+            ? RoomInvites.FindAvailable(contact.Player.Id, Time.unscaledTimeAsDouble) != null
+            : contact.CanReceiveInvite;
+        private void SendInvite(string id)
+        {
+            if (InRoom) SendRoomInvite(id);
+            else Run("invite", id, nonce: Guid.NewGuid().ToString("N"), done: _ => Report(_partyInvited));
+        }
+
+        internal void SendRoomInvite(string id)
+        {
+            if (pending) return;
+            pending = true;
+            RoomInvites.BeginSend();
+            StartCoroutine(SendRoomInvitation(id, RoomInvites.Code));
+        }
+
+        private IEnumerator SendRoomInvitation(string id, int code)
+        {
+            // 等待正在进行的好友同步，再使用最新快照判定邀请资格。
+            while (requesting) yield return null;
+            var contact = RoomInvites.FindAvailable(id, Time.unscaledTimeAsDouble);
+            string error = UNAVAILABLE;
+            if (contact != null && code == RoomInvites.Code)
+            {
+                var args = Args(ROOM_INVITE, id, code.ToString(), Guid.NewGuid().ToString("N"));
+                yield return account.SocialRequest(args, ReadResult);
+            }
+            pending = false;
+            RoomInvites.CompleteSend(contact, code, error, Time.unscaledTimeAsDouble);
+            Report(RoomInvites.Error ?? _roomInvited);
+            nextSync = RoomInvites.Error == null ? 0 : Time.unscaledTime + SyncInterval;
+            void ReadResult(string body, string message) => error = message;
+        }
 
         private void Send()
         {
@@ -724,8 +823,8 @@ namespace FPS.UI
             badge.text = count > 99 ? "99+" : count.ToString();
             badge.transform.parent.gameObject.SetActive(count > 0);
         }
-        private static string Presence(Contact contact) => contact.Presence == "online" ? "在线 · 大厅" :
-            contact.Presence == "party" ? "在线 · 组队中" : contact.Presence == "playing" ? "游戏中 · 团队对抗" : "离线";
+        private static string Presence(Contact contact) => ClientContentEvents.GetRules()?.FriendState(contact.Presence) ?? (contact.Presence == "online" ? "在线 · 大厅" :
+            contact.Presence == "party" ? "在线 · 组队中" : contact.Presence == "playing" ? "游戏中 · 团队对抗" : "离线");
         private static Color PresenceColor(Contact contact) => contact.Presence == "offline" ? Gray :
             contact.Presence == "playing" ? SettingsPalette.Gold : Green;
         private static string TimeLabel(long unix) => DateTimeOffset.FromUnixTimeMilliseconds(unix).ToLocalTime().ToString("HH:mm");

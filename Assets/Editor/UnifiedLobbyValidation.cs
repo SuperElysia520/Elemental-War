@@ -28,7 +28,7 @@ public static class UnifiedLobbyValidation
     {
         public bool success,restored;
         public string scope="Real Login/GameLobby, real buttons and account/party controllers; offline cloud gateway, no production requests.";
-        public List<string> checks=new List<string>(),errors=new List<string>(),baselineErrors=new List<string>();
+        public List<string> checks=new List<string>(),errors=new List<string>();
     }
     static UnifiedLobbyValidation()
     {
@@ -86,7 +86,7 @@ public static class UnifiedLobbyValidation
         LobbyManager.Instance.OverrideDedicatedEndpoint("127.0.0.1");
         Check(controller.Model.Page==LobbyPage.Home&&root.pages.Count(p=>p.gameObject.activeInHierarchy)==1,"Login lands directly on one unified homepage");
         Check(fake.Loads==1,"Initial profile is read exactly once in Login");
-        Check(root.pages.All(p=>p.page!=LobbyPage.MainMenu&&p.page!=LobbyPage.Party),"No extra initial menu or party page remains");
+        Check(root.pages.All(p=>p!=null) && root.pages.Select(p=>p.page).Distinct().Count()==Enum.GetValues(typeof(LobbyPage)).Length,"All lobby pages are bound");
         Check(view.playerName.text=="初始旅行者"&&view.uid.text.Contains(AccountUid.First.ToString()),"Header displays the authenticated nickname and UID");
         Check(!view.squadCard.activeInHierarchy&&view.matchCard.activeInHierarchy&&view.createPartyButton.IsInteractable()&&MatchCardAtTop(view),"Before creating a party the match card fills the top of the right column");
         Check(view.memberNames.All(t=>string.IsNullOrEmpty(t.text)),"An uncreated squad does not present the local player as a party member");
@@ -131,13 +131,11 @@ public static class UnifiedLobbyValidation
         Click(view,LobbyAction.Chat);
         Check(social.IsOpen&&SocialButton(social,"队伍聊天")!=null,"The existing chat entry opens the chat screen");
         controller.Back();
-        Click(view,LobbyAction.Training);Check(controller.IsModalOpen,"Unavailable training range displays honest feedback");
-        root.messageDialog.confirmButton.onClick.Invoke();
         Click(view,LobbyAction.Settings);Check(controller.Model.Page==LobbyPage.Settings&&!view.gameObject.activeSelf,"Settings opens from the unified homepage");
         var settings=root.pages.OfType<FPS.Settings.SettingsPanelView>().Single();
         Check(settings.rows.Length==FPS.Settings.SettingsSchema.Rows.Length,"All existing settings controls remain intact");settings.backButton.onClick.Invoke();
         Check(controller.Model.Page==LobbyPage.Home&&view.gameObject.activeInHierarchy,"Settings returns directly to the same homepage");
-        Check(!view.buttons.Any(b=>b.action==LobbyAction.Character),"No character entry in the home dock");
+        Check(view.buttons.Any(b=>b.action==LobbyAction.Clothes) && view.buttons.Any(b=>b.action==LobbyAction.Loadout),"Home opens wardrobe and arsenal directly");
         yield return VerifyWardrobe(root);
         yield return VerifyArsenal(root);
         yield return VerifyProfile(root);
@@ -148,6 +146,9 @@ public static class UnifiedLobbyValidation
         Check(view.squadCard.activeInHierarchy&&view.matchCard.activeInHierarchy&&fake.Queues==queuesBeforeCreate&&MatchCardBelowSquad(view),"Confirmed creation shows the squad above the match card with a gap and does not automatically queue");
         Check(view.memberNames[0].text==AccountClient.Instance.Profile.DisplayName&&view.teamCount.text.Contains("1/5"),"The created squad displays its confirmed member and count");
         Check(PointerHits(view.leaveButton),"The squad card's leave action receives actual pointer input");
+        Click(view,LobbyAction.Training);
+        Check(controller.IsModalOpen&&root.messageDialog.tmpMessage!=null&&root.messageDialog.tmpMessage.text==FPS.Training.TrainingRangeConfig.LEAVE_PARTY_OR_ROOM_PROMPT,"Entering training range while in a party displays unified leave-party prompt");
+        root.messageDialog.confirmButton.onClick.Invoke();
         yield return Capture("runtime-party-created");
         Click(view,LobbyAction.LeaveParty);yield return Wait(()=>!party.IsBusy&&party.Party==null,"Dissolve the manually created squad");
         Check(!view.squadCard.activeInHierarchy&&view.matchCard.activeInHierarchy&&view.createPartyButton.IsInteractable()&&MatchCardAtTop(view),"Dissolving a squad moves the match card back to the top and restores creation");
@@ -173,15 +174,31 @@ public static class UnifiedLobbyValidation
         Click(view,LobbyAction.Primary);yield return Wait(()=>!party.IsBusy&&party.LocalReady,"Ready toggle");
         Check(view.primaryLabel.text=="取消准备","Member ready action updates the unified primary button");
         Click(view,LobbyAction.LeaveParty);yield return Wait(()=>!party.IsBusy&&party.Party==null,"Leave joined party");
-        Click(view,LobbyAction.CustomPvp);Check(controller.Model.Page==LobbyPage.CustomRoom,"Custom PvP room flow remains accessible");controller.Back();
-        Check(controller.Model.Page==LobbyPage.Home,"Custom rooms return directly home");
+        VerifyCustomRoomPopup(root);
         controller.Back();Check(controller.IsModalOpen,"Escape on the homepage requests exit confirmation");root.confirmDialog.cancelButton.onClick.Invoke();
         Check(controller.Model.Page==LobbyPage.Home&&!controller.IsModalOpen,"Cancelling exit retains the homepage");
-        int loads=fake.Loads;SceneManager.LoadScene("GameLobby");
-        yield return Wait(()=>ObjectFind<LobbyUIRoot>()?.Controller!=null,"Lobby scene reentry");root=ObjectFind<LobbyUIRoot>();
+        int loads=fake.Loads;
+        var reload=SceneManager.LoadSceneAsync("GameLobby");
+        yield return Wait(()=>reload.isDone && ObjectFind<LobbyUIRoot>()?.Controller!=null,"Lobby scene reentry");
+        root=ObjectFind<LobbyUIRoot>();
         Check(root.Controller.Model.Page==LobbyPage.Home&&fake.Loads==loads,"Returning from gameplay reconstructs the homepage without rereading the cloud profile");
+        VerifyCustomRoomPopup(root);
         yield return Capture("runtime-homepage-final");
     }
+    private static void VerifyCustomRoomPopup(LobbyUIRoot root)
+    {
+        var controller=root.Controller;
+        var view=root.homeView;
+        Click(view,LobbyAction.CustomPvp);
+        Check(controller.Model.Page==LobbyPage.CustomRoom,"Custom PvP room flow remains accessible");
+        Click(root.customRoomView,LobbyAction.CreateRoom);
+        Check(root.customRoomView.GetComponentInChildren<RoomSettingsModal>()!=null,"Create opens the nested settings prefab");
+        controller.Back();
+        Check(!root.customRoomView.HasPopup && controller.Model.Page==LobbyPage.CustomRoom,"Back dismisses the form and keeps the browser");
+        controller.Back();
+        Check(controller.Model.Page==LobbyPage.Home,"Custom rooms return directly home");
+    }
+
     private static IEnumerator VerifyWardrobe(LobbyUIRoot root)
     {
         var controller=root.Controller;
@@ -289,13 +306,7 @@ public static class UnifiedLobbyValidation
     {
         var controller=root.Controller;
         Click(root.homeView,LobbyAction.Loadout);
-        if(root.Arsenal==null)
-        {
-            yield return Wait(()=>root.customizationView.preview.image.texture!=null,"Legacy weapon preview");
-            Check(controller.Model.Page==LobbyPage.Customization,"Weapons fallback page");
-            controller.Back();
-            yield break;
-        }
+        Check(root.Arsenal!=null,"Weapon arsenal is bound");
         var a=root.Arsenal;
         yield return Wait(()=>a.preview.image.texture!=null,"Open redesigned weapon arsenal");
         Check(controller.Model.Page==LobbyPage.Arsenal && a.railButtons.Length==6 && a.presetButtons.Length==3,"Arsenal opens with six tactical tabs and three preset slots");
@@ -485,9 +496,9 @@ public static class UnifiedLobbyValidation
     private static void Log(string message,string trace,LogType type)
     {
         if(!Running||Stage=="stopping"||(type!=LogType.Error&&type!=LogType.Exception&&type!=LogType.Assert))return;
-        bool baseline=trace.Contains("Unity.VisualScripting.Codebase.IncludeInSettings")||trace.Contains("Unity.VisualScripting.XmlDocumentation.BackgroundWork")||message.Contains("Failed to late initialize plugin module 'VisualScripting.Core.BoltCoreConfiguration'");
-        string detail=baseline?"Existing Visual Scripting initialization issue":message.Split('\n')[0]+"\n"+trace;
-        var messages=baseline?Read().baselineErrors:Read().errors;if(!messages.Contains(detail))messages.Add(detail);Store();
+        string detail=message.Split('\n')[0]+"\n"+trace;
+        if(!Read().errors.Contains(detail))Read().errors.Add(detail);
+        Store();
     }
     private static Report Read()=>report??(report=JsonUtility.FromJson<Report>(SessionState.GetString(Prefix+"report","{}")));
     private static void Store()=>SessionState.SetString(Prefix+"report",JsonUtility.ToJson(Read()));

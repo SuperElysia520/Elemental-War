@@ -1,108 +1,113 @@
 using System;
 using System.Collections;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
-[Serializable] public sealed class PartyMemberData { public PlayerProfileData profile; public bool ready; }
-[Serializable] public sealed class PartyMatchData { public string matchId; public string serverAddress; public int serverPort; public byte team; }
-[Serializable] public sealed class PartyData
-{
-    public string id, name, mapName, ownerAccountId, state;
-    public PartyMemberData[] members;
-    public PartyMatchData match;
-}
-[Serializable] public sealed class PartyStateData
-{
-    public PartyData party;
-    public string message;
-    public static PartyStateData FromJson(string body)
-    {
-        PartyStateData state = JsonUtility.FromJson<PartyStateData>(body);
-        // JsonUtility may materialize JSON null as an empty serializable class. Identity determines existence.
-        if (state != null && state.party != null)
-        {
-            if (string.IsNullOrEmpty(state.party.id)) state.party = null;
-            else if (state.party.match != null && string.IsNullOrEmpty(state.party.match.matchId)) state.party.match = null;
-        }
-        return state;
-    }
-}
-[Serializable] public sealed class PartyRoomListData { public PartyData[] rooms; }
-
-/// <summary>Pre-match party requests use the existing authenticated account service, then hand off to LobbyManager/NGO.</summary>
+/// <summary>战前 5 人匹配队伍与公开房间列表 HTTP 客户端，负责队伍状态同步、建房/加房请求与实测 RTT 采样。</summary>
 public sealed class PartyLobbyClient : MonoBehaviour
 {
+    private const float MATCHING_POLL_INTERVAL_SECONDS = 1f;
+    private const float IDLE_POLL_INTERVAL_SECONDS = 10f;
+
     public static PartyLobbyClient Instance { get; private set; }
     public PartyData Party { get; private set; }
     public PartyData[] Rooms { get; private set; } = new PartyData[0];
-    public string Status { get; private set; } = "";
+    public string Status { get; private set; } = string.Empty;
     public bool IsBusy { get; private set; }
     public bool BrowseRooms { get; set; }
+    public long LastServerUnixSeconds { get; private set; }
+    public float LastStateSyncedUnscaledTime { get; private set; }
+    public int LastPingMilliseconds { get; private set; }
     public event Action Changed;
     public bool IsOwner => Party != null && Account.IsAuthenticated && Party.ownerAccountId == Account.Profile.accountId;
-    public bool LocalReady
-    {
-        get
-        {
-            if (Party == null || Party.members == null || !Account.IsAuthenticated) return false;
-            foreach (PartyMemberData member in Party.members)
-                if (member.profile.accountId == Account.Profile.accountId) return member.ready;
-            return false;
-        }
-    }
-    private AccountClient Account => AccountClient.EnsureInstance();
-    private string attemptedMatchId;
-    private float connectionStartedAt;
-    private bool matchWasStarted;
-    private bool requesting;
-    private bool refreshRequested;
-    private int identityGeneration;
-    private string accountId;
-    [Serializable] private class JoinRequest { public string partyId; }
-    [Serializable] private class ReadyRequest { public bool ready; }
+    public bool LocalReady => Account.IsAuthenticated && PartyRequestPayloadBuilder.IsMemberReady(Party, Account.Profile.accountId);
 
+    private AccountClient Account => AccountClient.EnsureInstance();
+    private readonly PartyMatchHandoffTracker _handoffTracker = new PartyMatchHandoffTracker();
+    private bool _isRequesting;
+    private bool _isRefreshRequested;
+    private int _identityGeneration;
+    private string _accountId;
+
+    /// <summary>获取或挂载全局唯一的队伍通信组件，由大厅初始化与会话桥接调用，按需在 AccountClient 节点创建实例。</summary>
     public static PartyLobbyClient EnsureInstance()
     {
         if (Instance == null)
         {
             AccountClient account = AccountClient.EnsureInstance();
-            Instance = account.GetComponent<PartyLobbyClient>();
-            if (Instance == null) Instance = account.gameObject.AddComponent<PartyLobbyClient>();
+            Instance = account.GetComponent<PartyLobbyClient>() ?? account.gameObject.AddComponent<PartyLobbyClient>();
         }
         return Instance;
     }
 
     private void Awake()
     {
-        // A minimized/unfocused multiplayer client must continue polling and keep its party heartbeat alive.
         Application.runInBackground = true;
-        Instance = this; Account.ProfileChanged += OnProfileChanged; OnProfileChanged(Account.Profile); StartCoroutine(Poll());
+        Instance = this;
+        Account.ProfileChanged += OnProfileChanged;
+        OnProfileChanged(Account.Profile);
+        StartCoroutine(PollLoop());
     }
-    private void OnDestroy() { if (AccountClient.Instance != null) AccountClient.Instance.ProfileChanged -= OnProfileChanged; if (Instance == this) Instance = null; }
+    private void OnDestroy()
+    {
+        if (AccountClient.Instance != null) AccountClient.Instance.ProfileChanged -= OnProfileChanged;
+        if (Instance == this) Instance = null;
+    }
 
     private void OnProfileChanged(PlayerProfileData profile)
     {
-        string next = profile != null ? profile.accountId : null;
-        if (next == accountId) return;
-        accountId = next; identityGeneration++; Party = null; Rooms = new PartyData[0]; attemptedMatchId = null;
-        refreshRequested = next != null;
-        Status = profile == null ? "请先登录账号。" : "";
+        string nextAccountId = profile != null ? profile.accountId : null;
+        if (nextAccountId == _accountId) return;
+        _accountId = nextAccountId;
+        _identityGeneration++;
+        Party = null; Rooms = new PartyData[0];
+        _handoffTracker.Reset();
+        LastServerUnixSeconds = 0; LastStateSyncedUnscaledTime = 0f; LastPingMilliseconds = 0;
+        _isRefreshRequested = nextAccountId != null;
+        Status = profile == null ? "请先登录账号。" : string.Empty;
         Changed?.Invoke();
     }
 
+    /// <summary>以默认配置快捷创建公开 5 人队伍，由大厅主页一键建队调用。</summary>
     public void Create() => Create(null);
+    /// <summary>以默认配置创建公开队伍并在完成后回调结果，由大厅控制器调用。</summary>
     public void Create(Action<bool> completed) => Command("/api/party/create", null, completed);
-    public void Join(string id) => Command("/api/party/join", JsonUtility.ToJson(new JoinRequest { partyId = id }));
-    public void ToggleReady() => Command("/api/party/ready", JsonUtility.ToJson(new ReadyRequest { ready = !LocalReady }));
+    /// <summary>携带自定义房间名、地图、人数上限与可选密码创建房间，由房间列表建房弹窗确认时调用。</summary>
+    public void Create(FPS.UI.PartyRoomCreateOptions options, Action<bool> completed = null) =>
+        Command("/api/party/create", PartyRequestPayloadBuilder.BuildCreateJson(options), completed);
+    /// <summary>请求加入公开免密队伍，由房间卡片直接加入或快速加入调用。</summary>
+    public void Join(string partyId) => Join(partyId, null, null);
+    /// <summary>携带可选密码请求加入指定队伍并在完成后回调结果，由密码房加入弹窗或协调器调用。</summary>
+    public void Join(string partyId, string password, Action<bool> completed = null) =>
+        Command("/api/party/join", PartyRequestPayloadBuilder.BuildJoinJson(partyId, password), completed);
+    /// <summary>切换当前非房主队员的准备状态，由大厅主页准备按钮调用。</summary>
+    public void ToggleReady() => Command("/api/party/ready", PartyRequestPayloadBuilder.BuildReadyJson(!LocalReady));
+    /// <summary>显式取消当前队员准备状态以中断队伍匹配队列，由全局匹配状态栏调用。</summary>
+    public void CancelReady() => Command("/api/party/ready", PartyRequestPayloadBuilder.BuildReadyJson(false));
+    /// <summary>房主发起队伍进入匹配队列请求，由大厅主页开始匹配按钮调用。</summary>
     public void StartMatching() => Command("/api/party/queue");
+    /// <summary>房主取消当前匹配队列请求，由大厅主页或匹配状态栏取消按钮调用。</summary>
     public void CancelMatching() => Command("/api/party/cancel");
+    /// <summary>离开或解散当前所在队伍，由离开队伍按钮调用。</summary>
     public void Leave(Action<bool> completed = null) => Command("/api/party/leave", null, completed);
-    public void RefreshRooms() { if (!requesting) StartCoroutine(ReadRooms()); }
-    public void RefreshParty() => refreshRequested = true;
+    /// <summary>立即发起一次房间列表刷新请求，由进入房间列表页或点击刷新按钮调用。</summary>
+    public void RefreshRooms() { if (!_isRequesting) StartCoroutine(ReadRooms()); }
+    /// <summary>标记下一轮立即同步自身队伍状态，由社交接受邀请等外部流程调用。</summary>
+    public void RefreshParty() => _isRefreshRequested = true;
+
+    private void ReportMatchConnectFailure() => Command("/api/party/fail");
+    private void HandleConnectionRejected(string reason) { Status = reason; Changed?.Invoke(); }
+    private bool ShouldWakePoll(float nextPollTime) =>
+        Time.realtimeSinceStartup >= nextPollTime || (_isRefreshRequested && Account.IsAuthenticated && !_isRequesting && !IsBusy);
 
     private void Command(string route, string body = null, Action<bool> completed = null)
     {
-        if (IsBusy || !Account.IsAuthenticated) { Status = !Account.IsAuthenticated ? "请先登录账号。" : "队伍请求正在处理中。"; Changed?.Invoke(); completed?.Invoke(false); return; }
+        if (IsBusy || !Account.IsAuthenticated)
+        {
+            Status = !Account.IsAuthenticated ? "请先登录账号。" : "队伍请求正在处理中。";
+            Changed?.Invoke();
+            completed?.Invoke(false);
+            return;
+        }
         IsBusy = true;
         Status = route == "/api/party/create" ? "正在创建队伍…" : "正在处理队伍请求…";
         Changed?.Invoke();
@@ -111,64 +116,76 @@ public sealed class PartyLobbyClient : MonoBehaviour
 
     private IEnumerator SendCommand(string route, string body, Action<bool> completed)
     {
-        // Serialize commands after an outstanding poll so an older response cannot overwrite the command result.
-        while (requesting) yield return null;
-        requesting = true;
-        int generation = identityGeneration;
-        bool success = false;
+        while (_isRequesting) yield return null;
+        _isRequesting = true;
+        int generation = _identityGeneration;
+        bool isSuccess = false;
+        float requestStart = Time.realtimeSinceStartup;
         yield return Account.PartyRequest("POST", route, body, (response, status, error) =>
         {
-            if (generation != identityGeneration) return;
-            success = ApplyState(response, error);
-            if (success && route == "/api/party/create" && Party == null)
-            { success = false; Status = "创建队伍未成功，请重试。"; }
+            if (generation != _identityGeneration) return;
+            RecordPingSampleIfValid(requestStart, error);
+            isSuccess = ApplyState(response, error);
+            if (isSuccess && route == "/api/party/create" && Party == null)
+            { isSuccess = false; Status = "创建队伍未成功，请重试。"; }
         });
-        requesting = false; IsBusy = false;
-        if (success && route == "/api/party/queue") refreshRequested = true;
-        if (success && Party == null) Status = "";
+        _isRequesting = false; IsBusy = false;
+        if (isSuccess && route == "/api/party/queue") _isRefreshRequested = true;
+        if (isSuccess && Party == null) Status = string.Empty;
         Changed?.Invoke();
-        completed?.Invoke(success);
+        completed?.Invoke(isSuccess);
     }
 
-    private IEnumerator Poll()
+    private IEnumerator PollLoop()
     {
         while (true)
         {
-            if (Account.IsAuthenticated && !requesting && !IsBusy)
-            {
-                refreshRequested = false;
-                requesting = true;
-                int generation = identityGeneration;
-                yield return Account.PartyRequest("GET", "/api/party", null, (body, status, error) =>
-                {
-                    if (generation == identityGeneration) ApplyState(body, error);
-                });
-                requesting = false;
-                if (BrowseRooms && !IsBusy) yield return ReadRooms();
-                FollowMatch();
-            }
-            float next = Time.realtimeSinceStartup + (Party?.state == "Matching" ? 1f : 10f);
-            yield return new WaitUntil(() => Time.realtimeSinceStartup >= next ||
-                (refreshRequested && Account.IsAuthenticated && !requesting && !IsBusy));
+            if (Account.IsAuthenticated && !_isRequesting && !IsBusy) yield return PollOnce();
+            float interval = Party?.state == "Matching" ? MATCHING_POLL_INTERVAL_SECONDS : IDLE_POLL_INTERVAL_SECONDS;
+            float nextPollTime = Time.realtimeSinceStartup + interval;
+            while (!ShouldWakePoll(nextPollTime)) yield return null;
         }
+    }
+
+    private IEnumerator PollOnce()
+    {
+        _isRefreshRequested = false;
+        _isRequesting = true;
+        int generation = _identityGeneration;
+        float requestStart = Time.realtimeSinceStartup;
+        yield return Account.PartyRequest("GET", "/api/party", null, (body, status, error) =>
+        {
+            if (generation != _identityGeneration) return;
+            RecordPingSampleIfValid(requestStart, error);
+            ApplyState(body, error);
+        });
+        _isRequesting = false;
+        if (BrowseRooms && !IsBusy) yield return ReadRooms();
+        _handoffTracker.FollowMatch(Party, IsBusy, ReportMatchConnectFailure, HandleConnectionRejected);
     }
 
     private IEnumerator ReadRooms()
     {
-        requesting = true;
-        int generation = identityGeneration;
+        _isRequesting = true;
+        int generation = _identityGeneration;
+        float requestStart = Time.realtimeSinceStartup;
         yield return Account.PartyRequest("GET", "/api/party/rooms", null, (body, status, error) =>
         {
-            if (generation != identityGeneration) return;
+            if (generation != _identityGeneration) return;
+            RecordPingSampleIfValid(requestStart, error);
             if (!string.IsNullOrEmpty(error)) Status = error;
-            else
-            {
-                try { Rooms = JsonUtility.FromJson<PartyRoomListData>(body).rooms ?? new PartyData[0]; }
-                catch (Exception) { Status = "房间列表数据不完整，请刷新重试。"; }
-            }
+            else if (PartyRequestPayloadBuilder.TryParseRooms(body, out PartyData[] parsed)) Rooms = parsed;
+            else Status = "房间列表数据不完整，请刷新重试。";
             Changed?.Invoke();
         });
-        requesting = false;
+        _isRequesting = false;
+    }
+
+    private void RecordPingSampleIfValid(float startedAtRealtime, string error)
+    {
+        if (!string.IsNullOrEmpty(error)) return;
+        LastPingMilliseconds = PartyRequestPayloadBuilder.SmoothPingMilliseconds(
+            LastPingMilliseconds, Mathf.Max(0f, Time.realtimeSinceStartup - startedAtRealtime));
     }
 
     private bool ApplyState(string body, string error)
@@ -176,43 +193,13 @@ public sealed class PartyLobbyClient : MonoBehaviour
         if (!string.IsNullOrEmpty(error)) { Status = error; Changed?.Invoke(); return false; }
         PartyStateData state;
         try { state = PartyStateData.FromJson(body); }
-        catch (Exception) { Status = "队伍数据不完整，请重试。"; Changed?.Invoke(); return false; }
+        catch (ArgumentException) { Status = "队伍数据不完整，请重试。"; Changed?.Invoke(); return false; }
         if (state == null) { Status = "队伍数据不完整，请重试。"; Changed?.Invoke(); return false; }
         Party = state.party;
-        if (!string.IsNullOrEmpty(state.message)) Status = state.message;
-        else if (Party != null) Status = Party.state == "Matching" ? "正在寻找对手…" : Party.state == "Matched" ? "匹配成功，正在连接对局…" : "等待成员准备。";
+        if (state.serverUnixSeconds > 0) LastServerUnixSeconds = state.serverUnixSeconds;
+        LastStateSyncedUnscaledTime = Time.unscaledTime;
+        Status = PartyRequestPayloadBuilder.ResolveDefaultStatusMessage(Party, state.message);
         Changed?.Invoke();
         return true;
-    }
-
-    private void FollowMatch()
-    {
-        LobbyManager lobby = LobbyManager.Instance;
-        if (lobby == null) return;
-        if (lobby.CurrentLobby != null && lobby.CurrentLobby.IsMatchmaking && lobby.CurrentLobby.IsStarted.Value) matchWasStarted = true;
-        if (Party == null || Party.match == null)
-        {
-            // The server completed/cancelled the match; release NGO after its return transition, keeping the original HTTP party.
-            if (attemptedMatchId != null && SceneManager.GetActiveScene().name != GameFlowScenes.PvpMatch
-                && !lobby.IsReturningToLobby && (lobby.CurrentLobby == null || !lobby.CurrentLobby.IsStarted.Value))
-            {
-                if (lobby.IsInLobby || lobby.IsConnecting) lobby.LeaveRoom();
-                attemptedMatchId = null; matchWasStarted = false;
-            }
-            return;
-        }
-        if (attemptedMatchId == Party.match.matchId)
-        {
-            if (!matchWasStarted && !lobby.IsConnecting && !lobby.IsInLobby && Time.unscaledTime - connectionStartedAt > 3f && !IsBusy)
-                Command("/api/party/fail");
-            return;
-        }
-        if (Account.IsBusy || lobby.IsConnecting || lobby.IsInLobby) return;
-        attemptedMatchId = Party.match.matchId;
-        connectionStartedAt = Time.unscaledTime; matchWasStarted = false;
-        string address = string.IsNullOrWhiteSpace(Party.match.serverAddress) ? lobby.DedicatedServerAddress : Party.match.serverAddress;
-        if (!lobby.TryJoinMatchedPvp(address, Party.match.serverPort, out string message))
-        { Status = message; Command("/api/party/fail"); }
-        Changed?.Invoke();
     }
 }

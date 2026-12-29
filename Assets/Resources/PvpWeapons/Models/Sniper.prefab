@@ -11087,8 +11087,7 @@ MonoBehaviour:
   reloadAnimation: {fileID: 7400000, guid: 42bec0aaf2334174bb197676df522c69, type: 2}
   equipAnimation: {fileID: 7400000, guid: c6fa0663b8b7080488694b8871ec278f, type: 2}
   idleAnimation: {fileID: 7400000, guid: bf2ff5057da515c45bb4bdb1e66dbed7, type: 2}
-  casingPrefab: {fileID: 1505783374226792693, guid: af363bf468502534bb337f607f39a75d,
-    type: 3}
+  casingPrefab: {fileID: 0}
   neutralPosition: {x: -0.006, y: 0.065, z: -0.105}
   neutralEuler: {x: 0, y: 0, z: 0}
   aimEuler: {x: 0, y: 0, z: 0}

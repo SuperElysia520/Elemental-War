@@ -116,13 +116,29 @@ app.MapPost("/api/auth/register", (Credentials body, AccountStore store) => stor
 app.MapPost("/api/auth/register-account", (Credentials body, AccountStore store) => store.RegisterAccount(body)).RequireRateLimiting("credentials");
 app.MapPost("/api/auth/check-registration", (RegistrationCheckRequest body, AccountStore store) => store.CheckRegistration(body)).RequireRateLimiting("registration-check");
 app.MapPost("/api/auth/login", (Credentials body, AccountStore store) => store.Login(body)).RequireRateLimiting("credentials");
-app.MapPost("/api/auth/logout", (HttpContext context, AccountStore store) =>
+app.MapPost("/api/auth/logout", (HttpContext context, AccountStore store, SocialStore social) =>
 {
-    store.Logout(ReadToken(context));
+    string? offlineId = store.Logout(ReadToken(context));
+    if (offlineId != null) social.MarkOffline(offlineId);
     return Results.NoContent();
 });
 app.MapPost("/api/auth/validate", (HttpContext context, AccountStore store) => store.GetProfile(ReadToken(context)));
 app.MapPost("/api/game-ticket", (HttpContext context, AccountStore store) => store.CreateGameTicket(ReadToken(context)));
+// Room passwords travel only through the account service, never through discovery or game RPCs.
+app.MapPost("/api/custom-room/ticket", (RoomTicketRequest body, HttpContext context, AccountStore store, SocialStore social) =>
+{
+    string token = ReadToken(context);
+    var actor = store.GetProfile(token);
+    if (body.Code != 0 && body.Code is < 100000 or > 999999 ||
+        body.Password is { Length: > 16 } || body.Password?.Any(c => !char.IsAsciiLetterOrDigit(c)) == true)
+        throw new ApiException(400, "invalid_room", "请检查房间号及密码，密码仅支持 1 至 16 位字母或数字。");
+    string? inviter = string.IsNullOrEmpty(body.Inviter) ? null : body.Inviter;
+    if (inviter != null && !social.HasRoomInvitation(actor.AccountId, inviter, body.Code))
+        throw new ApiException(409, "invite_expired", "自定义房间邀请已失效。");
+    string? key = string.IsNullOrEmpty(body.Password) ? null :
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body.Password)));
+    return store.CreateGameTicket(token, roomAccess: new(body.Code, key, inviter));
+});
 app.MapPost("/api/game-ticket/redeem", (RedeemTicketRequest body, AccountStore store, PartyStore parties) =>
 {
     Profile profile = store.RedeemGameTicket(body.Ticket);
@@ -135,8 +151,31 @@ app.MapPut("/api/profile/avatar", (SaveAvatarRequest body, HttpContext context, 
 app.MapPut("/api/profile/personal", (SavePersonalProfileRequest body, HttpContext context, AccountStore store) => store.SavePersonalProfile(ReadToken(context), body));
 app.MapGet("/api/party", (HttpContext context, AccountStore accounts, PartyStore parties) => parties.Current(accounts.GetProfile(ReadToken(context))));
 app.MapGet("/api/party/rooms", (HttpContext context, AccountStore accounts, PartyStore parties) => parties.List(accounts.GetProfile(ReadToken(context))));
-app.MapPost("/api/party/create", (HttpContext context, AccountStore accounts, PartyStore parties) => parties.Create(accounts.GetProfile(ReadToken(context))));
-app.MapPost("/api/party/join", (JoinPartyRequest body, HttpContext context, AccountStore accounts, PartyStore parties) => parties.Join(accounts.GetProfile(ReadToken(context)), body.PartyId));
+app.MapPost("/api/party/create", async (HttpContext context, AccountStore accounts, PartyStore parties) =>
+{
+    Profile actor = accounts.GetProfile(ReadToken(context));
+    CreatePartyRequest? options = null;
+    if (context.Request.ContentLength is > 0 || context.Request.Headers.ContainsKey("Transfer-Encoding"))
+    {
+        using var reader = new StreamReader(context.Request.Body, System.Text.Encoding.UTF8, leaveOpen: true);
+        string raw = await reader.ReadToEndAsync(context.RequestAborted);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            try
+            {
+                options = System.Text.Json.JsonSerializer.Deserialize<CreatePartyRequest>(raw,
+                    new System.Text.Json.JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true,
+                        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+                    });
+            }
+            catch (System.Text.Json.JsonException) { throw new BadHttpRequestException("Invalid JSON."); }
+        }
+    }
+    return parties.Create(actor, options);
+});
+app.MapPost("/api/party/join", (JoinPartyRequest body, HttpContext context, AccountStore accounts, PartyStore parties) => parties.Join(accounts.GetProfile(ReadToken(context)), body.PartyId, body.Password));
 app.MapPost("/api/party/ready", (ReadyPartyRequest body, HttpContext context, AccountStore accounts, PartyStore parties) => parties.Ready(accounts.GetProfile(ReadToken(context)), body.Ready));
 app.MapPost("/api/party/queue", (HttpContext context, AccountStore accounts, PartyStore parties) => parties.Queue(accounts.GetProfile(ReadToken(context))));
 app.MapPost("/api/party/cancel", (HttpContext context, AccountStore accounts, PartyStore parties) => parties.CancelQueue(accounts.GetProfile(ReadToken(context))));

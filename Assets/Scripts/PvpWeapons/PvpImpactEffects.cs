@@ -1,5 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using FPS.Resource;
+using FPS.UI;
 
 public enum PvpImpactSurface : byte { Stone, Metal, Wood, Character }
 
@@ -73,10 +76,7 @@ public sealed class PvpImpactEffects : MonoBehaviour
     private const int CapacityPerPool = 16;
     private static readonly string[] SurfaceResourcePaths =
     {
-        "PvpWeapons/Effects/StoneImpact",
-        "PvpWeapons/Effects/MetalImpact",
-        "PvpWeapons/Effects/WoodImpact",
-        "PvpWeapons/Effects/BloodImpact",
+        PanelCatalog.Stone, PanelCatalog.Metal, PanelCatalog.Wood, PanelCatalog.Blood
     };
 
     private static PvpImpactEffects _instance;
@@ -105,6 +105,52 @@ public sealed class PvpImpactEffects : MonoBehaviour
         EnsureInstance().EmitPrefab(prefab, position, rotation, null, Vector3.zero, scale, Mathf.Max(0.1f, lifetime));
     }
 
+    private PanelAssets _sceneAssets;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void RegisterScene()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+#if !UNITY_SERVER
+        if (!DedicatedServerBootstrap.IsDedicatedServerProcess)
+            SceneManager.sceneLoaded += OnSceneLoaded;
+#endif
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name == GameFlowScenes.PvpMatch || scene.name == GameFlowScenes.TrainingRange)
+            EnsureInstance().PrepareEffects();
+    }
+
+    internal static GameObject Blood => _instance != null
+        ? _instance._surfacePrefabs[(int)PvpImpactSurface.Character] : null;
+    internal static AudioClip Headshot => _instance != null ? _instance._headshot : null;
+    private AudioClip _headshot;
+
+    private async void PrepareEffects()
+    {
+        if (_sceneAssets != null) return;
+        var assets = _sceneAssets = new PanelAssets();
+        for (int i = 0; i < SurfaceResourcePaths.Length; i++)
+        {
+            try
+            {
+                var prefab = await assets.LoadAsync<GameObject>(SurfaceResourcePaths[i]);
+                var pool = new ImpactPoolRing(prefab, transform, CapacityPerPool);
+                for (int j = 0; j < CapacityPerPool; j++) pool.Acquire().Instance.SetActive(false);
+                _prefabPools.Add(prefab, pool);
+                _ringList.Add(pool);
+                _surfacePrefabs[i] = prefab;
+            }
+            catch (System.ObjectDisposedException) when (assets.Closed) { return; }
+            catch (System.Exception error) { Debug.LogException(error, this); }
+        }
+        try { _headshot = await assets.LoadAsync<AudioClip>(PanelCatalog.Headshot); }
+        catch (System.ObjectDisposedException) when (assets.Closed) { return; }
+        catch (System.Exception error) { Debug.LogException(error, this); }
+    }
+
     private static PvpImpactEffects EnsureInstance()
     {
         if (_instance == null)
@@ -115,8 +161,6 @@ public sealed class PvpImpactEffects : MonoBehaviour
     private void EmitSurface(Vector3 position, Vector3 normal, PvpImpactSurface surface, Transform follow, float scale, float lifetime)
     {
         int surfaceIndex = Mathf.Clamp((int)surface, 0, SurfaceResourcePaths.Length - 1);
-        if (_surfacePrefabs[surfaceIndex] == null)
-            _surfacePrefabs[surfaceIndex] = Resources.Load<GameObject>(SurfaceResourcePaths[surfaceIndex]);
         GameObject prefab = _surfacePrefabs[surfaceIndex];
         if (prefab == null) return;
 
@@ -160,8 +204,19 @@ public sealed class PvpImpactEffects : MonoBehaviour
             _ringList[i].TickActive(now);
     }
 
+#if FPS_TEST_PLAYER && !UNITY_SERVER
+    internal bool StoneReady => _ringList.Count == SurfaceResourcePaths.Length && _headshot != null;
+    internal void StartValidation() => PrepareEffects();
+    internal void EmitValidation()
+    {
+        for (int i = 0; i < 20; i++)
+            EmitSurface(Vector3.zero, Vector3.up, (PvpImpactSurface)(i % 4), null, 1f, 1f);
+    }
+#endif
+
     private void OnDestroy()
     {
+        _sceneAssets?.Dispose();
         if (_instance == this)
             _instance = null;
     }

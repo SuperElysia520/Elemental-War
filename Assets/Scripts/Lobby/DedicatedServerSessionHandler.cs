@@ -222,8 +222,6 @@ internal sealed class DedicatedServerSessionHandler
         if (!state.IsDedicatedPvpServer || state.CurrentLobby.GameMode != LobbyGameMode.PVP) return;
         if (state.CurrentLobby.PlayerCount == 0 && state.PendingConnections.Count == 0)
             ReturnCoordinator.ResetDedicatedPvpRoom(owner, state, prepService, unbindCurrentLobby, notifyLobbyChanged);
-        else if (wasRoomOwner && !state.CurrentLobby.IsMatchmaking)
-            ReturnCoordinator.DissolveDedicatedRoom(owner, state, prepService, unbindCurrentLobby, notifyLobbyChanged);
         else if (wasRoomOwner)
             state.CurrentLobby.SetRoomOwner(state.JoinOrder.Count > 0 ? state.JoinOrder[0] : LobbyState.NoRoomOwner);
     }
@@ -242,6 +240,12 @@ internal sealed class DedicatedServerSessionHandler
         }
         string roomName = string.IsNullOrWhiteSpace(payload.roomName) ? "PVP公开房间" : payload.roomName.Trim();
         lobby.Initialize(roomName, LobbyGameMode.PVP);
+        if (!lobby.IsMatchmaking)
+        {
+            lobby.RoomCode.Value = UnityEngine.Random.Range(1000, 10000) * 100 + owner.GetGamePort() % 100;
+            lobby.Rules.Value = payload.rules;
+            lobby.PasswordKey = state.ClientProfiles[creatorClientId].roomAccess.passwordKey;
+        }
         lobby.SetRoomOwner(creatorClientId);
         state.RefreshDedicatedDiscoveryStatus(owner);
         Debug.Log("[Dedicated PVP] 房间已创建：" + roomName + "，owner=" + creatorClientId);
@@ -276,6 +280,7 @@ internal sealed class DedicatedServerSessionHandler
         string name = string.IsNullOrWhiteSpace(payload.playerName) ? "玩家" : payload.playerName;
         state.ClientNames[clientId] = name;
         PlayerProfileData profile = state.ClientProfiles.TryGetValue(clientId, out PlayerProfileData found) ? found : null;
+        if (profile != null) profile.roomAccess = null;
         state.CurrentLobby.AddPvpPlayer(clientId, name, profile);
         if (!state.JoinOrder.Contains(clientId)) state.JoinOrder.Add(clientId);
         if (state.IsDedicatedPvpServer && !state.CurrentLobby.HasRoomOwner) state.CurrentLobby.SetRoomOwner(clientId);

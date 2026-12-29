@@ -4,7 +4,7 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>对局 HUD 组合根：隐藏旧版占位面板，组装并驱动方案B深色毛玻璃主 HUD、局内聊天、双槽武器栏与局内设置。</summary>
+/// <summary>对局 HUD 组合根：组装并驱动方案B深色毛玻璃主 HUD、局内聊天、双槽武器栏与局内设置。</summary>
 [DisallowMultipleComponent]
 public class PvpGameHudUI : MonoBehaviour
 {
@@ -13,11 +13,6 @@ public class PvpGameHudUI : MonoBehaviour
     private const float ROSTER_REFRESH_INTERVAL = 0.25f;
 
     private static readonly Comparison<PvpPlayerCombat> TeamNumberComparison = CompareTeamNumber;
-    private static readonly string[] LegacyHiddenChildNames =
-    {
-        "ScoringPanel", "SelfHealthBarPanel", "TeamLifePanel", "WeaponPanel", "SettlementPanel"
-    };
-
     private readonly List<PvpPlayerCombat> _teamPlayers = new List<PvpPlayerCombat>(LobbyState.PvpTeamCapacity);
     private readonly FPS.Settings.PvpInMatchUiBootstrap _inMatchSettingsUi = new FPS.Settings.PvpInMatchUiBootstrap();
 
@@ -32,11 +27,8 @@ public class PvpGameHudUI : MonoBehaviour
     private bool _ownsWeaponHudInstance;
     private float _nextRosterRefreshTime;
 
-    public PvpDarkMainHudView DarkMainHud => _darkMainHud;
     public PvpMatchChatView ChatView => _darkMainHud != null ? _darkMainHud.ChatView : null;
     public PvpTacticalWeaponHudView TacticalWeaponHud => _tacticalWeaponHud;
-    public FPS.Settings.PvpInMatchSettingsView InMatchSettingsView => _inMatchSettingsUi.SettingsView;
-    public FPS.Settings.PvpMatchTelemetryHudView TelemetryHud => _inMatchSettingsUi.TelemetryHud;
 
     /// <summary>向场景中的 GamePanel 挂载对局 HUD 组合根并注入玩家注册表，由对局场景加载入口调用。</summary>
     public static PvpGameHudUI AttachTo(GameObject gamePanel, PvpPlayerRegistry playerRegistry = null)
@@ -67,11 +59,10 @@ public class PvpGameHudUI : MonoBehaviour
 
     private void Awake()
     {
-        HideLegacyChildren();
         Scene hostScene = gameObject.scene.IsValid() ? gameObject.scene : SceneManager.GetActiveScene();
         ResolveMainHud(hostScene);
         ResolveWeaponHud(hostScene);
-        _inMatchSettingsUi.Install(gameObject, _playerRegistry, null);
+        _inMatchSettingsUi.Install(hostScene);
     }
 
     private void OnEnable()
@@ -106,7 +97,7 @@ public class PvpGameHudUI : MonoBehaviour
             _nextRosterRefreshTime = Time.unscaledTime + ROSTER_REFRESH_INTERVAL;
         }
 
-        bool isOverlayOpen = _inMatchSettingsUi.EvaluateAndSuppressHostHud();
+        bool isOverlayOpen = InMatchOverlayRegistry.IsOverlayOpen;
         LobbyState lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
         if (_darkMainHud != null)
         {
@@ -116,20 +107,10 @@ public class PvpGameHudUI : MonoBehaviour
         UpdateWeaponHud(isOverlayOpen);
     }
 
-    private void HideLegacyChildren()
-    {
-        for (int i = 0; i < LegacyHiddenChildNames.Length; i++)
-        {
-            Transform child = transform.Find(LegacyHiddenChildNames[i]);
-            if (child != null && child.gameObject.activeSelf)
-                child.gameObject.SetActive(false);
-        }
-    }
-
     private void ResolveMainHud(Scene scene)
     {
         if (TacticalHudFormatting.TryFindInScene(scene, out _darkMainHud)) { _ownsMainHudInstance = false; _darkMainHud.BindRegistry(_playerRegistry); return; }
-        PvpDarkMainHudView prefab = Resources.Load<PvpDarkMainHudView>(MAIN_HUD_PREFAB_PATH);
+        PvpDarkMainHudView prefab = CombatHudMount.EditorFallback<PvpDarkMainHudView>(FPS.Resource.PanelCatalog.MainHud);
         if (prefab == null) return;
         _darkMainHud = Instantiate(prefab); _darkMainHud.name = "PvpDarkTacticalHud";
         _ownsMainHudInstance = true; _darkMainHud.BindRegistry(_playerRegistry);
@@ -138,7 +119,7 @@ public class PvpGameHudUI : MonoBehaviour
     private void ResolveWeaponHud(Scene scene)
     {
         if (TacticalHudFormatting.TryFindInScene(scene, out _tacticalWeaponHud)) { _ownsWeaponHudInstance = false; _tacticalWeaponHud.gameObject.SetActive(false); return; }
-        PvpTacticalWeaponHudView prefab = Resources.Load<PvpTacticalWeaponHudView>(WEAPON_HUD_PREFAB_PATH);
+        PvpTacticalWeaponHudView prefab = CombatHudMount.EditorFallback<PvpTacticalWeaponHudView>(FPS.Resource.PanelCatalog.WeaponHud);
         if (prefab == null) return;
         _tacticalWeaponHud = Instantiate(prefab); _tacticalWeaponHud.name = "PvpTacticalWeaponHud";
         _ownsWeaponHudInstance = true; _tacticalWeaponHud.gameObject.SetActive(false);

@@ -23,11 +23,22 @@ internal static class PartyRulesTests
         check(Rejected(() => store.Queue(players[1]), "owner_only"), "Members cannot initiate matching");
         check(Rejected(() => store.Queue(players[0]), "not_ready"), "Owner cannot match before every member is ready");
         for (int i = 1; i < 5; i++) store.Ready(players[i], true);
-        store.Queue(players[0]);
+        var queuedSoloState = store.Queue(players[0]);
+        check(queuedSoloState.ServerUnixSeconds == clock.GetUtcNow().ToUnixTimeSeconds()
+            && queuedSoloState.Party!.QueuedAtUnixSeconds == clock.GetUtcNow().ToUnixTimeSeconds()
+            && queuedSoloState.Party.EstimatedWaitSeconds == PartyStore.DefaultEstimatedWaitSeconds,
+            "Solo queued party receives authoritative queue timestamp and 45s cold-start estimated wait");
         check(Rejected(() => store.Join(players[6], a.Id), "party_matching"), "A queued party rejects late joiners");
         store.Ready(players[1], false);
-        check(store.Current(players[0]).Party!.State == "Waiting", "Cancel Ready removes the party from the queue");
-        store.Ready(players[1], true); store.Queue(players[0]); store.Queue(players[5]);
+        var cancelledByMember = store.Current(players[0]).Party!;
+        check(cancelledByMember.State == "Waiting" && cancelledByMember.QueuedAtUnixSeconds == 0 && cancelledByMember.EstimatedWaitSeconds == 0,
+            "Cancel Ready removes the party from the queue and clears queue timing metadata");
+        store.Ready(players[1], true); store.Queue(players[0]);
+        clock.Advance(TimeSpan.FromSeconds(18));
+        var pairReadyState = store.Queue(players[5]);
+        check(pairReadyState.Party!.EstimatedWaitSeconds <= 10,
+            "When an opponent party is already waiting in queue, dynamic estimated wait drops to immediate pairing window");
+        clock.Advance(TimeSpan.FromSeconds(2));
         store.MatchQueued([7777, 7778]);
         var redOrBlue = store.Current(players[0]).Party!;
         var other = store.Current(players[5]).Party!;
@@ -58,7 +69,10 @@ internal static class PartyRulesTests
             "Owner departure dissolves the party for every remaining member");
 
         var soloParties = players.Skip(6).Take(4).Select(p => store.Create(p).Party!).ToArray();
-        foreach (Profile p in players.Skip(6).Take(4)) store.Queue(p);
+        var postSampleQueue = store.Queue(players[6]).Party!;
+        check(postSampleQueue.EstimatedWaitSeconds == 11,
+            "Historical match wait samples (20s and 2s -> 11s average) dynamically drive subsequent estimated wait times");
+        foreach (Profile p in players.Skip(7).Take(3)) store.Queue(p);
         Parallel.For(0, 5, _ => store.MatchQueued([7777, 7778]));
         var assigned = players.Skip(6).Take(4).Select(p => store.Current(p).Party!.Match!).ToArray();
         check(assigned.Select(m => m.MatchId).Distinct().Count() == 2 && assigned.GroupBy(m => m.MatchId).All(g => g.Count() == 2)
@@ -85,6 +99,27 @@ internal static class PartyRulesTests
         full.MatchQueued([7777]);
         check(full.Admission(players[0]).Roster.Length == 10 && full.Admission(players[0]).Roster.Count(m => m.Team == 1) == 5,
             "Optional full-team policy packs ten solos into two five-player sides");
+
+        var customStore = new PartyStore(config, new ManualClock());
+        var lockedRoom = customStore.Create(players[12], new CreatePartyRequest("星野的战术车队", "测试地图1", 3, "8866")).Party!;
+        check(lockedRoom.Name == "星野的战术车队" && lockedRoom.MapName == "测试地图1" && lockedRoom.MaxMembers == 3 && lockedRoom.HasPassword,
+            "Custom room creation honors custom name, map, capacity (2..5), and password flag without exposing plaintext password");
+        check(Rejected(() => customStore.Create(players[13], new CreatePartyRequest("坏<房间>", "测试地图1", 5, null)), "invalid_room_name"),
+            "Invalid room name characters are rejected");
+        check(Rejected(() => customStore.Create(players[13], new CreatePartyRequest("正常房间", "不存在地图", 5, null)), "invalid_map"),
+            "Unconfigured map name is rejected");
+        check(Rejected(() => customStore.Create(players[13], new CreatePartyRequest("正常房间", "测试地图1", 1, null)), "invalid_capacity"),
+            "Out-of-range party capacity (<2 or >5) is rejected");
+        check(Rejected(() => customStore.Join(players[13], lockedRoom.Id), "password_required"),
+            "Password-protected party rejects empty password join");
+        check(Rejected(() => customStore.Join(players[13], lockedRoom.Id, "0000"), "wrong_password"),
+            "Password-protected party rejects wrong password");
+        customStore.Join(players[13], lockedRoom.Id, "8866");
+        customStore.JoinInvitation(players[14], players[12].AccountId, lockedRoom.Id);
+        check(customStore.Current(players[12]).Party!.Members.Length == 3,
+            "Correct password and direct captain invitation both admit members up to MaxMembers");
+        check(Rejected(() => customStore.Join(players[15], lockedRoom.Id, "8866"), "party_full"),
+            "Custom MaxMembers ceiling is enforced on join");
     }
 
     private sealed class ManualClock : TimeProvider

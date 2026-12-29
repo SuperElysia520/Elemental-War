@@ -165,10 +165,10 @@ public static class PvpWeaponAssetBuilder
             AssetDatabase.CreateAsset(definition, definitionPath);
         }
         JsonUtility.FromJsonOverwrite(data.definitionJson, definition);
-        definition.fireClip = LoadAudio(data.fireClip);
-        definition.reloadClip = LoadAudio(data.reloadClip);
-        definition.emptyReloadClip = LoadAudio(data.emptyReloadClip);
-        definition.equipClip = LoadAudio(data.equipClip);
+        definition.fireClip = null;
+        definition.reloadClip = null;
+        definition.emptyReloadClip = null;
+        definition.equipClip = null;
         definition.fireCues = LoadCues(data.fireCues);
         definition.reloadCues = LoadCues(data.reloadCues);
         definition.emptyReloadCues = LoadCues(data.emptyReloadCues);
@@ -398,7 +398,7 @@ public static class PvpWeaponAssetBuilder
                     : model.muzzle.localPosition + new Vector3(0.02f, -0.02f, -0.1f);
                 model.laserOrigin = NewPoint(output.transform, "LaserOrigin", fallbackLaser, Quaternion.identity);
             }
-            model.casingPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(data.casingPrefab);
+            model.casingPrefab = null; // 客户端预热后按武器编号绑定。
             model.muzzleEffects = BuildEffects(source.transform, output.transform, frame, false);
             model.suppressedMuzzleEffects = BuildEffects(source.transform, output.transform, frame, true);
             model.mechanicalAnimation = output.AddComponent<Animation>();
@@ -709,8 +709,7 @@ public static class PvpWeaponAssetBuilder
 
     private static Transform Find(Transform root, string name) => root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == name);
     private static AnimationClip FindClip(AnimationClip[] clips, string suffix) => clips.FirstOrDefault(c => c.name.EndsWith("|" + suffix, StringComparison.OrdinalIgnoreCase));
-    private static AudioClip LoadAudio(string path) => string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<AudioClip>(path);
-    private static PvpAudioCue[] LoadCues(SourceCue[] cues) => cues == null ? Array.Empty<PvpAudioCue>() : cues.Select(c => new PvpAudioCue { time = c.time, clip = LoadAudio(c.path) }).ToArray();
+    private static PvpAudioCue[] LoadCues(SourceCue[] cues) => cues == null ? Array.Empty<PvpAudioCue>() : cues.Select(c => new PvpAudioCue { time = c.time }).ToArray();
 
     private static Transform NewPoint(Transform parent, string name, Vector3 position, Quaternion rotation)
     {
@@ -849,7 +848,7 @@ public static class PvpWeaponAssetBuilder
                     main.loop = false;
                     particle.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 }
-                PrefabUtility.SaveAsPrefabAsset(effect, Output + "/Effects/" + name + "Impact.prefab");
+                PrefabUtility.SaveAsPrefabAsset(effect, "Assets/Resource/" + name + "Impact.prefab");
             }
             finally { Object.DestroyImmediate(effect); }
         }
@@ -879,8 +878,8 @@ public static class PvpWeaponAssetBuilder
                 throw new InvalidOperationException("Incomplete contact points or attachments: " + name);
             if (definition.modelPrefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length != 0 || definition.modelPrefab.GetComponentsInChildren<Animator>(true).Length != 0)
                 throw new InvalidOperationException("Character skeleton leaked into mechanical weapon: " + name);
-            if (model.fireAnimation == null || model.reloadAnimation == null || definition.fireClip == null)
-                throw new InvalidOperationException("Missing mechanical animation/audio: " + name);
+            if (model.fireAnimation == null || model.reloadAnimation == null || definition.fireClip != null)
+                throw new InvalidOperationException("Missing animation or unexpected built-in audio: " + name);
             if (!model.GetComponentsInChildren<MeshRenderer>(true).Any(r => r.name.StartsWith("Mechanical_", StringComparison.Ordinal)))
                 throw new InvalidOperationException("The weapon body was not extracted from the source skin: " + name);
             foreach (var renderer in model.GetComponentsInChildren<MeshRenderer>(true))
@@ -982,7 +981,7 @@ public static class PvpWeaponAssetBuilder
             weaponIndex++;
         }
         foreach (string name in new[] { "Stone", "Metal", "Wood", "Blood" })
-            if (AssetDatabase.LoadAssetAtPath<GameObject>(Output + "/Effects/" + name + "Impact.prefab") == null)
+            if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resource/" + name + "Impact.prefab") == null)
                 throw new InvalidOperationException("Missing impact effect: " + name);
         Directory.CreateDirectory("Logs/PvpMigration");
         File.WriteAllText("Logs/PvpMigration/weapon-assets.json", JsonUtility.ToJson(new ValidationReport

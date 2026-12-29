@@ -51,15 +51,38 @@ public sealed class LoginSceneController : MonoBehaviour
         if (sceneLoadOperation != null && !sceneLoadOperation.isDone)
             sceneLoadOperation.allowSceneActivation = true;
     }
-    private void Start()
+    private async void Start()
     {
         Time.timeScale = 1f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         if (string.IsNullOrEmpty(SuggestedUsername))
             SuggestedUsername = FPS.Settings.GameSettingsService.GetRememberedUsername();
+        processing = true;
+        try
+        {
+            var startup = ClientContentEvents.PrepareAsync(ReportUpdate);
+            if (!startup.IsCompleted) ReportUpdate(0f, "正在检查客户端更新…");
+            await startup;
+        }
+        catch (Exception error)
+        {
+            if (this == null) return;
+            Debug.LogException(error, this);
+            SetView(LoginViewState.Login, "客户端内容加载失败，请重启游戏以恢复上一版本。");
+            return;
+        }
+        if (this == null) return;
+        processing = false;
         SetView(account.HasSession ? LoginViewState.Ready : LoginViewState.Login,
             LoginSceneBootstrap.TakeMessage());
+    }
+
+    private void ReportUpdate(float progress, string message)
+    {
+        if (this == null || !processing) return;
+        SetLoadingProgress(progress);
+        SetView(LoginViewState.Loading, message);
     }
 
     public void ShowLogin()
@@ -144,7 +167,7 @@ public sealed class LoginSceneController : MonoBehaviour
         if (IsBusy || notifyingView || !IsLoginScene()) return;
         if (!account.HasSession) { SetView(LoginViewState.Login, "请先登录账号。"); return; }
         if (ViewState == LoginViewState.InitialName && RequiresInitialName) return;
-        if (!GameFlowScenes.TryValidateSceneAvailable(GameFlowScenes.MainMenu, out string error))
+        if (!GameFlowScenes.TryValidateSceneAvailable(GameFlowScenes.MultiplayerLobby, out string error))
         { SetView(LoginViewState.Ready, error); return; }
         processing = true;
         SetLoadingProgress(0f);
@@ -215,7 +238,7 @@ public sealed class LoginSceneController : MonoBehaviour
         yield return null;
         try
         {
-            sceneLoadOperation = SceneManager.LoadSceneAsync(GameFlowScenes.MainMenu, LoadSceneMode.Single);
+            sceneLoadOperation = SceneManager.LoadSceneAsync(GameFlowScenes.MultiplayerLobby, LoadSceneMode.Single);
             if (sceneLoadOperation == null) throw new InvalidOperationException("未能创建场景加载任务。");
             sceneLoadOperation.allowSceneActivation = false;
         }

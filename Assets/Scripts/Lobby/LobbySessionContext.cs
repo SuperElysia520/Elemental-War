@@ -15,6 +15,7 @@ internal struct LobbyConnectionPayload
     public string clientVersion;
     public int protocolVersion;
     public string gameTicket;
+    public CustomRoomRules rules;
 }
 
 /// <summary>客户端连接专用服时的房间操作枚举（保留序号稳定）。</summary>
@@ -30,7 +31,7 @@ internal enum LobbyConnectionOperation : byte
 internal static class LobbyProtocolHelper
 {
     public static byte[] EncodePayload(
-        string playerName, LobbyGameMode mode, LobbyConnectionOperation operation, string roomName, string ticket)
+        string playerName, LobbyGameMode mode, LobbyConnectionOperation operation, string roomName, string ticket, CustomRoomRules rules)
     {
         LobbyConnectionPayload payload = new LobbyConnectionPayload
         {
@@ -41,6 +42,7 @@ internal static class LobbyProtocolHelper
             clientVersion = Application.version,
             protocolVersion = LanDiscovery.AccountProtocolVersion,
             gameTicket = ticket,
+            rules = rules,
         };
         return Encoding.UTF8.GetBytes(JsonUtility.ToJson(payload));
     }
@@ -232,6 +234,8 @@ internal sealed class LobbySessionStateStore
             Mathf.Max(2, owner.PvpMaxPlayers),
             hasRoom && (CurrentLobby.IsStarted.Value || CurrentLobby.PvpIsPreparingMatch.Value),
             hasRoom,
-            canCreate);
+            canCreate,
+            hasRoom ? CurrentLobby.RoomCode.Value : 0,
+            hasRoom ? CurrentLobby.Rules.Value : default);
     }
 }

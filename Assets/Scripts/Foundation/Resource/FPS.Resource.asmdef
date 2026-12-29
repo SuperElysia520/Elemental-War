@@ -1,0 +1,6 @@
+{
+    "name": "FPS.Resource",
+    "references": [
+        "YooAsset"
+    ]
+}

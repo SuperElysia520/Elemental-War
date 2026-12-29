@@ -1,0 +1,1691 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 185f6993d5150494d98da50e26cb1c25, type: 3}
+  m_Name: BundleCollectorSetting
+  m_EditorClassIdentifier: 
+  ShowPackageView: 0
+  ShowEditorAlias: 0
+  UniqueBundleName: 0
+  Packages:
+  - PackageName: GamePackage
+    PackageDesc: 
+    EnableAddressable: 0
+    SupportExtensionless: 1
+    LocationToLower: 0
+    IncludeAssetGUID: 0
+    AutoCollectShaders: 1
+    IgnoreRuleName: NormalIgnoreRule
+    Groups:
+    - GroupName: DisplayText
+      GroupDesc: 
+      AssetTags: DisplayText
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/SocialText.json
+        CollectorGUID: 0aab4e58c1547074fb0490b8ec41be36
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfileText.json
+        CollectorGUID: 3d5424c3e847df9479736c2d771b6233
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/WardrobeText.json
+        CollectorGUID: e718c8b12c941cb4e92c26620abed49c
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ArsenalText.json
+        CollectorGUID: ac7576b7b981f5a46a2ecc8e3038a4f4
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/TrainingText.json
+        CollectorGUID: bc4385f6af1d36e4e81be6a974c42065
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/MatchmakingText.json
+        CollectorGUID: 2844182956b4eea4fb0caa5fb97b4839
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/NetworkText.json
+        CollectorGUID: d5e2aaefd09eaa944b6b92706befcc7c
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/SettingsDisplay.json
+        CollectorGUID: 883b868ba9f1dc04eab9f239932bf3b2
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/UITheme.json
+        CollectorGUID: 444d53cf461c7b94f9ff1eb5c18e3bb6
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/UpdatePresentation.json
+        CollectorGUID: cb6c5a960b8d95347924b876257a7bca
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/LobbyText.json
+        CollectorGUID: 6bb038fb00b64206bf8e5768bc9d9f11
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/CombatHudText.json
+        CollectorGUID: 96bdbf6770674009a29c896915bbb231
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ClientIndex
+      GroupDesc: 
+      AssetTags: ClientIndex
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/ClientIndex.json
+        CollectorGUID: 130696638beea3a42867b58c536ac46d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenUnifiedHome
+      GroupDesc: 
+      AssetTags: ScreenUnifiedHome
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/UnifiedHome.prefab
+        CollectorGUID: 9e7cd571eba37ec4ca3fc9d729a4c870
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenLobbyMatchBanner
+      GroupDesc: 
+      AssetTags: ScreenLobbyMatchBanner
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/LobbyMatchBanner.prefab
+        CollectorGUID: 1cf5d742501f69f4babd5785408b3b10
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenUnifiedTrainingStation
+      GroupDesc: 
+      AssetTags: ScreenUnifiedTrainingStation
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/TrainingStation.prefab
+        CollectorGUID: 0302ffb7c823a794cb559436a0abd9d7
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenExitMenu
+      GroupDesc: 
+      AssetTags: ScreenExitMenu
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Prefab/Mvc/ConfirmDialog.prefab
+        CollectorGUID: fe82153bbf96aa744b73767376db2a44
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenTipMenu
+      GroupDesc: 
+      AssetTags: ScreenTipMenu
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Prefab/Mvc/MessageDialog.prefab
+        CollectorGUID: afd6a87eff9c01c409cb3e1287714fff
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenLobbyMenu
+      GroupDesc: 
+      AssetTags: ScreenLobbyMenu
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Prefab/Mvc/CustomRoomPanel.prefab
+        CollectorGUID: 504cd8af9d1033b47a520f504c9ee1ef
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenRoomPanel
+      GroupDesc: 
+      AssetTags: ScreenRoomPanel
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Prefab/Mvc/RoomsPanel.prefab
+        CollectorGUID: 8c3107c42c1feee44909dfdc73feab80
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenInitialNamePanel
+      GroupDesc: 
+      AssetTags: ScreenInitialNamePanel
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Prefab/Mvc/InitialNamePanel.prefab
+        CollectorGUID: c29caf869ca533641ac769d093a8f231
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenUID
+      GroupDesc: 
+      AssetTags: ScreenUID
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Prefab/Mvc/LobbyIdentity.prefab
+        CollectorGUID: b5f7f51e706eca8499b8fe7907ca3877
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenPersonalHomepage
+      GroupDesc: 
+      AssetTags: ScreenPersonalHomepage
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Prefab/Mvc/ProfilePanel.prefab
+        CollectorGUID: d203e9ef18d7c5e4286a21115ecd5b60
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenSettingsPanel
+      GroupDesc: 
+      AssetTags: ScreenSettingsPanel
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Setting/SettingsPanel.prefab
+        CollectorGUID: 6682dd2873cc67f4f95414633ab236c2
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenWardrobe
+      GroupDesc: 
+      AssetTags: ScreenWardrobe
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Wardrobe.prefab
+        CollectorGUID: 0147c78565b242e489be866d14dc02e6
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenWeaponArsenal
+      GroupDesc: 
+      AssetTags: ScreenWeaponArsenal
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/WeaponArsenal.prefab
+        CollectorGUID: 529815ba29c1cce41950e84d3daaa594
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenTrainingRangeHudCanvas
+      GroupDesc: 
+      AssetTags: ScreenTrainingRangeHudCanvas
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/TrainingRange/TrainingRangeHudCanvas.prefab
+        CollectorGUID: 84df3253d579ca749ada27219d540452
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ScreenConfiguredCrosshairCanvas
+      GroupDesc: 
+      AssetTags: ScreenConfiguredCrosshairCanvas
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/ConfiguredCrosshairCanvas.prefab
+        CollectorGUID: 6ae226b8a1184aa98bef8132bb3842f7
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: WeaponAudio
+      GroupDesc: 
+      AssetTags: WeaponAudio
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Assult Rifle_1/Assault
+          Rifle_1 Fire.wav
+        CollectorGUID: b3a1b0f854d515b4798e653179fdaea9
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Sniper_1/Sniper_1
+          Mag Out.wav
+        CollectorGUID: b0d8c8961182aa34abc6f4221b489a65
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Sniper_1/Sniper_1
+          Mag In.wav
+        CollectorGUID: d88085430c41eed4c8cb50f6acc95547
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Assult Rifle_1/Assault
+          Rifle_1  Equip.wav
+        CollectorGUID: 4ec054a2f96c312449d544ca90f6b9dd
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Pistol_1/Pistol_1
+          Fire.wav
+        CollectorGUID: 5cf46115d1060b34da73bdd7142ba54e
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Pistol_1/Pistol_1
+          Mag In.wav
+        CollectorGUID: c6f742db31059134183c51cbd9faf8a5
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Pistol_1/Pistol_1
+          Mag Out.wav
+        CollectorGUID: 5eb06b5e7e9d0ae408b348ee6de52f1b
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Pistol_1/Pistol_1
+          Equip.wav
+        CollectorGUID: e0ef6a3c6ccb1c14fa7993240ec8b8b4
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Sniper_1/Sniper_1
+          Fire.wav
+        CollectorGUID: c5d5a6ea1c8c89343a5a43945f7bf1bf
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Sniper_1/Sniper_1
+          Bolt Pull.wav
+        CollectorGUID: 4802bedd34f55e7408bc933e82e2c297
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Sniper_1/Sniper_1
+          Bolt Push.wav
+        CollectorGUID: f4005663007abb44da78ddbee13666b5
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Art/Audio/Weapons/Sniper_1/Sniper_1
+          Equip.wav
+        CollectorGUID: d643ae83db2aef746b8f8c0eff133b6b
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: WeaponCasings
+      GroupDesc: 
+      AssetTags: WeaponCasings
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/PvpWeapons/Source/Prefabs/Weapons/Casing/5mm Casing.prefab
+        CollectorGUID: 5bfe3002879691849b7a1340ac4b704a
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Prefabs/Weapons/Casing/9mm Casing.prefab
+        CollectorGUID: 26e79d0b0e67a0c48abfba82d98027d4
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/PvpWeapons/Source/Prefabs/Weapons/Casing/7.62mm Casing.prefab
+        CollectorGUID: af363bf468502534bb337f607f39a75d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: CombatHud
+      GroupDesc: 
+      AssetTags: CombatHud
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/TacticalHud/HudGlowDot.png
+        CollectorGUID: 02909da0870fe1b4c898e5cd53d4d51a
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/TacticalHud/HudReloadRing.png
+        CollectorGUID: 3235397ec72c07b488145d997a6d47f0
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/TacticalHud/HudRoundedPill.png
+        CollectorGUID: 8c68b25ccaf1f5847b96e5d9b9dffdec
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/TacticalHud/HudSlantedBorder.png
+        CollectorGUID: ead3711d4275d154f90be06e7727fa36
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/TacticalHud/HudSolid.png
+        CollectorGUID: ef812b4e8a4b8a842930215a68fc61cf
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: CombatWeapons
+      GroupDesc: 
+      AssetTags: CombatWeapons
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/TacticalHud/HudWeapon-0.png
+        CollectorGUID: 6a17855f3f4a4ed428cc43a6cf07626f
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/TacticalHud/HudWeapon-1.png
+        CollectorGUID: 6ee024a15e923f84c9055b334e7a2532
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/TacticalHud/HudWeapon-2.png
+        CollectorGUID: d5a4c24946e7c55418ec6d32bcb461ff
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: Training
+      GroupDesc: 
+      AssetTags: Training
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/TrainingRange/TrainingArmoryIcons.png
+        CollectorGUID: 892037b55f2501d4a97361fbb0dc4deb
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: MenuArt
+      GroupDesc: 
+      AssetTags: MenuArt
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Back.png
+        CollectorGUID: e30bc116fa30e274d85dee6fec050552
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/MainMenu/bg-mask.png
+        CollectorGUID: 5b2e811e311e35c4b99324977e711ddc
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/SolidWhite.png
+        CollectorGUID: 85dac0f90d3cf9d4fbd2f45afa262d4d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: InitialName
+      GroupDesc: 
+      AssetTags: InitialName
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/InitialName/ButtonBc.png
+        CollectorGUID: 70e46055e0e13c94799935ce5940fdc7
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/InitialName/InputBc.png
+        CollectorGUID: e2b0c1474cdbd6a42b8545515589abcd
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/InitialName/NameBc.png
+        CollectorGUID: a8a941083bfc6bd439ebbbe58569c416
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Login/bc.png
+        CollectorGUID: 1832faac047d3484c8be7ac317b5f75c
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: HudBoard
+      GroupDesc: 
+      AssetTags: HudBoard
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/PvpDarkScoreboard.prefab
+        CollectorGUID: f148e406c625b2d44a438c629d04aa03
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: HudTelemetry
+      GroupDesc: 
+      AssetTags: HudTelemetry
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/PvpMatchTelemetryHud.prefab
+        CollectorGUID: 5d0e5d1b6d9b0d748a6ccc6c6828d803
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: HudWeaponHud
+      GroupDesc: 
+      AssetTags: HudWeaponHud
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/PvpTacticalWeaponHud.prefab
+        CollectorGUID: 60cc01cce66008e44b6040e4cfb32894
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: HudMainHud
+      GroupDesc: 
+      AssetTags: HudMainHud
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/PvpDarkTacticalHud.prefab
+        CollectorGUID: 599a9ba203557ea4f8ffba2c13d6e27c
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: HudSettings
+      GroupDesc: 
+      AssetTags: HudSettings
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/PvpInMatchSettingsPanel.prefab
+        CollectorGUID: ed3b4b2ef6ca0da44b231a8eb205fef3
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: RoomText
+      GroupDesc: 
+      AssetTags: RoomText
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/RoomText.json
+        CollectorGUID: 2dbd3d40f08e491fb1da69486e4ac163
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: SettingsText
+      GroupDesc: 
+      AssetTags: SettingsText
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/SettingsText.json
+        CollectorGUID: 70a1f7b5d84944bcbc511666739e6ed0
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: MatchResultText
+      GroupDesc: 
+      AssetTags: MatchResultText
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/MatchResultText.json
+        CollectorGUID: 24d0c1b5bec445ff89fb4b3a024b9b7b
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: CommonDialogText
+      GroupDesc: 
+      AssetTags: CommonDialogText
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/CommonDialogText.json
+        CollectorGUID: 209c6c8e58b142c3ba4c1be136d27d22
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: StoneFx
+      GroupDesc: 
+      AssetTags: StoneFx
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/StoneImpact.prefab
+        CollectorGUID: 95cd1d117b5d2a04691e631923bb942d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ImpactFx
+      GroupDesc: 
+      AssetTags: ImpactFx
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/MetalImpact.prefab
+        CollectorGUID: d4aa0679e60f0a244a7b437a1d784645
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/WoodImpact.prefab
+        CollectorGUID: 220ee22da11db1747a56d438dbb82d4e
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/BloodImpact.prefab
+        CollectorGUID: 6f37b9a9ea8e0854d8fa7ea01d0b638a
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ShortSounds
+      GroupDesc: 
+      AssetTags: ShortSounds
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: "Assets/Resource/Audio/\u7206\u5934\u51FB\u6740.mp3"
+        CollectorGUID: 26a2f687958e22e4c99c40ae61695f5a
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: "Assets/Resource/Audio/\u70B9\u6309\u6309\u94AE.mp3"
+        CollectorGUID: a6e0739a27ecefe4caa599726ab35ca7
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: PlayerAvatar0
+      GroupDesc: 
+      AssetTags: PlayerAvatar0
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic1.jpg
+        CollectorGUID: 8e655eba103b16e40bdf764513f2055d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic2.jpg
+        CollectorGUID: 3d98166db7225bd4e9cd4df15602b168
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic3.jpg
+        CollectorGUID: a48f1fa300726a34fbda90a4378e8547
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic4.jpg
+        CollectorGUID: df1d0765c21b71e45900b2f7bae2ebdd
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic5.jpg
+        CollectorGUID: 162976c0e999eea4083498de1a275a35
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: PlayerAvatar1
+      GroupDesc: 
+      AssetTags: PlayerAvatar1
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic6.jpg
+        CollectorGUID: 7fa11bd80b38f2c468f2d704d714bfeb
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic7.jpg
+        CollectorGUID: beca76a833a8ee24d97180acca1a6068
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic8.png
+        CollectorGUID: 0e87b6029540e54428b0c7705d607ad5
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic9.png
+        CollectorGUID: efdb1091f184c4e4197e5a37f170b083
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic10.jpg
+        CollectorGUID: 8884439d83d574d49ba4b2b19b8a0ead
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: PlayerAvatar2
+      GroupDesc: 
+      AssetTags: PlayerAvatar2
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic11.jpg
+        CollectorGUID: eda1d85db24ca5f4ea2211c5a2885fec
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic12.jpg
+        CollectorGUID: 98df81e01e521a647a4669ed1bb74d0b
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic13.jpg
+        CollectorGUID: 568c194af4f432941ba92f44a8621363
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic14.jpg
+        CollectorGUID: eb49eedf1f208744fa5f928a807a08ea
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic15.png
+        CollectorGUID: 8593d4532ff3969418920d4dbd5457df
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: PlayerAvatar3
+      GroupDesc: 
+      AssetTags: PlayerAvatar3
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic16.png
+        CollectorGUID: 1bf85ef4aa9affb4d931acf911bcede7
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic17.jpg
+        CollectorGUID: b4c85050691d1d24bb9c24e7157ac03a
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic18.jpg
+        CollectorGUID: 4fe90099f0515f842b2ace408f4f7892
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic19.jpg
+        CollectorGUID: 73951191a56c49e44ae2a51a092ef72b
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic20.jpg
+        CollectorGUID: 0900fecc11e49f945a0cf06f6f898186
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: PlayerAvatar4
+      GroupDesc: 
+      AssetTags: PlayerAvatar4
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic21.jpg
+        CollectorGUID: e5ec65262f6a98c4db2dd5f9409093ee
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic22.jpg
+        CollectorGUID: 65e8927b7aabfc64cb25ddc1f1cf508d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic23.jpg
+        CollectorGUID: c26056b2cd92ee24bb12af83c940c212
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic24.jpg
+        CollectorGUID: 6ffd69d25db1ea44aa27158c629f8914
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic25.jpg
+        CollectorGUID: 8b73df681142b51488c7af326bb4b63a
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: PlayerAvatar5
+      GroupDesc: 
+      AssetTags: PlayerAvatar5
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic26.jpg
+        CollectorGUID: 2f5031c939ec57a418ae65862aad1b59
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic27.jpg
+        CollectorGUID: f8418d70ed482d64682a1e8d93e710c2
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic28.jpg
+        CollectorGUID: 0cad93cf02cbbe640be97406a4cb0c3b
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic29.png
+        CollectorGUID: 704b13050c4c56b47bdc1314c4b8bbed
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/ProfilePicture/pic30.png
+        CollectorGUID: fd63a5c6ab1b28e4193c5e90d8728274
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: ArsenalExtra
+      GroupDesc: 
+      AssetTags: ArsenalExtra
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Arsenal/UI_Battery_White_512.png
+        CollectorGUID: e9d9f9d52fd500d4abd4fce6913d93ab
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/UI_Crosshair_White_512.png
+        CollectorGUID: c969d010453d3e9429a02a74a59fb44d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/UI_Key_White_512.png
+        CollectorGUID: 268990f02e2b70443be83e55150667c5
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/UI_Pencil_White_512.png
+        CollectorGUID: 15cf9640e9f8fc941afcc19a3ddc2e86
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/UI_Pistol_White_512.png
+        CollectorGUID: c6f3666daabf54042866a2ff11c11bad
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/UI_Rifle_White_512.png
+        CollectorGUID: 7e030b023a55afb40889c28bc237613f
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: SharedUI
+      GroupDesc: 
+      AssetTags: SharedUI
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Chat/ChatIcon.png
+        CollectorGUID: f13682dba3f4eb94c91e4c5beb2a9597
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/UI/home-icon.png
+        CollectorGUID: 9cf0dd36dd1f4624a9d4260b062a6229
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/FriendIcon.png
+        CollectorGUID: 0dd2c5d93b262f14fa7aebe2fdd66424
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/SettingIcon.png
+        CollectorGUID: 91c43218bec548944a1d6d35d061e9b2
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/chevron_left.png
+        CollectorGUID: 3371f31e78feb394e8bccade47f263d6
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: Profile
+      GroupDesc: 
+      AssetTags: Profile
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Profile/Boy.png
+        CollectorGUID: 68977bcaa784afc49bd65a2ff8c01955
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Profile/Girl.png
+        CollectorGUID: 8e9688f56beb73b4daf34f2c2c035afe
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Profile/ProfilePaper.png
+        CollectorGUID: 9bf865c0a22e4791a5821327f26d7066
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Profile/ProfileTab.png
+        CollectorGUID: 889b70be5eba44859b55fb57aa8f9cfe
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Profile/Signature.png
+        CollectorGUID: 95e06024f3ce2a84fb1d1f1bea96e541
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: Settings
+      GroupDesc: 
+      AssetTags: Settings
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Setting/CrosshairIcon.png
+        CollectorGUID: 096bd2bbefd0d7847bb40ba6684be7cf
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Setting/KeybordIcon.png
+        CollectorGUID: 0d6c53003509b9e4abd749a4937bb49c
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Setting/OperationIcon.png
+        CollectorGUID: 5c1170e55a676414998576e21f28fc34
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Setting/PictureIcon.png
+        CollectorGUID: d64518fa8bc5bb3488d49e34c47f23d6
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Setting/PrivacyIcon.png
+        CollectorGUID: 617612c22476ccb42bdfd029d5484620
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Setting/VoiceIcon.png
+        CollectorGUID: ca2c7179f06ed1f4daffa0781748de55
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: CustomRoom
+      GroupDesc: 
+      AssetTags: CustomRoom
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/TrainingRange/Copy.png
+        CollectorGUID: ef6fa3eac3460aa4a970c5fe1c11fb40
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/TrainingRange/Invite.png
+        CollectorGUID: 796d5d5e6bcb75743abaf7b342f0071d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/TrainingRange/Swap.png
+        CollectorGUID: 4997eb900a0c68345be4b13f3b037ca3
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/TrainingRange/desert-eagle.png
+        CollectorGUID: bb2a505cfdf0d2640a320720ca8809db
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/TrainingRange/logout.png
+        CollectorGUID: 436cb5f5425368c4eb1748fcfb6a331d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: WardrobeExtra
+      GroupDesc: 
+      AssetTags: WardrobeExtra
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Wardrobe/exec-35d900bd-2049-4792-8310-16199bbca8a8.png
+        CollectorGUID: 68f79a0ddb9798744b0bb93ba10773e2
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/exec-3e565a64-746e-4fcc-8675-1731f427fd69.png
+        CollectorGUID: 2a99dd8fc11052748a9002fc0a003baa
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/exec-5b4ed225-daaa-43b1-946f-4f1860ba3de1.png
+        CollectorGUID: 08a2cd2f7103aa540806114f7db96baa
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/exec-6a3348e4-725d-45ad-9e97-4a1e5c2a93f4.png
+        CollectorGUID: 4d6de447b4ef80c47a684b8d893667bd
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/exec-913957b6-fa1b-4385-a4c9-dbb3ea63f3bc.png
+        CollectorGUID: fb95a47c09337cf489c546809cd4d7c5
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/exec-de7c7a44-c346-45db-9937-2e6607b74924.png
+        CollectorGUID: 7476131a92786bc49b9d1901fc743ea3
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/exec-f0ab083b-1137-4fcc-a92b-e31fc64d5b2a.png
+        CollectorGUID: f574f23736a41c34591175f92d843c2b
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/exec-f272c483-0524-4e77-8f61-8e7c11c4e426.png
+        CollectorGUID: f9593275bdb9f69488a3e402b25514cf
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: Lobby
+      GroupDesc: 
+      AssetTags: Lobby
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/MapPreview.png
+        CollectorGUID: 506226a9ebbaef5478f99e0d2278e4e6
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/desert-eagle.png
+        CollectorGUID: 1501f0c23029a0245b819a6b09a55df3
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/EmailIcon.png
+        CollectorGUID: b368163c227c3004d84a43bb92d8d75c
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/List.png
+        CollectorGUID: 7016a00000d9dd14f8418460017e4367
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: RoomList
+      GroupDesc: 
+      AssetTags: RoomList
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/clockwise-rotation.png
+        CollectorGUID: a05db95c92fc0354bb2b265bd0a15fc4
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/Lightning.png
+        CollectorGUID: 00c5b42cd0b97ca4e8f7285a8db35048
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/UnifiedLobby/Plus.png
+        CollectorGUID: 97daf3ad193d21f419d4ad5c26931d10
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: Wardrobe
+      GroupDesc: 
+      AssetTags: Wardrobe
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Wardrobe/Accessory-1.png
+        CollectorGUID: 5bc9f7c4dffc34d4daa31e8ab8f16c87
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Bottom-0.png
+        CollectorGUID: 4deb55c07b14d1744ac4b46fe139671d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Bottom-1.png
+        CollectorGUID: 73d798f02ac88d34cb7bbf7a8507895a
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Gloves-1.png
+        CollectorGUID: 655049f95d0769e4698c733ae95d6fc7
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Hair-0.png
+        CollectorGUID: 6c3402887ce4dc14896cc2e6a9b3adab
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Hair-1.png
+        CollectorGUID: e4d6d83b4700115419584b91c15ede5e
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Hat-1.png
+        CollectorGUID: 8edfda3c117bf1444a2715a77c20dd87
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/ItemPalette.png
+        CollectorGUID: 2723ad4f9526821438b6ad95990d97a8
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Jacket-1.png
+        CollectorGUID: a43bf2137cf649246bb5cefabbe687af
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Jacket-2.png
+        CollectorGUID: 3fb5d64a8b6b61b498d565f0b37f5a95
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Jacket-3.png
+        CollectorGUID: 0bd4b5ec23d5177418da3db310e7e184
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Shoes-0.png
+        CollectorGUID: 416bed3dd81938640b06cd5cd8113ef7
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Shoes-1.png
+        CollectorGUID: 1335f944bd6e527468a939f7a018a1b3
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Top-0.png
+        CollectorGUID: 940242216b85b11479ae0ae66e5a701d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Wardrobe/Top-1.png
+        CollectorGUID: 62dbee30d2e4bff4fb4297a91d496318
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+    - GroupName: Arsenal
+      GroupDesc: 
+      AssetTags: Arsenal
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/Resource/UI/Arsenal/Muzzle-0.png
+        CollectorGUID: 2786d9041fd4e54429387e9019bd9694
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Muzzle-1.png
+        CollectorGUID: 1fa9581ff4026184998f096a0142c99e
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Sight-0.png
+        CollectorGUID: 2f0e72b5aeaf8f34e9173260d9b74f0d
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Sight-1.png
+        CollectorGUID: 3c016765c2e1a6a4fa5efdda3ef9130f
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Sight-2.png
+        CollectorGUID: c7c0f31f4da0fb845901bfe43403daf6
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Sight-3.png
+        CollectorGUID: 83b11820844321947925bbf4a4383525
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Sight-4.png
+        CollectorGUID: dd9a9e07a73b6fa4b9dbcef0d2044e79
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Sight-5.png
+        CollectorGUID: 61a88b2d015d6ff48abce53e548619b2
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Underbarrel-0.png
+        CollectorGUID: b09c0b3c7ae061f45aae41dc0385614a
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Underbarrel-1.png
+        CollectorGUID: c6e87a41fb43960458d1672a25e618a7
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Weapon-0.png
+        CollectorGUID: 4e0f8b51b0f1a414fa1794ef409a71dc
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Weapon-1.png
+        CollectorGUID: 832dcfc19ba434b408856e12fb492462
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Resource/UI/Arsenal/Weapon-2.png
+        CollectorGUID: 173c14b349d3a574aa7b36150a8b06c3
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackGroup
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 

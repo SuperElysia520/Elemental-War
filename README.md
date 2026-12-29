@@ -16,6 +16,7 @@
   - 负责账号注册登录、9 位数字 UID、角色外观与武器配装云存档、个人主页与生涯战绩统计、好友/私聊/队聊社交、队伍匹配及一次性专服入场票据签发与核验。
 - **正式场景流转**：
   - 客户端：`Login` → `GameLobby`（统一大厅主页 `UnifiedHome`）→ `GamePVP` → `GameLobby`
+  - 训练场：`GameLobby` → `TrainingRange` → `GameLobby`（仅客户端）
   - 专用服：`GameLobby`（无头待命）→ `GamePVP` → 结算回收回 `GameLobby`
 
 ## 项目结构
@@ -25,21 +26,17 @@ FPS/
 ├── Assets/
 │   ├── Scripts/
 │   │   ├── Account/          # 自建后端 HTTP 客户端、证书指纹校验、数字 UID、社交与档案模型
-│   │   ├── Base/             # 单例基类与通用状态机基类
-│   │   ├── Combat/           # 受击部位与伤害基础组件
+│   │   ├── CoreData/         # 场景入口、角色档案、武器定义与共享接口
 │   │   ├── Customization/    # 角色衣柜换装、染色、预览相机与网络外观同步
 │   │   ├── Lobby/            # NGO 房间状态、专服发现（+41000）、组队匹配客户端与专服引导
-│   │   ├── Manager/          # 游戏与 UI 管理器
 │   │   ├── Player/           # 玩家移动/姿态控制、全身 PVP 控制器、第一人称手臂与配装战斗
 │   │   ├── PvpWeapons/       # PVP 武器数值、弹道、后坐力与音效表现
 │   │   ├── UI/               # 登录、统一大厅 MVC（Home/Wardrobe/Arsenal/Profile/Social/CustomRoom）与战术 HUD
-│   │   ├── Enemy/            # 历史遗留单机敌人状态机脚本（未接入正式 PVP 流程）
+│   │   ├── Training/         # 训练靶场、假人、靶标、武器整备与命中统计
 │   │   ├── NetTest/          # 网络联调辅助脚本
-│   │   ├── Testing/          # 本地冒烟探测脚本
-│   │   └── Utils/            # 通用工具类
+│   │   └── Testing/          # 本地冒烟探测脚本
 │   ├── Editor/               # 专服/客户端构建器、场景与大厅离线校验工具
-│   ├── Scenes/               # 正式场景（Login、GameLobby、GamePVP 等）
-│   ├── Prefabs/              # 基础角色与通用预制体
+│   ├── Scenes/               # 正式场景（Login、GameLobby、GamePVP、TrainingRange）
 │   ├── PvpWeapons/           # PVP 武器模型与资源
 │   ├── Resources/            # 运行时动态加载资源（PVP 网络玩家预制体、自定义角色、账号配置等）
 │   ├── Resource/             # UI 预制体、字体、音效、贴图与大厅表现资产
@@ -63,7 +60,7 @@ FPS/
 | **Input System + Cinemachine + TextMesh Pro** | 输入控制、相机控制与高清晰度 UI 文本渲染 |
 | **Newtonsoft Json (`com.unity.nuget.newtonsoft-json`)** | 账号与社交协议 JSON 序列化 |
 | **CombatGirlsCharacterPack & Unity Toon Shader** | 核心角色时装资产与卡通着色器 |
-| **Low Poly FPS Pack & EffectCore** | 枪械部件、弹壳/枪口火焰与受击粒子特效 |
+| **Low Poly FPS Pack** | 枪械部件、弹壳/枪口火焰与受击粒子特效 |
 | **MagicaCloth2** | 角色局部物理布料组件库 |
 | **ParrelSync** | 本机多开客户端联机调试 |
 

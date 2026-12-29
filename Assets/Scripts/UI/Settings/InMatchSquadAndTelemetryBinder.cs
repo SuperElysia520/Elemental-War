@@ -36,15 +36,6 @@ namespace FPS.Settings
             return new MatchTelemetrySnapshot(smoothedFps, pingMs, 0);
         }
 
-        /// <summary>读取当前对局蓝红比分并格式化为顶栏胶囊富文本，无联机房间时回退0比0，零GC。</summary>
-        public static string BuildMatchScoreText(StringBuilder builder)
-        {
-            LobbyState lobby = LobbyManager.Instance != null ? LobbyManager.Instance.CurrentLobby : null;
-            int blueKills = lobby != null && lobby.GameMode == LobbyGameMode.PVP ? lobby.BlueKills.Value : 0;
-            int redKills = lobby != null && lobby.GameMode == LobbyGameMode.PVP ? lobby.RedKills.Value : 0;
-            return MatchTelemetryFormatter.FormatScoreCapsule(builder, blueKills, redKills, LobbyState.PvpKillTarget);
-        }
-
         /// <summary>收集最多4名同队队友状态并刷新小队卡片与全队静音按钮表现，零GC。</summary>
         public void RefreshSquadCards(InMatchSquadRowView[] squadRows, StringBuilder builder)
         {

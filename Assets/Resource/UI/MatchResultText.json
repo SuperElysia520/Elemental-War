@@ -1,0 +1,14 @@
+{
+  "blueWin": "",
+  "redWin": "",
+  "returnFailure": "无法返回大厅，请检查 GameLobby 场景配置。",
+  "returnCountdown": "",
+  "returning": "",
+  "enemyAgent": "",
+  "defeatedBy": "",
+  "headshotTag": "",
+  "ironSight": "",
+  "quietSight": "",
+  "ms": "",
+  "loss": ""
+}

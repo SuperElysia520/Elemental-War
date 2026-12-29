@@ -15,8 +15,19 @@ public static class PvpDedicatedServerBuilder
     [MenuItem("Tools/PVP Dedicated Server/Build Windows Client")]
     public static void BuildWindowsClient()
     {
-        const string outputPath = "Builds/RainyunTrial/Client/FPS.exe";
+        FpsPatchPublisher.PrepareClient();
+        FpsPatchEnvironment.WithBackend(true, BuildClientPlayer);
+    }
+
+    private static void BuildClientPlayer()
+    {
+        string outputPath = FpsPatchPublisher.EXE;
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
+        HybridCLR.Commands.PrebuildCommand.GenerateAll();
+        string resources = FpsPatchAssets.Build("1");
+        // HybridCLR 生成裁剪程序集期间使用 VS 工程导出，交付构建需要实际可执行文件。
+        UnityEditor.WindowsStandalone.UserBuildSettings.createSolution = false;
+        EditorUserBuildSettings.buildScriptsOnly = false;
 
         var options = new BuildPlayerOptions
         {
@@ -25,13 +36,16 @@ public static class PvpDedicatedServerBuilder
             target = BuildTarget.StandaloneWindows64,
             subtarget = (int)StandaloneBuildSubtarget.Player,
             options = BuildOptions.None,
+            extraScriptingDefines = FpsPatchPublisher.Channel == "test"
+                ? new[] { "FPS_TEST_PLAYER" }
+                : System.Array.Empty<string>(),
         };
 
         BuildReport report = BuildWithAccountTransport(options, false);
-        if (report.summary.result == BuildResult.Succeeded)
-            Debug.Log("[PVP Client] 构建完成：" + outputPath + "，大小=" + report.summary.totalSize + " bytes。");
-        else
-            Debug.LogError("[PVP Client] 构建失败：" + report.summary.result + "。请查看 Unity Build 日志。");
+        if (report.summary.result != BuildResult.Succeeded)
+            throw new UnityEditor.Build.BuildFailedException("客户端构建失败 " + report.summary.result);
+        FpsPatchPublisher.PackageClient(resources);
+        Debug.Log("[PVP Client] 构建完成：" + outputPath + "，大小=" + report.summary.totalSize + " bytes。");
     }
 
     [MenuItem("Tools/PVP Dedicated Server/Build Windows Server")]
@@ -68,7 +82,8 @@ public static class PvpDedicatedServerBuilder
             options = BuildOptions.Development,
         };
 
-        BuildReport report = BuildWithAccountTransport(options, true);
+        BuildReport report = null;
+        FpsPatchEnvironment.WithBackend(false, () => report = BuildWithAccountTransport(options, true));
         if (report.summary.result == BuildResult.Succeeded)
         {
             WriteServerLauncherScripts(target, outputPath);
@@ -78,8 +93,7 @@ public static class PvpDedicatedServerBuilder
         }
         else
         {
-            Debug.LogError("[Dedicated PVP] 构建失败：" + report.summary.result +
-                           "。请查看本条日志之前的 Unity Build 错误以确认具体原因。");
+            throw new UnityEditor.Build.BuildFailedException("专服构建失败 " + report.summary.result);
         }
     }
 

@@ -20,7 +20,7 @@ public static class LoginSceneBootstrap
     }
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != GameFlowScenes.MainMenu) return;
+        if (scene.name != GameFlowScenes.MultiplayerLobby) return;
         var existing = FindLoader(scene);
         if (existing != null) { existing.ReuseAuthenticatedProfile = true; return; }
         var root = new GameObject("LobbyProfileLoader");

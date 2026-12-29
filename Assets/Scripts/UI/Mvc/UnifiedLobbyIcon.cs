@@ -7,7 +7,7 @@ namespace FPS.UI
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class UnifiedLobbyIcon : MaskableGraphic
     {
-        public enum Symbol { Person, Team, Crosshair, Rooms, Shirt, Rifle, Mail, Settings, Exit, Chevron, Chat, AddPerson, Block }
+        public enum Symbol { Person, Team, Crosshair, Rooms, Shirt, Rifle, Mail, Settings, Exit, Chevron, Chat, AddPerson, Block, Wings, Shield, Crown, Swap, Copy, Check, Lock, Plus, Signal, Warning }
         public Symbol symbol;
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
@@ -42,6 +42,38 @@ namespace FPS.UI
                 case Symbol.AddPerson:
                     Person(mesh,.34f,.29f,.17f);
                     Line(mesh,.59f,.49f,.95f,.49f,.075f);Line(mesh,.77f,.31f,.77f,.67f,.075f);break;
+                case Symbol.Wings:
+                    for (int i = 0; i < 2; i++)
+                    {
+                        float side = i == 0 ? 1 : -1;
+                        for (int j = 0; j < 3; j++)
+                            Line(mesh,.5f+side*(.49f-j*.11f),.11f+j*.22f,.5f+side*(.14f-j*.05f),.29f+j*.19f,.1f);
+                        Line(mesh,.5f+side*.17f,.22f,.5f,.86f,.09f);
+                    }
+                    break;
+                case Symbol.Shield:
+                    Line(mesh,.12f,.23f,.5f,.04f,.07f); Line(mesh,.5f,.04f,.88f,.23f,.07f);
+                    Line(mesh,.12f,.2f,.18f,.68f,.07f); Line(mesh,.88f,.2f,.82f,.68f,.07f);
+                    Line(mesh,.18f,.66f,.5f,.95f,.07f); Line(mesh,.82f,.66f,.5f,.95f,.07f);
+                    Poly(mesh,new[]{new Vector2(.26f,.3f),new Vector2(.5f,.18f),new Vector2(.74f,.3f),new Vector2(.69f,.61f),new Vector2(.5f,.77f),new Vector2(.31f,.61f)}); break;
+                case Symbol.Crown:
+                    Rect(mesh,.12f,.8f,.76f,.09f);
+                    Poly(mesh,new[]{new Vector2(.04f,.22f),new Vector2(.32f,.44f),new Vector2(.5f,.12f),new Vector2(.68f,.44f),new Vector2(.96f,.22f),new Vector2(.87f,.72f),new Vector2(.13f,.72f)});break;
+                case Symbol.Swap:
+                    Line(mesh,.12f,.3f,.91f,.3f,.13f); Line(mesh,.7f,.13f,.92f,.34f,.13f);
+                    Line(mesh,.88f,.7f,.09f,.7f,.13f); Line(mesh,.3f,.87f,.08f,.66f,.13f);break;
+                case Symbol.Copy:
+                    Box(mesh,.09f,.08f,.57f,.66f,.07f);Box(mesh,.32f,.28f,.57f,.66f,.07f);break;
+                case Symbol.Check:
+                    Line(mesh,.08f,.48f,.39f,.79f,.16f); Line(mesh,.31f,.8f,.91f,.2f,.16f);break;
+                case Symbol.Lock:
+                    Ring(mesh,.5f,.34f,.23f,.1f);Rect(mesh,.14f,.42f,.72f,.5f);break;
+                case Symbol.Plus:
+                    Rect(mesh,.1f,.43f,.8f,.14f);Rect(mesh,.43f,.1f,.14f,.8f);break;
+                case Symbol.Signal:
+                    for(int i=0;i<4;i++)Rect(mesh,.04f+i*.24f,.71f-i*.21f,.16f,.24f+i*.21f);break;
+                case Symbol.Warning:
+                    Poly(mesh,new[]{new Vector2(.5f,.04f),new Vector2(.98f,.9f),new Vector2(.02f,.9f)});break;
                 case Symbol.Block:
                     Ring(mesh,.5f,.5f,.36f,.07f);Line(mesh,.25f,.75f,.75f,.25f,.07f);break;
             }

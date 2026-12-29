@@ -46,7 +46,7 @@ internal sealed class LobbyLocalProfileSyncService
         _refreshRoutine = null;
     }
 
-    public void RefreshProfile(LobbyManager owner, LobbySessionStateStore state)
+    private void RefreshProfile(LobbyManager owner, LobbySessionStateStore state)
     {
         NetworkManager networkManager = NetworkManager.Singleton;
         if (state.IsDedicatedPvpServer || !state.IsDedicatedPvpSession || networkManager == null ||

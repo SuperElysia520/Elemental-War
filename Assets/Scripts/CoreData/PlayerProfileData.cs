@@ -95,6 +95,7 @@ public class PlayerProfileData
     public PlayerCareerRecord career;
     public string DisplayName => personal != null && !string.IsNullOrWhiteSpace(personal.displayName) ? personal.displayName : username;
     public MatchAdmissionData match;
+    public RoomAccessData roomAccess;
     public CharacterAppearanceData appearance = CharacterAppearanceData.Default;
     public PvpLoadoutData loadout = PvpLoadoutData.Default;
 }
@@ -131,9 +132,6 @@ public static class AccountUid
 {
     public const int First = 111100001;
     public const int Last = 999999999;
-    // Preserve accounts registered before this feature. Keep this cutover fixed in later builds.
-    public static readonly DateTime EnabledAtUtc = new DateTime(2026, 11, 10, 1, 21, 16, DateTimeKind.Utc);
-    public static bool IsLegacyRegistration(DateTime createdAtUtc) => createdAtUtc.ToUniversalTime() < EnabledAtUtc;
     public static bool IsValid(int value) => value >= First && value <= Last;
     public static string Format(int value, string legacyId = null) => IsValid(value) ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : value == 0 ? legacyId ?? "" : "";
 }

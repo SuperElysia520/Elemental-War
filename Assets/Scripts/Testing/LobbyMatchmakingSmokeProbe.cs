@@ -65,7 +65,7 @@ public sealed class LobbyMatchmakingSmokeProbe : MonoBehaviour
         if (!success || finished) yield break;
         if (SceneManager.GetActiveScene().name == GameFlowScenes.Login)
         {
-            yield return SceneManager.LoadSceneAsync(GameFlowScenes.MainMenu);
+            yield return SceneManager.LoadSceneAsync(GameFlowScenes.MultiplayerLobby);
             while (!finished && (!account.IsAuthenticated || account.IsBusy ||
                 LoginSceneBootstrap.FindLoader(SceneManager.GetActiveScene()) == null ||
                 !LoginSceneBootstrap.FindLoader(SceneManager.GetActiveScene()).IsReady)) yield return null;

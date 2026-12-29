@@ -109,6 +109,7 @@ namespace FPS.Settings
         {
             if (feedback.activeSelf && Time.unscaledTime > _feedbackUntil) feedback.SetActive(false);
             _interaction.TickDisplayCountdown(_saved);
+            if (InMatchOverlayRegistry.IsInviteOpen || InMatchOverlayRegistry.IsEscapeConsumedThisFrame) return;
             Keyboard keyboard = Keyboard.current;
             if (IsCapturing) { _interaction.TickCapture(keyboard); return; }
             if (TryConsumeEscapeShortcut(keyboard) || modal.activeSelf) return;
@@ -145,7 +146,8 @@ namespace FPS.Settings
             for (int i = 0; i < rows.Length; i++) if (rows[i].dropdown != null) rows[i].dropdown.Hide();
             SelectedTab = index;
             _subNodes.ApplyTabVisuals(index, this, SettingsPalette.Gold, SettingsPalette.White);
-            titleText.text = index < SettingsSchema.PageHeadings.Length ? SettingsSchema.PageHeadings[index] : SettingsSchema.Titles[index] + "设置";
+            string heading = index < SettingsSchema.PageHeadings.Length ? SettingsSchema.PageHeadings[index] : SettingsSchema.Titles[index] + "设置";
+            titleText.text = ClientContentEvents.GetRules()?.SettingsTitle(index, heading) ?? heading;
             titleText.cachedTextGenerator.Invalidate(); titleText.SetAllDirty();
             if (titleEnglish != null && index < SettingsSchema.Subtitles.Length) titleEnglish.text = SettingsSchema.Subtitles[index];
             Canvas.ForceUpdateCanvases();
@@ -166,10 +168,11 @@ namespace FPS.Settings
             string capId = _interaction != null ? _interaction.CaptureId : null;
             for (int i = 0; i < rows.Length; i++) rows[i].Refresh(Draft, rows[i].settingId == capId);
             int changed = Draft.Differences(_saved);
-            saveStatus.text = changed == 0 ? "配置已同步" : _textBuilder.Clear().Append(changed).Append(" 项未保存").ToString();
+            saveStatus.text = changed == 0 ? ClientContentEvents.GetRules()?.SettingDescription("saved", "配置已同步") ?? "配置已同步" : _textBuilder.Clear().Append(changed).Append(" 项未保存").ToString();
             saveStatus.color = changed == 0 ? SettingsPalette.White : SettingsPalette.Gold;
-            saveTime.text = "上次保存 · " + (GameSettingsService.LastSaved.Length > 0 ? GameSettingsService.LastSaved : "--:--:--");
-            applyButton.interactable = changed > 0; cancelButton.interactable = changed > 0;
+            saveTime.text = (ClientContentEvents.GetRules()?.SettingDescription("saveTime", "上次保存 · ") ?? "上次保存 · ") + (GameSettingsService.LastSaved.Length > 0 ? GameSettingsService.LastSaved : "--:--:--");
+            applyButton.interactable = ClientContentEvents.GetRules()?.OfferSettingsApply(changed) ?? changed > 0;
+            cancelButton.interactable = changed > 0;
             SettingsPanelSubNodeCache.RefreshCrosshairWidgets(this, Draft, _textBuilder);
         }
 

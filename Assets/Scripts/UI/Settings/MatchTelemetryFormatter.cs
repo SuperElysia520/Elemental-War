@@ -55,18 +55,18 @@ namespace FPS.Settings
         }
 
         /// <summary>将帧率与延迟零GC写入 StringBuilder（无丢包时省略丢包后缀），供遥测条与设置顶栏共用。</summary>
-        public static string FormatTelemetryText(StringBuilder builder, in MatchTelemetrySnapshot snapshot)
+        public static string FormatTelemetryText(StringBuilder builder, in MatchTelemetrySnapshot snapshot, FPS.Contracts.DisplayLabels labels = null)
         {
             builder.Clear();
             AppendCachedInt(builder, snapshot.Fps);
-            builder.Append(" FPS · ");
+            builder.Append((labels?.Fps ?? " FPS · "));
             AppendCachedInt(builder, snapshot.PingMs);
-            builder.Append("ms");
+            builder.Append((labels?.Ms ?? "ms"));
             if (snapshot.PacketLossPercent > 0)
             {
                 builder.Append(" · ");
                 AppendCachedInt(builder, snapshot.PacketLossPercent);
-                builder.Append("% 丢包");
+                builder.Append((labels?.Loss ?? "% 丢包"));
             }
             return builder.ToString();
         }

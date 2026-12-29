@@ -1,0 +1,11 @@
+{
+    "name": "FPS.HotUpdate",
+    "references": [
+        "FPS.Contracts"
+    ],
+    "autoReferenced": false,
+    "noEngineReferences": true,
+    "defineConstraints": [
+        "!UNITY_SERVER"
+    ]
+}

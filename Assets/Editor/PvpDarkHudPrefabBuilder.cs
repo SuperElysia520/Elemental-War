@@ -9,9 +9,9 @@ using Object = UnityEngine.Object;
 /// <summary>方案B深色毛玻璃主战斗 HUD（比分+10分钟倒计时、5人小队、左下血条、右上击杀播报、左中聊天、重生与结算）构建器（规则 §1 例外：Editor UI 构建类）。</summary>
 public static class PvpDarkHudPrefabBuilder
 {
-    public const string OutputPrefabPath = "Assets/Resources/UI/PvpDarkTacticalHud.prefab";
+    public const string OutputPrefabPath = "Assets/Resource/UI/PvpDarkTacticalHud.prefab";
 
-    /// <summary>生成 PvpDarkTacticalHud.prefab 并保存到 Resources/UI。</summary>
+    /// <summary>生成 PvpDarkTacticalHud.prefab 并保存到 Resource/UI。</summary>
     [MenuItem("Tools/FPS/PVP/Build Dark Tactical Main HUD")]
     public static void Build()
     {
@@ -40,6 +40,7 @@ public static class PvpDarkHudPrefabBuilder
             so.FindProperty("_respawnAndSettlementView").objectReferenceValue = overlays;
             so.ApplyModifiedPropertiesWithoutUndo();
 
+            FpsPatchAssets.BindIcons(root);
             if (!PrefabUtility.SaveAsPrefabAsset(root, OutputPrefabPath))
                 throw new IOException("无法保存主 HUD 预制体: " + OutputPrefabPath);
 

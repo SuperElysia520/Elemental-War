@@ -46,7 +46,7 @@ internal static class LanDiscoveryNetHelper
     }
 
     public static bool HasEntryChanged(LanDiscovery.RoomEntry entry, in LanDiscovery.RoomPayload payload) =>
-        entry.roomName != payload.roomName || entry.currentPlayers != payload.currentPlayers ||
+        entry.code != payload.code || !entry.rules.Equals(payload.rules) || entry.roomName != payload.roomName || entry.currentPlayers != payload.currentPlayers ||
         entry.maxPlayers != payload.maxPlayers || entry.isStarted != payload.isStarted ||
         entry.gamePort != payload.gamePort || entry.gameMode != (LobbyGameMode)payload.gameMode ||
         !entry.isDedicatedPvp || entry.hasRoom != payload.hasRoom || entry.canCreate != payload.canCreate ||
@@ -54,6 +54,7 @@ internal static class LanDiscoveryNetHelper
 
     public static void ApplyPayload(LanDiscovery.RoomEntry entry, in LanDiscovery.RoomPayload payload, IPEndPoint remote, float seenAt)
     {
+        entry.code = payload.code; entry.rules = payload.rules;
         entry.roomName = payload.roomName; entry.currentPlayers = payload.currentPlayers;
         entry.maxPlayers = payload.maxPlayers; entry.isStarted = payload.isStarted;
         entry.gamePort = payload.gamePort; entry.gameMode = (LobbyGameMode)payload.gameMode;
@@ -69,7 +70,7 @@ internal static class LanDiscoveryNetHelper
 public class LanDiscovery : MonoBehaviour
 {
     public const int DedicatedDiscoveryPortOffset = 41000;
-    public const int AccountProtocolVersion = 6;
+    public const int AccountProtocolVersion = 8;
     private const string DedicatedQueryHeader = "FPS-PVP-DISC-QUERY";
     private const string DedicatedResponsePrefix = "FPS-PVP-DISC-RESPONSE|";
 
@@ -82,6 +83,8 @@ public class LanDiscovery : MonoBehaviour
     [Serializable]
     public struct RoomPayload
     {
+        public int code;
+        public CustomRoomRules rules;
         public string roomName, serverVersion;
         public int currentPlayers, maxPlayers, gamePort, accountProtocolVersion;
         public byte gameMode;
@@ -90,6 +93,8 @@ public class LanDiscovery : MonoBehaviour
 
     public class RoomEntry
     {
+        public int code;
+        public CustomRoomRules rules;
         public string roomName, serverVersion;
         public int currentPlayers, maxPlayers, gamePort, accountProtocolVersion;
         public LobbyGameMode gameMode;
@@ -107,6 +112,8 @@ public class LanDiscovery : MonoBehaviour
     private IPEndPoint[] _queryEndpoints = Array.Empty<IPEndPoint>();
     private bool _isResponderRunning, _isQuerying;
     private float _nextQueryTime;
+    private int _roomCode;
+    private CustomRoomRules _rules;
     private string _dedicatedRoomName = string.Empty;
     private int _dedicatedCurrentPlayers, _dedicatedMaxPlayers = 10, _dedicatedGamePort;
     private bool _dedicatedIsStarted, _dedicatedHasRoom, _dedicatedCanCreate;
@@ -142,8 +149,9 @@ public class LanDiscovery : MonoBehaviour
     }
 
     /// <summary>更新专用服当前对外广播的房间快照字段，由大厅总控在人数或状态变更时调用。</summary>
-    public void UpdateDedicatedPvpStatus(string roomName, int currentPlayers, int maxPlayers, bool isStarted, bool hasRoom, bool canCreate)
+    public void UpdateDedicatedPvpStatus(string roomName, int currentPlayers, int maxPlayers, bool isStarted, bool hasRoom, bool canCreate, int code, CustomRoomRules rules)
     {
+        _roomCode = code; _rules = rules;
         _dedicatedRoomName = roomName ?? string.Empty;
         _dedicatedCurrentPlayers = Mathf.Max(0, currentPlayers);
         _dedicatedMaxPlayers = Mathf.Max(1, maxPlayers);
@@ -204,9 +212,6 @@ public class LanDiscovery : MonoBehaviour
         return server != null;
     }
 
-    /// <summary>清空全部缓存房间记录并通知监听方，供会话重置时调用。</summary>
-    public void ClearRooms() { _rooms.Clear(); _roomList.Clear(); OnRoomsChanged?.Invoke(); }
-
     private void Update()
     {
         if (_isResponderRunning) ReceiveDedicatedPvpQueries();
@@ -228,7 +233,7 @@ public class LanDiscovery : MonoBehaviour
             IPEndPoint remote = null;
             byte[] data = _responderClient.Receive(ref remote);
             if (!LanDiscoveryNetHelper.TryDecodeUtf8(data, out string text) || !string.Equals(text, DedicatedQueryHeader, StringComparison.Ordinal)) continue;
-            var payload = new RoomPayload { roomName = _dedicatedRoomName, currentPlayers = _dedicatedCurrentPlayers, maxPlayers = _dedicatedMaxPlayers, isStarted = _dedicatedIsStarted, gamePort = _dedicatedGamePort, gameMode = (byte)LobbyGameMode.PVP, hasRoom = _dedicatedHasRoom, canCreate = _dedicatedCanCreate, serverVersion = Application.version, accountProtocolVersion = AccountProtocolVersion };
+            var payload = new RoomPayload { code = _roomCode, rules = _rules, roomName = _rules.privacy == RoomPrivacy.InviteOnly ? "" : _dedicatedRoomName, currentPlayers = _dedicatedCurrentPlayers, maxPlayers = _dedicatedMaxPlayers, isStarted = _dedicatedIsStarted, gamePort = _dedicatedGamePort, gameMode = (byte)LobbyGameMode.PVP, hasRoom = _dedicatedHasRoom, canCreate = _dedicatedCanCreate, serverVersion = Application.version, accountProtocolVersion = AccountProtocolVersion };
             byte[] response = Encoding.UTF8.GetBytes(DedicatedResponsePrefix + JsonUtility.ToJson(payload));
             try { _responderClient.Send(response, response.Length, remote); }
             catch (Exception e) { Debug.LogWarning("[PVP Discovery] 返回服务器状态失败：" + e.Message); }

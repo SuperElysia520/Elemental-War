@@ -5,10 +5,12 @@ namespace Fps.AccountService;
 
 public sealed record SocialRequest(string? Command, string? Target = null, string? Text = null, string? Nonce = null);
 public sealed record SocialPlayer(string Id, string Uid, string Name, byte Avatar, string Signature);
-public sealed record SocialContact(SocialPlayer Player, string Relation, string Presence, int Unread, string Preview, long Activity);
-public sealed record SocialInvite(string PartyId, string MapName, int Members, long Expires, string State);
+public sealed record SocialContact(SocialPlayer Player, string Relation, string Presence, int Unread, string Preview, long Activity,
+    int InvitedRoom = 0, long InviteRemainingMs = 0);
+public sealed record SocialInvite(string PartyId, string MapName, int Members, long Expires, string State, int RoomCode = 0);
 public sealed record SocialMessage(string Id, string Sender, string Name, byte Avatar, string Text, long Time, SocialInvite? Invite = null);
-public sealed record SocialSnapshot(SocialContact[] Contacts, SocialMessage[] Messages, string PartyId, int Requests, int Unread, int Invites);
+public sealed record SocialSnapshot(SocialContact[] Contacts, SocialMessage[] Messages, string PartyId, int Requests, int Unread,
+    int Invites, SocialMessage[] PendingInvites, long ServerTimeMs);
 public sealed record SocialLink(string From, string To, bool Accepted);
 public sealed record SocialThread(List<SocialMessage> Messages, Dictionary<string, string> Read);
 public sealed record SocialDatabase(Dictionary<string, SocialPlayer> Players, List<SocialLink> Links,
@@ -21,6 +23,8 @@ public sealed class SocialStore
     private const int RequestLimit = 30;
     private const int HistoryLimit = 40;
     private const int ReturnedMessages = 16;
+    private const int INVITE_MS = 30_000;
+    private const int ONLINE_TIMEOUT_MS = 45_000;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly object gate = new();
@@ -43,6 +47,13 @@ public sealed class SocialStore
     }
 
     private long Now => clock.GetUtcNow().ToUnixTimeMilliseconds();
+
+    internal void MarkOffline(string accountId)
+    {
+        lock (gate) presence.Remove(accountId);
+    }
+
+    private bool IsOnline(string id) => presence.TryGetValue(id, out long seen) && Now - seen < ONLINE_TIMEOUT_MS;
 
     public object Execute(Profile actor, string uid, SocialRequest request, bool returnConversation = false)
     {
@@ -118,6 +129,7 @@ public sealed class SocialStore
                 if (data.Blocks.TryGetValue(me, out var list)) list.Remove(target);
                 break;
             case "send":
+            case "room-invite":
             case "invite":
                 RequireFriend(me, target);
                 SendPrivate(actor, player, target, request);
@@ -131,20 +143,33 @@ public sealed class SocialStore
         string key = ThreadKey(actor.AccountId, target);
         var thread = data.Threads.GetValueOrDefault(key);
         if (thread?.Messages.Any(x => x.Sender == actor.AccountId && x.Id == request.Nonce) == true) return;
-        CheckSendRate(actor.AccountId);
+        if (request.Command is ("room-invite" or "invite") && !IsOnline(target))
+            throw Reject("target_offline", "好友已离线，无法邀请。");
+        long sentAt = Now;
         SocialInvite? invite = null;
         string text = request.Text?.Trim() ?? "";
+        if (request.Command == "room-invite")
+        {
+            if (parties.SocialParty(target) != null)
+                throw Reject("target_in_party", "对方已在队伍中或正在匹配。");
+            int code = int.Parse(text);
+            if (FindRoomInvite(thread, actor.AccountId, code) != null)
+                throw Reject("invite_pending", "已邀请该好友，请等待对方回应。");
+            invite = new("", "", 0, sentAt + INVITE_MS, "pending", code);
+            text = $"邀请你加入自定义房间 {code}";
+        }
+        CheckSendRate(actor.AccountId);
         if (request.Command == "invite")
         {
             if (thread?.Messages.Any(x => x.Sender == actor.AccountId && x.Invite is { State: "pending" } i &&
                 i.Expires > Now && parties.SocialParty(actor.AccountId)?.Id == i.PartyId) == true)
                 throw Reject("invite_pending", "已有一条等待回应的组队邀请。");
             PartyView party = parties.InvitationParty(actor, target);
-            invite = new(party.Id, party.MapName, party.Members.Length, Now + 120_000, "pending");
+            invite = new(party.Id, party.MapName, party.Members.Length, sentAt + INVITE_MS, "pending");
             text = "邀请你加入队伍";
         }
         if (thread == null) data.Threads[key] = thread = new([], new(StringComparer.Ordinal));
-        Append(thread.Messages, new(request.Nonce!, actor.AccountId, player.Name, player.Avatar, text, Now, invite));
+        Append(thread.Messages, new(request.Nonce!, actor.AccountId, player.Name, player.Avatar, text, sentAt, invite));
         Save();
         lastSend[actor.AccountId] = Now;
     }
@@ -165,15 +190,25 @@ public sealed class SocialStore
         RequireFriend(actor.AccountId, from);
         var thread = data.Threads.GetValueOrDefault(ThreadKey(actor.AccountId, from));
         int index = thread?.Messages.FindIndex(m => m.Id == id && m.Sender == from && m.Invite != null) ?? -1;
-        if (thread == null || index < 0) throw Reject("invite_missing", "这条组队邀请已失效。");
+        if (thread == null || index < 0) throw Reject("invite_missing", "这条邀请已失效。");
         SocialMessage message = thread.Messages[index];
         SocialInvite invite = message.Invite!;
         string state = accept ? "accepted" : "declined";
         if (invite.State == state) return;
-        if (invite.State != "pending" || invite.Expires <= Now) throw Reject("invite_expired", "这条组队邀请已失效。");
-        if (accept) parties.JoinInvitation(actor, from, invite.PartyId);
+        if (invite.State != "pending" || invite.Expires <= Now) throw Reject("invite_expired", "这条邀请已失效。");
+        if (accept && invite.RoomCode != 0 && parties.SocialParty(actor.AccountId) != null)
+            throw Reject("already_in_party", "请先离开队伍再加入自定义房间。");
+        if (accept && invite.RoomCode == 0) parties.JoinInvitation(actor, from, invite.PartyId);
         thread.Messages[index] = message with { Invite = invite with { State = state } };
         Save();
+    }
+
+    private SocialInvite? FindRoomInvite(SocialThread? thread, string sender, int code = 0)
+    {
+        long now = Now;
+        return thread?.Messages.FindLast(message => message.Sender == sender &&
+            message.Invite is { RoomCode: > 0, State: "pending" } invite &&
+            (code == 0 || invite.RoomCode == code) && invite.Expires > now)?.Invite;
     }
 
     private SocialSnapshot Snapshot(string me, string target, bool markRead = true)
@@ -183,7 +218,9 @@ public sealed class SocialStore
         foreach (string id in teamMessages.Keys.Where(id => !activeParties.Contains(id)).ToArray()) teamMessages.Remove(id);
         var contacts = new List<SocialContact>();
         var messages = Array.Empty<SocialMessage>();
-        int requests = 0, unread = 0, invites = 0;
+        var invites = new List<SocialMessage>();
+        long now = Now;
+        int requests = 0, unread = 0;
         foreach (SocialLink link in data.Links.Where(l => l.From == me || l.To == me))
         {
             string other = link.From == me ? link.To : link.From;
@@ -207,23 +244,48 @@ public sealed class SocialStore
                 }
                 int readIndex = thread.Messages.FindIndex(x => Marker(x) == thread.Read.GetValueOrDefault(me));
                 count = thread.Messages.Skip(readIndex + 1).Count(x => x.Sender == other);
-                invites += thread.Messages.Count(x => x.Sender == other && x.Invite != null &&
-                    x.Invite.State == "pending" && x.Invite.Expires > Now && activeParties.Contains(x.Invite.PartyId));
+            }
+            // 邀请不移动会话的已读位置。匹配队列中的玩家也属于队伍。
+            if (party == null && thread != null)
+            {
+                foreach (var message in thread.Messages)
+                {
+                    if (message.Sender != other || message.Invite is not { State: "pending" } invite || invite.Expires <= now) continue;
+                    var current = DescribeInvite(message);
+                    if (current.Invite!.State == "pending") invites.Add(current);
+                }
             }
             unread += count;
-            contacts.Add(Contact(other, relation, count, last));
+            var contact = Contact(other, relation, count, last);
+            var pending = FindRoomInvite(thread, me);
+            if (pending != null)
+                contact = contact with { InvitedRoom = pending.RoomCode, InviteRemainingMs = pending.Expires - Now };
+            contacts.Add(contact);
         }
         if (data.Blocks.TryGetValue(me, out var blocked))
             contacts.AddRange(blocked.Select(id => Contact(id, "blocked", 0, null)));
         if (target == "@team" && party != null && teamMessages.TryGetValue(party.Id, out var team))
             messages = team.TakeLast(ReturnedMessages).ToArray();
-        return new(contacts.ToArray(), messages, party?.Id ?? "", requests, unread, invites);
+        invites.Sort(static (left, right) => left.Time.CompareTo(right.Time));
+        return new(contacts.ToArray(), messages, party?.Id ?? "", requests, unread, invites.Count, invites.ToArray(), now);
+    }
+
+    public bool HasRoomInvitation(string me, string from, int code)
+    {
+        lock (gate)
+        {
+            var thread = data.Threads.GetValueOrDefault(ThreadKey(me, from));
+            return code != 0 && !IsBlocked(me, from) && thread?.Messages.Any(m => m.Sender == from &&
+                m.Invite is { State: "accepted" } invite && invite.RoomCode == code && invite.Expires > Now) == true;
+        }
     }
 
     private SocialMessage DescribeInvite(SocialMessage message)
     {
         var invite = message.Invite;
         if (invite is not { State: "pending" }) return message;
+        if (invite.RoomCode != 0)
+            return invite.Expires > Now ? message : message with { Invite = invite with { State = "expired" } };
         var party = parties.SocialParty(message.Sender);
         bool active = invite.Expires > Now && party?.Id == invite.PartyId;
         return message with { Invite = invite with { State = active ? "pending" : "expired", Members = active ? party!.Members.Length : invite.Members } };
@@ -245,12 +307,12 @@ public sealed class SocialStore
     private SocialContact Contact(string id, string relation, int unread, SocialMessage? last)
     {
         string state = "offline";
-        if (relation != "blocked")
+        if (relation != "blocked" && IsOnline(id))
         {
             var party = parties.SocialParty(id);
             if (party?.State == "Matched") state = "playing";
-            else if (presence.TryGetValue(id, out long seen) && Now - seen < 45_000)
-                state = party == null ? "online" : "party";
+            else if (party != null) state = "party";
+            else state = "online";
         }
         string preview = last?.Text.Replace('\n', ' ') ?? "";
         return new(data.Players[id], relation, state, unread, Clip(preview, 24), last?.Time ?? 0);
@@ -316,6 +378,7 @@ public sealed class SocialStore
             "sync" => (request.Target == null || request.Target == "@team" || target) && request.Text == null && request.Nonce == null,
             "search" => request.Target == null && text && request.Text!.Length <= 64 && request.Nonce == null,
             "request" or "accept" or "reject" or "remove" or "block" or "unblock" => target && request.Text == null && request.Nonce == null,
+            "room-invite" => target && nonce && request.Text is { Length: 6 } code && code[0] != '0' && code.All(char.IsAsciiDigit),
             "send" or "team-send" => target && nonce && text,
             "invite" or "accept-invite" or "decline-invite" => target && nonce && request.Text == null,
             _ => false

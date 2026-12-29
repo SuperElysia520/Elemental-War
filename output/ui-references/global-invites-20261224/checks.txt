@@ -1,0 +1,39 @@
+Unity Play Mode + two temporary accounts + real local HTTP service
+PASS  Player registration and login 
+Two players linked as friends
+PASS  No card before invite on GameLobby
+room sent 628415
+PASS  Global room popup from real sync without opening friends
+Polling delay 0.06 seconds
+PASS  Decline raycast (748.00, 400.00)
+PASS  Global decline reached server
+room sent 628416
+PASS  Settings page card
+PASS  Close raycast (1287.00, 724.00)
+PASS  Close leaves underlying settings intact
+PASS  Dismissal persists on friends page
+room sent 628417
+PASS  New card on friends page
+PASS  Switching to chat retains card
+PASS  Back dismisses card before chat
+room sent 628418
+PASS  Chat receives new invitations
+PASS  Closing friends does not hide invitation
+PASS  Party join immediately dismisses invitation
+PASS  Still-valid invitation visible when eligible again
+Loading training
+room sent 628419
+PASS  Training range receives live room invites
+PASS  Training controls blocked and cursor unlocked
+PASS  Decline raycast (748.00, 400.00)
+PASS  Training HUD released after decline
+PASS  Return from training keeps one global card and one social session
+PASS  Dismissed invitations stay dismissed on lobby re-entry
+room sent 628420
+PASS  Accept raycast (1102.00, 400.00)
+PASS  Accepting a room invitation on home starts room discovery
+PASS  Room acceptance recorded for correct invite
+PASS  Party card on lobby home
+PASS  Accept raycast (1102.00, 400.00)
+PASS  Accepting from home joins party and clears pending popups
+Completed

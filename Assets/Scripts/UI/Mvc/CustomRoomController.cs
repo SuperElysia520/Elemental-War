@@ -1,148 +1,198 @@
 using System;
-using System.Collections;
-using Unity.Netcode;
 using UnityEngine;
 
 namespace FPS.UI
 {
-    /// <summary>Custom dedicated-PVP room operations, separate from prefab rendering and five-player parties.</summary>
-    public sealed class CustomRoomController : IDisposable
+    internal sealed class CustomRoomController : IDisposable
     {
-        private readonly LobbyUIRoot host;
-        private readonly LobbyManager lobby;
-        private readonly LobbyModel model;
-        private readonly Action refresh;
-        private readonly LanDiscovery discovery;
-        private Coroutine creating;
-        private bool visible, disposed;
-        private CustomRoomView View => host.customRoomView;
-        public CustomRoomController(LobbyUIRoot host, LobbyManager lobby, LobbyModel model, Action refresh)
-        { this.host = host; this.lobby = lobby; this.model = model; this.refresh = refresh; discovery = lobby.Discovery; }
-        public void Initialize()
+        private const float NOTICE_SECONDS = 4f;
+        private readonly LobbyUIRoot _host;
+        private readonly LobbyManager _lobby;
+        private readonly LobbyModel _model;
+        private CustomRoomView View => _host.customRoomView;
+        private LobbyState _room;
+        private bool _isVisible, _isDisposed;
+        private string _lastStatus;
+        private float _noticeUntil;
+        private AccountClient _account;
+        private readonly RoomPanelBindings _panels;
+        private ulong Local => _room.NetworkManager.LocalClientId;
+        private readonly RoomBrowserController _browser;
+
+        internal CustomRoomController(LobbyUIRoot view, LobbyManager lobby, LobbyModel model, RoomBrowserController browser)
         {
-            View.RoomSelected += Select;
-            View.JoinRequested += Join;
-            if (discovery != null) discovery.OnRoomsChanged += RoomsChanged;
+            _host = view;
+            _panels = view.customRoomView.Panels;
+            _lobby = lobby;
+            _model = model;
+            _browser = browser;
         }
-        public void Open()
+
+        internal void Initialize(AccountClient account)
         {
-            model.SelectedRoom = null;
-            if (View.localName != null) View.localName.text = lobby.PlayerName;
-            if (View.browseTitle != null) View.browseTitle.text = "创建PVP联机房间";
+            _account = account;
+            View.transform.SetParent(_host.transform, false);
+            _lobby.Discovery.OnRoomsChanged += Render;
+            View.ToolSelected += HandleTool;
+            View.SeatSelected += ShowMember;
         }
-        public void SetVisible(bool value)
+
+        private void HandleTool(RoomTool tool)
         {
-            if (visible == value) return;
-            visible = value;
-            if (value) { if (!lobby.IsInLobby) RefreshRooms(); }
-            else StopDiscovery();
-        }
-        private void Select(LanDiscovery.RoomEntry room) { if (!visible || disposed) return; model.SelectedRoom = room; Render(); }
-        private void Join(LanDiscovery.RoomEntry room)
-        { if (!visible || disposed) return; model.SelectedRoom = room; host.Controller.Execute(LobbyAction.JoinRoom); }
-        private void RoomsChanged()
-        {
-            if (!visible || disposed) return;
-            if (model.SelectedRoom != null)
+            switch (tool)
             {
-                var selected = model.SelectedRoom; model.SelectedRoom = null;
-                foreach (var room in discovery.Rooms) if (CustomRoomView.SameRoom(room, selected)) { model.SelectedRoom = room; break; }
+                case RoomTool.Search: Render(); break;
+                case RoomTool.Copy:
+                    GUIUtility.systemCopyBuffer = _room.RoomCode.Value.ToString();
+                    _lobby.DisplayServerStartGameResult(ClientContentEvents.Labels.RoomCopied);
+                    break;
+                case RoomTool.Invite:
+                    var social = _host.Social;
+                    _panels.Invite.Show(social.RoomInvites, _host.avatars, social.SendRoomInvite);
+                    social.RefreshFriends();
+                    break;
+                case RoomTool.Shuffle: _panels.Confirm.Show(ClientContentEvents.Labels.ShuffleRoom, Shuffle); break;
+                case RoomTool.Settings: _panels.Settings.Show(_room.GetRoomName(), _room.Rules.Value, SaveRules, ConfirmDissolve); break;
+                case RoomTool.Waiting:
+                    _panels.Waiting.Show(_room.GetPlayers(), _room.IsRoomOwner(Local) ? Local : (ulong?)null, _host.avatars, ShowMember);
+                    break;
             }
-            Render();
         }
-        public void Execute(LobbyAction action)
+
+        private void Shuffle() => _room.ShuffleTeamsServerRpc();
+        private void ConfirmDissolve() => _panels.Confirm.Show(ClientContentEvents.Labels.DissolveRoom, Dissolve);
+        private void Dissolve() => _room.DissolveRoomServerRpc();
+
+        private void ShowMember(ulong other)
         {
-            if (!visible || disposed || model.IsBusy) return;
+            int index = LobbyRosterQueries.FindPlayerIndex(_room.PvpPlayers, other);
+            if (index < 0) return;
+            var target = _room.PvpPlayers[index];
+            var mine = _room.GetPlayerTeam(Local);
+            bool canManage = _room.IsRoomOwner(Local);
+            bool canSwap = mine != LobbyTeam.None && target.Team != LobbyTeam.None && mine != target.Team;
+            if (!canSwap && !canManage) return;
+            string nickname = target.PlayerName.ToString();
+            _panels.Member.Show(nickname, canSwap, canManage, Select);
+            void Select(RoomMemberAction action)
+            {
+                if (action == RoomMemberAction.Swap) { Send(); return; }
+                string question = string.Format(action == RoomMemberAction.Transfer ? ClientContentEvents.Labels.Transfer : ClientContentEvents.Labels.Kick, nickname);
+                _panels.Confirm.Show(question, Send);
+                void Send() => _room.MemberActionServerRpc(action, other);
+            }
+        }
+
+        internal void Open()
+        {
+            _model.Status = "";
+            View.Filter.SetTextWithoutNotify("");
+        }
+
+        internal void SetVisible(bool value)
+        {
+            if (_isVisible == value) return;
+            _isVisible = value;
+            if (!value) _lobby.StopDedicatedPvpRoomDiscovery();
+            else if (!_lobby.IsInLobby && !_lobby.IsConnecting) _browser.RefreshRooms();
+        }
+
+        internal void Execute(LobbyAction action)
+        {
+            if (!_isVisible || _isDisposed || _model.IsBusy) return;
             switch (action)
             {
-                case LobbyAction.RefreshCustomRooms: RefreshRooms(); break;
+                case LobbyAction.RefreshCustomRooms: _browser.RefreshRooms(); break;
                 case LobbyAction.CreateRoom:
-                    if (lobby.IsInLobby || lobby.IsConnecting) return;
-                    ApplyName();
-                    creating = host.StartCoroutine(CreatePvp());
+                    if (!_lobby.IsInLobby && !_lobby.IsConnecting)
+                        _panels.Settings.Show(_account.Profile.DisplayName + ClientContentEvents.Labels.PracticeSuffix, CustomRoomRules.Default, _browser.CreateRoom);
                     break;
-                case LobbyAction.JoinRoom:
-                    if (model.SelectedRoom == null || lobby.IsInLobby || lobby.IsConnecting) return;
-                    ApplyName();
-                    lobby.TryJoinDedicatedPvpRoom(model.SelectedRoom, out string message);
-                    model.Status = message;
+                case LobbyAction.StartRoom:
+                    if (!_lobby.TryStartGame(out string reason)) _lobby.DisplayServerStartGameResult(reason);
                     break;
-                case LobbyAction.StartRoom: lobby.TryStartGame(out string status); model.Status = status; break;
-                case LobbyAction.LeaveRoom: lobby.LeaveRoom(); RefreshRooms(); break;
-                case LobbyAction.SelectRed: SelectTeam(LobbyTeam.Red); break;
-                case LobbyAction.SelectBlue: SelectTeam(LobbyTeam.Blue); break;
-                case LobbyAction.SelectCharacter: lobby.SelectCharacter(0); break;
+                case LobbyAction.LeaveRoom: _lobby.LeaveRoom(); break;
+                case LobbyAction.SelectRed: _lobby.SelectTeam(LobbyTeam.Red); break;
+                case LobbyAction.SelectBlue: _lobby.SelectTeam(LobbyTeam.Blue); break;
             }
-            refresh();
         }
-        private void SelectTeam(LobbyTeam team)
+
+        private void SaveRules(RoomSettingsInput form)
         {
-            var state = lobby.CurrentLobby;
-            if (state != null && !state.IsStarted.Value && !state.PvpIsPreparingMatch.Value && state.GetTeamCount(team) < LobbyState.PvpTeamCapacity)
-                lobby.SelectTeam(team);
-        }
-        private IEnumerator CreatePvp()
-        {
-            model.IsBusy = true;
-            lobby.StartDedicatedPvpRoomDiscovery(out string message); model.Status = message;
-            lobby.RefreshDedicatedPvpRoomDiscovery(); refresh();
-            float deadline = Time.unscaledTime + 1.5f;
-            bool submitted = false;
-            while (Time.unscaledTime < deadline && !disposed)
+            if (string.IsNullOrEmpty(form.Password)) { _room.SaveRoomServerRpc(form.Title, form.Rules, ""); return; }
+            var request = new RoomTicketRequest { code = _room.RoomCode.Value, password = form.Password };
+            _account.RequestRoomTicket(request, UpdatePassword);
+            void UpdatePassword(string ticket, string error)
             {
-                if (discovery != null && discovery.TryGetIdleDedicatedPvpServer(out var server))
-                { submitted = lobby.TryCreateDedicatedPvpRoom(RoomName(), server, out message); model.Status = message; break; }
-                yield return null;
+                if (_isDisposed || _room == null) return;
+                if (string.IsNullOrEmpty(ticket)) _lobby.DisplayServerStartGameResult(error);
+                else _room.SaveRoomServerRpc(form.Title, form.Rules, ticket);
             }
-            if (disposed) yield break;
-            if (!submitted && string.IsNullOrEmpty(model.Status)) model.Status = "暂未找到可用的 PVP 服务器，请刷新后重试。";
-            else if (!submitted && Time.unscaledTime >= deadline) model.Status = "暂未找到可用的 PVP 服务器，请刷新后重试。";
-            model.IsBusy = false; creating = null; refresh();
         }
-        private void RefreshRooms()
+
+        private void OnSwapOffer(ulong sender, string name)
         {
-            model.SelectedRoom = null;
-            if (lobby.IsInLobby || lobby.IsConnecting) return;
-            lobby.StartDedicatedPvpRoomDiscovery(out string message);
-            model.Status = message;
-            lobby.RefreshDedicatedPvpRoomDiscovery();
-            Render();
+            if (!_isVisible || _host.Social.IsOpen || _host.Controller.IsModalOpen || View.HasPopup)
+            { _room.MemberActionServerRpc(RoomMemberAction.Decline, sender); return; }
+            _panels.Confirm.Show(name + ClientContentEvents.Labels.SwapOffer, Accept, Decline);
+            void Accept() => _room.MemberActionServerRpc(RoomMemberAction.Accept, sender);
+            void Decline() => _room.MemberActionServerRpc(RoomMemberAction.Decline, sender);
         }
-        public void Render()
+
+        private void UpdateRoom()
         {
-            if (disposed || !visible) return;
-            var state = lobby.CurrentLobby;
-            bool locked = model.IsBusy || lobby.IsConnecting || state != null && (state.IsStarted.Value || state.PvpIsPreparingMatch.Value);
-            if (View.createButton != null) View.createButton.interactable = !locked && !lobby.IsInLobby;
-            if (discovery != null && !lobby.IsInLobby) View.RenderRooms(discovery.Rooms, model.SelectedRoom, locked);
-            bool canStart = !locked && lobby.CanManageRoom && state != null && !lobby.IsLocalPvpProfileSyncInProgress;
-            if (canStart)
+            if (_room != null) _room.SwapOffered -= OnSwapOffer;
+            PvpMatchEventBus.ChatMessageReceived -= _panels.ReceiveChat;
+            _panels.ResetRoom();
+            _host.Social.RoomInvites.SetRoom(0, null, false);
+            _room = _lobby.CurrentLobby;
+            _lastStatus = _lobby.ConnectionStatus;
+            _noticeUntil = 0;
+            if (_room != null)
             {
-                canStart = state.HasMinimumPvpTeams();
-                foreach (var player in state.GetPlayers())
-                    if (player.Team == LobbyTeam.None || player.CharacterIndex >= LobbyState.PvpCharacterCount) canStart = false;
+                _room.SwapOffered += OnSwapOffer;
+                PvpMatchEventBus.ChatMessageReceived += _panels.ReceiveChat;
             }
-            string message = !string.IsNullOrEmpty(model.Status) ? model.Status : lobby.ConnectionStatus;
-            View.RenderRoom(lobby.IsInLobby || lobby.IsConnecting, state != null ? state.RoomName.Value.ToString() : "正在连接房间…", message,
-                state != null ? state.GetTeamPlayers(LobbyTeam.Red) : null, state != null ? state.GetTeamPlayers(LobbyTeam.Blue) : null,
-                NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : ulong.MaxValue,
-                state != null ? state.RoomOwnerClientId.Value : ulong.MaxValue, canStart, locked);
         }
-        private string RoomName() => View.roomName != null && !string.IsNullOrWhiteSpace(View.roomName.text) ? View.roomName.text.Trim() : "PVP房间";
-        private void ApplyName() { if (View.localName != null) lobby.PlayerName = View.localName.text; }
-        private void StopDiscovery()
+
+        internal void Render()
         {
-            if (creating != null) { host.StopCoroutine(creating); creating = null; model.IsBusy = false; }
-            if (lobby != null) lobby.StopDedicatedPvpRoomDiscovery();
+            if (_isDisposed || !_isVisible) return;
+            if (!ReferenceEquals(_room, _lobby.CurrentLobby)) UpdateRoom();
+            if (_room == null) { _browser.ShowList(); return; }
+            _browser.IsConnecting = true;
+            if (_lastStatus != _lobby.ConnectionStatus)
+            {
+                _lastStatus = _lobby.ConnectionStatus;
+                _noticeUntil = Time.unscaledTime + NOTICE_SECONDS;
+            }
+            var display = new RoomDisplay
+            {
+                Title = _room.GetRoomName(), Code = _room.RoomCode.Value, Rules = _room.Rules.Value,
+                Players = _room.GetPlayers(), Local = Local, Owner = _room.RoomOwnerClientId.Value,
+                IsLocked = !_room.RoomOpen || _lobby.IsLocalPvpProfileSyncInProgress, HasResult = _room.HasResult.Value,
+                Message = Time.unscaledTime < _noticeUntil ? _lastStatus : "", Pings = _room.RoomPings, Avatars = _host.avatars
+            };
+            _host.Social.RoomInvites.SetRoom(display.Code, display.Players, display.CanInvite);
+            View.RenderRoom(display);
         }
-        public void Close() { lobby.LeaveRoom(); SetVisible(false); model.SelectedRoom = null; }
+
+        internal void JoinByCode(int code, string inviter) => _browser.JoinByCode(code, inviter);
+        internal void Close()
+        {
+            if (_lobby.IsInLobby || _lobby.IsConnecting) _lobby.LeaveRoom();
+            SetVisible(false);
+        }
+
+        /// <summary>大厅销毁时由大厅控制器释放房间订阅并停止发现。</summary>
         public void Dispose()
         {
-            if (disposed) return; disposed = true;
-            View.RoomSelected -= Select;
-            View.JoinRequested -= Join;
-            if (discovery != null) discovery.OnRoomsChanged -= RoomsChanged;
-            StopDiscovery();
+            _isDisposed = true;
+            View.ToolSelected -= HandleTool;
+            View.SeatSelected -= ShowMember;
+            _lobby.Discovery.OnRoomsChanged -= Render;
+            if (_room != null) _room.SwapOffered -= OnSwapOffer;
+            PvpMatchEventBus.ChatMessageReceived -= _panels.ReceiveChat;
+            if (_lobby != null && _isVisible) _lobby.StopDedicatedPvpRoomDiscovery();
         }
     }
 }

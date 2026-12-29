@@ -63,6 +63,7 @@ namespace FPS.Settings
         private void Update()
         {
             _telemetry.StepFrame(Time.unscaledDeltaTime);
+            if (InMatchOverlayRegistry.IsInviteOpen) return;
             if (!IsOverlayOpen) { if (_inputPoller.WasUnconsumedEscapePressed()) OpenOverlay(); return; }
             _modalDialog.TickToast(Time.unscaledTime);
             _modalOrchestrator.TickDisplayCountdown(Time.unscaledTime);

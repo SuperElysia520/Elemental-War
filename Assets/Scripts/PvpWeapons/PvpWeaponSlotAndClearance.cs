@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>双武器槽位模型与配件挂载架，封装主副武器实例化、槽位显隐切换与出瞳距离查询。</summary>
+/// <summary>双武器槽位模型与配件挂载架，封装主副武器实例化、槽位显隐切换、Overlay 图层切换与出瞳距离查询。</summary>
 internal sealed class PvpWeaponSlotRack
 {
     internal readonly PvpWeaponModel[] Models = new PvpWeaponModel[2];
@@ -10,12 +10,17 @@ internal sealed class PvpWeaponSlotRack
     internal byte Slot;
     internal bool Visible = true;
 
+    private readonly List<Transform> _hierarchyBuffer = new List<Transform>(64);
+    private int _worldLayer;
+    private bool _isFirstPersonOverlay;
+
     public PvpWeaponModel ActiveModel => Models[Slot];
     public PvpWeaponDefinition ActiveDefinition => Definitions[Slot];
 
     public void Load(PvpLoadoutData loadout, Transform mount)
     {
         Clear();
+        _worldLayer = mount != null ? mount.gameObject.layer : 0;
         Definitions[0] = PvpWeaponCatalog.Get(loadout.primaryWeaponId == 2 ? (byte)2 : (byte)0);
         Definitions[1] = PvpWeaponCatalog.Get(1);
         SightIds[0] = loadout.primarySightId;
@@ -30,8 +35,16 @@ internal sealed class PvpWeaponSlotRack
             Object.Instantiate(Definitions[i].modelPrefab, mount, false).TryGetComponent(out Models[i]);
             PvpSightDefinition sight = Definitions[i].GetSight(SightIds[i]);
             SightIds[i] = sight != null ? sight.sightId : (byte)0;
+            if (Models[i] != null) Models[i].casingPrefab = PvpWeaponCatalog.Casing(Definitions[i].weaponId);
             if (Models[i] != null) Models[i].SelectAttachments(SightIds[i], MuzzleIds[i], UnderbarrelIds[i]);
         }
+        ApplyActiveLayerToModels();
+    }
+
+    public void SetFirstPersonOverlay(bool isFirstPersonOverlay)
+    {
+        _isFirstPersonOverlay = isFirstPersonOverlay;
+        ApplyActiveLayerToModels();
     }
 
     public Transform ActivateSlot(byte slotIndex)
@@ -69,6 +82,28 @@ internal sealed class PvpWeaponSlotRack
             if (Models[i] != null) { Models[i].gameObject.SetActive(false); Object.Destroy(Models[i].gameObject); }
             Models[i] = null;
         }
+    }
+
+    private void ApplyActiveLayerToModels()
+    {
+        if (!Application.isPlaying) return;
+        int targetLayer = _isFirstPersonOverlay ? PvpFirstPersonRenderLayer.ResolveLayer() : _worldLayer;
+        for (int i = 0; i < Models.Length; i++)
+            ApplyLayerToModelHierarchy(Models[i], targetLayer);
+    }
+
+    private void ApplyLayerToModelHierarchy(PvpWeaponModel model, int targetLayer)
+    {
+        if (model == null || model.gameObject.layer == PvpFirstPersonRenderLayer.UI_PREVIEW_LAYER_INDEX) return;
+        _hierarchyBuffer.Clear();
+        model.GetComponentsInChildren(true, _hierarchyBuffer);
+        for (int i = 0; i < _hierarchyBuffer.Count; i++)
+        {
+            Transform node = _hierarchyBuffer[i];
+            if (node != null && node.gameObject.layer != PvpFirstPersonRenderLayer.UI_PREVIEW_LAYER_INDEX)
+                node.gameObject.layer = targetLayer;
+        }
+        _hierarchyBuffer.Clear();
     }
 }
 

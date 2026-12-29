@@ -104,7 +104,7 @@ namespace FPS.Settings
             if (CaptureSettingId == null || WorkingDraft == null) return false;
             if (!SettingsBindingRules.IsValidBinding(path))
             {
-                feedback = "ESC 为系统唯一返回战斗保留键，请按其他键位";
+                feedback = ClientContentEvents.Labels.BindingReserved;
                 return false;
             }
             SettingDefinition target = SettingsSchema.Find(CaptureSettingId);
@@ -114,7 +114,7 @@ namespace FPS.Settings
             if (occupied != null) { conflict = StageKeySwap(occupied, target, previousPath, path); return true; }
             target.Set(WorkingDraft, path);
             SaveSafeSettingsPreservingCommittedDisplay(out _);
-            feedback = "已实时绑定：" + target.label + " → " + SettingsBindingRules.FormatDisplayName(path);
+            feedback = ClientContentEvents.Labels.BindingSaved + target.label + " → " + SettingsBindingRules.FormatDisplayName(path);
             return true;
         }
 

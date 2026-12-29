@@ -22,6 +22,12 @@ public sealed class PvpCharacterProfile : NetworkBehaviour
     }
     public override void OnNetworkDespawn() { Appearance.OnValueChanged -= OnAppearanceChanged; }
     private void OnAppearanceChanged(CharacterAppearanceData previous, CharacterAppearanceData next) { ApplyAppearance(); }
+    /// <summary>在单机靶场服务端直接覆写运行期临时武器配装快照（不修改云端账号档案），由靶场整备台调用。</summary>
+    public void ApplyServerLoadoutOverride(PvpLoadoutData overrideLoadout)
+    {
+        if (IsServer) Loadout.Value = overrideLoadout.Sanitized();
+    }
+
     public void ApplyAppearance()
     {
         if (view == null) view = GetComponentInChildren<RifleGirlAppearance>();
@@ -29,6 +35,7 @@ public sealed class PvpCharacterProfile : NetworkBehaviour
         view.Apply(Appearance.Value);
         var combat = GetComponent<PvpPlayerCombat>();
         bool dead = combat != null && combat.IsSpawned && combat.IsDead.Value;
-        view.SetLocalFirstPerson(IsOwner && !dead);
+        bool isBot = TryGetComponent(out PvpFullBodyController body) && body.IsAutonomousBot;
+        view.SetLocalFirstPerson(IsOwner && !isBot && !dead);
     }
 }

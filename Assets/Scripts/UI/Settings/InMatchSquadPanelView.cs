@@ -66,7 +66,7 @@ namespace FPS.Settings
             }
             if (_muteAllLabel != null)
             {
-                _muteAllLabel.text = isAllMuted ? "已全员禁麦（点击恢复）" : "一键全员禁麦";
+                _muteAllLabel.text = isAllMuted ? ClientContentEvents.Labels.RestoreAll : ClientContentEvents.Labels.MuteAll;
                 _muteAllLabel.color = isAllMuted ? Color.white : InMatchSettingsTabCatalog.InkNavy;
             }
             _rosterBinder.RefreshSquadCards(_memberRows, _builder);

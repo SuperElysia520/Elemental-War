@@ -37,12 +37,15 @@ public sealed class PvpDarkScoreboardView : MonoBehaviour
 
     public CanvasGroup RootGroup => _canvasGroup;
 
+    private FPS.Contracts.DisplayLabels _labels;
+
     private void Awake()
     {
+        _labels = ClientContentEvents.Labels;
         if (_canvasGroup == null || _ownRows.Length == 0 || _enemyRows.Length == 0)
             Debug.LogError("[PvpScoreboard] PvpDarkScoreboardView 缺少核心序列化字段: " + name, this);
         if (_headerTitleText != null)
-            _headerTitleText.text = _builder.Clear().Append("战术计分板 · 团队歼灭 (目标 ").Append(LobbyState.PvpKillTarget).Append(')').ToString();
+            _headerTitleText.text = _builder.Clear().Append(_labels.ScoreTitle).Append(LobbyState.PvpKillTarget).Append(')').ToString();
         SetVisible(false);
     }
 
@@ -77,8 +80,14 @@ public sealed class PvpDarkScoreboardView : MonoBehaviour
             if (_enemyRows[i].Root != null && _enemyRows[i].Root.activeSelf) _enemyRows[i].Root.SetActive(false);
     }
 
+    private int _shownTarget;
     private void RefreshTopHeader(LobbyState lobby, GameSettingsData settings)
     {
+        if (lobby != null && _headerTitleText != null && _shownTarget != lobby.Rules.Value.target)
+        {
+            _shownTarget = lobby.Rules.Value.target;
+            _headerTitleText.text = _builder.Clear().Append(_labels.ScoreTitle).Append(_shownTarget).Append(')').ToString();
+        }
         if (_headerTimerAndKeyText == null) return;
         int remSec = lobby != null ? lobby.GetPvpMatchSecondsRemaining() : LobbyState.PvpMatchDurationSeconds;
         bool sudden = lobby != null && lobby.IsPvpSuddenDeath.Value && !lobby.IsPvpMatchOver;
@@ -86,7 +95,7 @@ public sealed class PvpDarkScoreboardView : MonoBehaviour
         string timeText = PvpHudFormattingLogic.FormatMatchClock(remSec, sudden, over, _builder);
         string keyLabel = SettingsBindingRules.FormatDisplayName(settings != null ? settings.kb_scoreboard : "<Keyboard>/tab");
         _headerTimerAndKeyText.text = _builder.Clear()
-            .Append(sudden ? string.Empty : "剩余时间 ").Append(timeText)
+            .Append(sudden ? string.Empty : _labels.Remaining).Append(timeText)
             .Append("  ·  [").Append(keyLabel).Append("] 关闭").ToString();
     }
 
@@ -103,14 +112,14 @@ public sealed class PvpDarkScoreboardView : MonoBehaviour
 
         if (_ownTeamHeaderText != null)
         {
-            _ownTeamHeaderText.text = _builder.Clear().Append(ownIsBlue ? "蓝队 (己方) · " : "红队 (己方) · ").Append(ownKills).ToString();
+            _ownTeamHeaderText.text = _builder.Clear().Append(ownIsBlue ? _labels.BlueOwn : _labels.RedOwn).Append(ownKills).ToString();
             _ownTeamHeaderText.color = ownColor;
         }
         if (_ownTeamUnderline != null) _ownTeamUnderline.color = ownColor;
 
         if (_enemyTeamHeaderText != null)
         {
-            _enemyTeamHeaderText.text = _builder.Clear().Append(ownIsBlue ? "红队 (敌方) · " : "蓝队 (敌方) · ").Append(enemyKills).ToString();
+            _enemyTeamHeaderText.text = _builder.Clear().Append(ownIsBlue ? _labels.RedOther : _labels.BlueOther).Append(enemyKills).ToString();
             _enemyTeamHeaderText.color = enemyColor;
         }
         if (_enemyTeamUnderline != null) _enemyTeamUnderline.color = enemyColor;
@@ -146,8 +155,8 @@ public sealed class PvpDarkScoreboardView : MonoBehaviour
         {
             string baseName = PvpHudFormattingLogic.ResolveDisplayName(player.OwnerClientId, player.DisplayName, isSelf, anonSelf);
             _builder.Clear().Append(baseName);
-            if (isSelf) _builder.Append(" (我)");
-            if (isDead) _builder.Append(" · 阵亡");
+            if (isSelf) _builder.Append(_labels.Self);
+            if (isDead) _builder.Append(_labels.Dead);
             row.NameText.text = _builder.ToString();
             row.NameText.color = isDead ? PvpDarkGlassTheme.TextMuted : (isSelf ? PvpDarkGlassTheme.AccentGold : PvpDarkGlassTheme.TextPrimary);
         }

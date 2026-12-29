@@ -13,8 +13,8 @@ using Object = UnityEngine.Object;
 [InitializeOnLoad]
 public static class PvpDarkScoreboardAndSceneBuilder
 {
-    public const string ScoreboardPrefabPath = "Assets/Resources/UI/PvpDarkScoreboard.prefab";
-    private const string TelemetryPrefabPath = "Assets/Resources/UI/PvpMatchTelemetryHud.prefab";
+    public const string ScoreboardPrefabPath = "Assets/Resource/UI/PvpDarkScoreboard.prefab";
+    private const string TelemetryPrefabPath = "Assets/Resource/UI/PvpMatchTelemetryHud.prefab";
     private const string PvpScenePath = "Assets/Scenes/GamePVP.unity";
     private const string TaskDir = "tmp/PvpDarkHud20261203";
     private const string RequestFile = TaskDir + "/request.txt";
@@ -106,6 +106,7 @@ public static class PvpDarkScoreboardAndSceneBuilder
             PvpDarkHudUiKit.AddStretchImage("Line", divider, PvpDarkHudUiKit.SolidSprite, PvpDarkGlassTheme.BorderSubtle);
 
             so.ApplyModifiedPropertiesWithoutUndo();
+            FpsPatchAssets.BindIcons(root);
             if (!PrefabUtility.SaveAsPrefabAsset(root, ScoreboardPrefabPath))
                 throw new IOException("无法保存计分板预制体: " + ScoreboardPrefabPath);
         }
@@ -202,9 +203,8 @@ public static class PvpDarkScoreboardAndSceneBuilder
         Scene pvpScene = EditorSceneManager.OpenScene(PvpScenePath, OpenSceneMode.Single);
         try
         {
-            HideLegacyPanelsInScene(pvpScene);
             EnsureScenePrefabInstance<PvpDarkMainHudView>(pvpScene, PvpDarkHudPrefabBuilder.OutputPrefabPath, true);
-            EnsureScenePrefabInstance<PvpTacticalWeaponHudView>(pvpScene, "Assets/Resources/UI/PvpTacticalWeaponHud.prefab", false);
+            EnsureScenePrefabInstance<PvpTacticalWeaponHudView>(pvpScene, "Assets/Resource/UI/PvpTacticalWeaponHud.prefab", false);
             EnsureScenePrefabInstance<PvpDarkScoreboardView>(pvpScene, ScoreboardPrefabPath, true);
             EditorSceneManager.SaveScene(pvpScene);
         }
@@ -212,30 +212,6 @@ public static class PvpDarkScoreboardAndSceneBuilder
         {
             if (!string.IsNullOrEmpty(previousScenePath) && previousScenePath != PvpScenePath && File.Exists(previousScenePath))
                 EditorSceneManager.OpenScene(previousScenePath, OpenSceneMode.Single);
-        }
-    }
-
-    private static void HideLegacyPanelsInScene(Scene scene)
-    {
-        string[] legacyChildren = { "ScoringPanel", "SelfHealthBarPanel", "TeamLifePanel", "WeaponPanel", "SettlementPanel" };
-        foreach (GameObject root in scene.GetRootGameObjects())
-        {
-            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
-            {
-                if (t.name == "GamePanel")
-                {
-                    for (int i = 0; i < legacyChildren.Length; i++)
-                    {
-                        Transform sub = t.Find(legacyChildren[i]);
-                        if (sub != null) sub.gameObject.SetActive(false);
-                    }
-                }
-                else if (t.name == "RecordPanel")
-                {
-                    for (int i = 0; i < t.childCount; i++)
-                        t.GetChild(i).gameObject.SetActive(false);
-                }
-            }
         }
     }
 
